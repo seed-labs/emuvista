@@ -72,6 +72,9 @@ workspaces when finished.
 
 Builds run one service at a time, with SEED's generated base images first.
 `build.images` prepares the example's custom image groups from `docker_images/`.
+After building, the runner pulls missing images for services without a build
+context, so startup also works on a clean Docker host. A pull failure fails the
+build stage before any containers start.
 BuildKit defaults to enabled because some source images use cache mounts;
 an explicit `DOCKER_BUILDKIT` environment setting is respected.
 The runner defaults to the Engine's `default` builder so generated images can

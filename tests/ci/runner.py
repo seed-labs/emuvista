@@ -98,7 +98,9 @@ class ExampleRunner(InternetTestRunner):
             result = self.compose('build-' + name, 'build', name, timeout=timeout)
             if result.returncode:
                 return result.returncode
-        return 0
+        # Startup scripts may disable pulls; prepare image-only services as well.
+        return self.compose('pull-images', 'pull', '--ignore-buildable',
+                            '--policy', 'missing', timeout=timeout).returncode
 
     @staticmethod
     def is_dummy(service):

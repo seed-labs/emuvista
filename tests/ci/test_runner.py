@@ -88,7 +88,7 @@ class RunnerTests(unittest.TestCase):
                                          cwd=self.example)
         self.assertEqual(json.loads(result.stdout), {})
 
-    def test_generated_bases_build_before_nodes(self):
+    def test_generated_bases_build_before_nodes_and_upstream_images_are_pulled(self):
         self.runner.configuration = Mock(return_value={'services': {
             'node': {'build': {'context': './node'}},
             'base': {'build': {'dockerfile': 'dummies/base'}},
@@ -97,7 +97,21 @@ class RunnerTests(unittest.TestCase):
         self.runner.compose = Mock(return_value=subprocess.CompletedProcess([], 0))
         self.assertEqual(self.runner.build(), 0)
         self.assertEqual([call.args for call in self.runner.compose.call_args_list],
-                         [('build-base', 'build', 'base'), ('build-node', 'build', 'node')])
+                         [('build-base', 'build', 'base'), ('build-node', 'build', 'node'),
+                          ('pull-images', 'pull', '--ignore-buildable', '--policy', 'missing')])
+
+    def test_failed_image_pull_prevents_startup(self):
+        self.runner.compile = Mock(return_value=0)
+        self.runner.configuration = Mock(return_value={'services': {
+            'upstream': {'image': 'example:1'},
+        }})
+        self.runner.compose = Mock(return_value=subprocess.CompletedProcess([], 7))
+        self.runner.up = Mock()
+        self.runner.down = Mock()
+        self.assertEqual(self.runner.smoke('up'), 1)
+        self.runner.up.assert_not_called()
+        self.runner.down.assert_not_called()
+        self.assertEqual(self.result()['stages']['build']['exit_code'], 7)
 
     def test_readiness_checks_all_nodes_and_one_shot_jobs(self):
         services = {
