@@ -13,6 +13,7 @@ from pathlib import Path
 from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
 from bundles import urls
+from bundles.container import prepare_image
 
 from .templates import INITIALIZE
 
@@ -251,6 +252,7 @@ class EmailBundle(ContainerBundle):
             # The private simulation uses unsigned DNS; skip Mailu's DNSSEC gate.
             startup_commands = ["sed -i '/^test_DNS()$/d' /start.py"] if role == 'admin' else []
             c.setEntrypointWrapper('/application-start.sh', startup_commands)
+            prepare_image(c, value['image'])
         (root / 'deployment.json').write_text(json.dumps({'addresses': self._addresses, 'resolver': self._resolver,
                                                           'images': self._images, 'state_path': str(state), 'persistent': self._state_path is not None,
                                                           'hostname': self._hostname, 'browser': f'http://localhost:{self._host_port}/webmail/' if self._host_port else None}, indent=2) + '\n')

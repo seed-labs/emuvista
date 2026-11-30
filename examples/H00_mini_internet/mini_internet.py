@@ -244,7 +244,7 @@ def main():
     platform = Platform.AMD64 if args.platform == 'amd' else Platform.ARM64
     compiler = Docker(platform=platform)
     internet_map = InternetMap(emu)
-    internet_map.setPorts([8083, 8080, 8084])
+    internet_map.setPorts([8080, 8084])
     compiler.addContainerBundle(internet_map)
     emu.compile(compiler, str(args.output.resolve()), override=True)
 

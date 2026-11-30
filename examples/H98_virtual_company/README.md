@@ -9,7 +9,7 @@ network. Email, Bank, Payment and agents are not included.
 From this directory:
 
 ```sh
-for group in erp identity workchat project knowledge helpdesk; do
+for group in identity workchat knowledge helpdesk; do
     DOCKER_BUILDKIT=0 docker compose -f ../../docker_images/$group/compose.yml build
 done
 python3 virtual_company.py

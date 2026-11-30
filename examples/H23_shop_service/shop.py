@@ -62,7 +62,7 @@ def main():
     emu.render()
     compiler = Docker(platform=Platform.AMD64)
     internet_map = InternetMap(emu)
-    internet_map.setPorts([8083, 8080, 8084])
+    internet_map.setPorts([8080, 8084])
     compiler.addContainerBundle(internet_map)
     for name, asn in [('email', 150), ('payment', 152), ('bank', 151)]:
         bundle = systems[name]

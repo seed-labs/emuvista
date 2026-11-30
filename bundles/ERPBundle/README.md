@@ -6,12 +6,9 @@ sessions, and a MariaDB database.
 
 The upstream HR image includes Frappe, ERPNext, and HRMS. The bundle adds startup
 configuration and initial company data; it does not replace their websites.
-The [ERP application image](../../docker_images/erp/erp-app/Dockerfile) only selects root
-for SEED's network setup; application processes run as the upstream `frappe` user.
-
-```sh
-docker compose -f docker_images/erp/compose.yml build
-```
+The bundle uses `ghcr.io/frappe/hrms:v15.64.3` directly. Compilation prepares
+networking as root; application processes run as the upstream `frappe` user.
+No separate ERP image build is required.
 
 ```python
 erp = ERPBundle(emu, name='company-erp', resolver=DNS_RESOLVER)
