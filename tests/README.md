@@ -8,6 +8,20 @@ Run from the repository root with Python 3.10+, an editable SeedEmu checkout,
 and the root `requirements.txt` installed. Docker Engine and Compose v2 are
 required for builds and startup; PKI examples also use Docker during compilation.
 
+Application Bundles use SeedEmu's `PreparedContainer.setDockerfileLines()` API
+from `release` (commit `5be3bb5a` or later). Install that checkout for local
+release validation. The workflow's default dependency remains `master`.
+
+Before local runtime tests, apply the same bridge-forwarding setting as CI:
+
+```sh
+sudo modprobe br_netfilter
+sudo sysctl -w net.bridge.bridge-nf-call-iptables=0
+```
+
+This allows routed traffic across the emulated networks. Compilation does not
+require this setting.
+
 ```sh
 python tests/run_examples.py list
 python tests/run_examples.py all all
@@ -60,6 +74,8 @@ Builds run one service at a time, with SEED's generated base images first.
 `build.images` prepares the example's custom image groups from `docker_images/`.
 BuildKit defaults to enabled because some source images use cache mounts;
 an explicit `DOCKER_BUILDKIT` environment setting is respected.
+The runner defaults to the Engine's `default` builder so generated images can
+use locally built base and application images. `BUILDX_BUILDER` can override it.
 
 Startup passes when every application and network container stays running for
 10 seconds, any declared health checks pass, and initialization jobs exit with

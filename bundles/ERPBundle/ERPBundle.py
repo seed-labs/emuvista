@@ -8,11 +8,12 @@ from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
 
 from bundles import urls
+from bundles.container import prepare_image
 
 APP_ROLES = ('frontend', 'backend', 'websocket', 'worker', 'scheduler', 'initialize')
 DATA_ROLES = ('database', 'redis')
 DEFAULT_IMAGES = {
-    'application': 'handsonsecurity/emuvista-erp-app:1.0',
+    'application': 'ghcr.io/frappe/hrms:v15.64.3',
     'database': 'mariadb:10.6.22',
     'redis': 'redis@sha256:de1068af6f552240dfab67bcc9bfef99bfc60f776bb4580ef077ea4c8c97e848',
 }
@@ -204,4 +205,5 @@ class ERPBundle(ContainerBundle):
                 value['healthcheck'] = healthcheck(8000)
             container.updateServiceConfig(value)
             container.setEntrypointWrapper('/application-start.sh', [])
+            prepare_image(container, value['image'])
         return super().install()

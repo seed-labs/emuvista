@@ -89,7 +89,7 @@ def main() -> int:
     output.parent.mkdir(parents=True, exist_ok=True)
     compiler = Docker(platform=platform)
     internet_map = InternetMap(emu)
-    internet_map.setPorts([8083, 8080, 8084])
+    internet_map.setPorts([8080, 8084])
     compiler.addContainerBundle(internet_map)
     emu.compile(compiler, str(output), override=True)
     print(f"Generated HTTP-01 PKI example in {output}")

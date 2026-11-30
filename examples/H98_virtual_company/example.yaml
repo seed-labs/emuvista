@@ -13,9 +13,7 @@ compile:
 build:
   images:
   - identity
-  - erp
   - workchat
-  - project
   - helpdesk
   - knowledge
   timeout: 3600

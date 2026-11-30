@@ -26,6 +26,7 @@ class ExampleRunner(InternetTestRunner):
         environment.update(COMPOSE_PROJECT_NAME=self.project, COMPOSE_PARALLEL_LIMIT='1',
                            COMPOSE_BAKE='false')
         environment.setdefault('DOCKER_BUILDKIT', '1')
+        environment.setdefault('BUILDX_BUILDER', 'default')
         return environment
 
     def run_command(self, name, cmd, *, cwd, env=None, timeout=None):

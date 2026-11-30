@@ -15,6 +15,7 @@ from ipaddress import IPv4Address
 from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
 from bundles import urls
+from bundles.container import prepare_image
 
 from .initialization import _identifier, load_configuration, prepare_bundle
 from .templates import BACKEND_START, BROWSER_LINKS, DATABASE_START, INITIALIZE, nginx_config
@@ -485,7 +486,7 @@ class PaymentBundle(ContainerBundle):
                 'ACCOUNTING_URL': public + ':2025', 'NOTIFICATIONS_URL': public + ':2023', 'FEEDBACK_URL': '', 'DOCS_URL': '',
                 'PRIVACY_URL': '', 'TERMS_URL': '', 'COOKIES_URL': '', 'GTAG_ID': '', 'MATOMO_URL': '', 'MATOMO_SITE_ID': '',
                 'PUSH_NOTIFICATIONS_VAPID_PUBLIC_KEY': ''},
-               healthcheck={'test': ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1/'], 'interval': '3s', 'timeout': '5s', 'retries': 60})
+               healthcheck={'test': ['CMD', 'curl', '-fsS', 'http://127.0.0.1/'], 'interval': '3s', 'timeout': '5s', 'retries': 60})
         value = create('initialize', images['cli'], ['node', '/payment-config/initialize.mjs'],
                        {'ADMIN_EMAIL': self._admin_email, 'ADMIN_PASSWORD': self._admin_password, 'KOMUNITIN_AUTH_URL': url('auth', 3026),
                         'KOMUNITIN_SOCIAL_URL': url('social', 3028), 'KOMUNITIN_ACCOUNTING_URL': url('accounting', 3025),
@@ -493,7 +494,7 @@ class PaymentBundle(ContainerBundle):
                        ['auth', 'social', 'accounting', 'notifications-ts'], restart='on-failure:3')
         volume(value, 'initialization', '/payment-state')
         value = create('gateway', images['gateway'], ['/docker-entrypoint.sh', 'nginx', '-c', '/payment-config/nginx.conf', '-g', 'daemon off;'],
-                       dependencies=['app'], healthcheck={'test': ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1/healthz'],
+                       dependencies=['app'], healthcheck={'test': ['CMD', 'curl', '-fsS', 'http://127.0.0.1/healthz'],
                                                           'interval': '3s', 'timeout': '5s', 'retries': 60})
         value['depends_on'][name('initialize')] = {'condition': 'service_completed_successfully'}
         if self._host_port is not None:
@@ -517,4 +518,5 @@ class PaymentBundle(ContainerBundle):
                 value.setdefault('depends_on', {})[dependency] = {'condition': 'service_healthy'}
         for role, value in services.items():
             self.getContainer(role).updateServiceConfig(value)
+            prepare_image(self.getContainer(role), value['image'])
         return super().install()

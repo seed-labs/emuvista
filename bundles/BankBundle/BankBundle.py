@@ -16,6 +16,7 @@ from pathlib import Path
 from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
 from bundles import urls
+from bundles.container import prepare_image
 
 DEFAULT_IMAGES = {
     'core': 'apache/fineract:4a61d7c218413eca8310d30b098722047e891bb7',
@@ -535,4 +536,6 @@ http {{
         Path('docker-compose.yml').chmod(0o600)
         for role, value in services.items():
             self.getContainer(role).updateServiceConfig(value)
+            prepare_image(self.getContainer(role), value['image'],
+                          user='nobody:nogroup' if role == 'core' else None)
         return super().install()
