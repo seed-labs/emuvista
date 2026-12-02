@@ -1,6 +1,7 @@
 """Install the FOSSBilling registrar on an existing host."""
 import json
 import shlex
+import secrets
 from decimal import Decimal
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from seedemu.core import Server, Service
 from ..FakePaymentService import FakePaymentServer
 from ..NamingoRegistryService import NamingoRegistryServer
 from ..NamingoRegistryService.NamingoRegistryService import normalize_tlds, sql_string
+from ..state import preserve_directories
 
 
 FOSSBILLING_VERSION = '0.8.7'
@@ -22,12 +24,16 @@ FossBillingRegistrarFileTemplates = {
         'configure-epp-registrar.php',
         'configure-payment-gateway.php',
         'configure-site-url.php',
+        'configure-client-settings.php',
         'create-client.php',
         'fake-payment-adapter.php',
         'initialize-fossbilling.py',
         'initialize-payment-gateway.sh',
         'nginx-fossbilling.conf',
         'patch-checkout-order-activation.php',
+        'payment-adapter.php',
+        'payment-endpoint.php',
+        'configure-wallet-gateway.php',
         'start-database.sh',
         'start-web.sh',
     )
@@ -62,6 +68,12 @@ class FossBillingRegistrarServer(Server):
         self._payment_service = None
         self._payment_settings = None
         self._payment_secret = None
+        self._name = 'domains'
+        self._hostname = None
+        self._configuration = None
+        self._payment = None
+        self._state_path = None
+        self._merchant_secret = secrets.token_urlsafe(32)
         self._settings = {
             'database_password': '123456',
             'admin_email': 'admin@example.com', 'admin_password': 'Aa123456',
@@ -73,6 +85,38 @@ class FossBillingRegistrarServer(Server):
         }
         self.appendClassName('FossBillingRegistrarService')
         self.setDisplayName('FOSSBilling Registrar')
+
+    def setHostname(self, hostname):
+        self._hostname = hostname.rstrip('.')
+        return self
+
+    def setInitialConfiguration(self, configuration):
+        self._configuration = (json.loads(Path(configuration).read_text())
+                               if isinstance(configuration, (str, Path)) else configuration)
+        return self
+
+    def enableHostAccess(self, port=18080):
+        return self.setPortForwarding(port)
+
+    def setSavePath(self, path):
+        self._state_path = Path(path).expanduser().resolve()
+        return self
+
+    def getURL(self):
+        return 'http://' + self._hostname + ':8080'
+
+    def connectPayment(self, payment, group='SEED'):
+        """Record a Payment merchant partnership without linking customer cards."""
+        self._payment = (payment, group)
+        payment.connectMerchant(self)
+        return self
+
+    def getPaymentRegistration(self):
+        origins = [self.getURL()]
+        if self._forwarded_port:
+            origins.extend(f'http://{host}:{self._forwarded_port}' for host in ('localhost', '127.0.0.1'))
+        return {'id': self._name, 'name': 'Domain Registrar', 'secret': self._merchant_secret,
+                'returnOrigins': origins, 'notifyURL': self.getURL() + '/payment-notification'}
 
     def setPortForwarding(self, host_port):
         """Set the host Web port; None disables forwarding."""
@@ -192,10 +236,58 @@ class FossBillingRegistrarServer(Server):
             self._settings['dns_hosting'] = True
         self._settings['forwarded_port'] = self._forwarded_port
         self._installConfiguration(node)
+        if self._payment is not None:
+            self._installWalletPayment(node)
         if self._payment_service is not None:
             self._installPayment(node)
+        if self._state_path:
+            preserve_directories(node, self._state_path,
+                                 {'database': '/var/lib/mysql', 'site': '/var/www/fossbilling'})
         if self._forwarded_port is not None:
-            node.addPortForwarding(self._forwarded_port, 8080)
+            port = f'127.0.0.1:{self._forwarded_port}' if self._hostname else self._forwarded_port
+            node.addPortForwarding(port, 8080)
+
+    def _configureMetadata(self):
+        if self._configuration is None:
+            return
+        self.setTlds(self._configuration['tlds'])
+        price = self._configuration.get('price', '11.99')
+        for tld in self._tlds:
+            self.setTldPrice(tld, price, price, price)
+        self.setAdminAccount('admin@' + self._hostname, 'DomainAdminDemo123!')
+        self._settings['client_email'] = None
+
+    def _installWalletPayment(self, node):
+        payment, group = self._payment
+        if self._state_path:
+            self._state_path.mkdir(parents=True, exist_ok=True)
+            path = self._state_path / 'merchant-secret'
+            if path.exists():
+                self._merchant_secret = path.read_text().strip()
+            else:
+                path.write_text(self._merchant_secret)
+                path.chmod(0o600)
+        account = self._configuration['paymentAccount']
+        settings = {**payment.getMerchantConnection(), 'group': group, 'merchant': self._name,
+                    'payee': payment.getInitialAccountId(group, account),
+                    'currency': self._configuration.get('currency', 'USD'),
+                    'secret': self._merchant_secret,
+                    'origins': self.getPaymentRegistration()['returnOrigins']}
+        node.setFile('/opt/domain-payment/settings.json', json.dumps(settings) + '\n')
+        node.addBuildCommandAtEnd('chown root:www-data /opt/domain-payment/settings.json && '
+                                  'chmod 640 /opt/domain-payment/settings.json')
+        node.setFile('/var/www/fossbilling/library/Payment/Adapter/Payment.php',
+                     FossBillingRegistrarFileTemplates['payment-adapter.php'])
+        node.setFile('/opt/domain-payment/endpoint.php', FossBillingRegistrarFileTemplates['payment-endpoint.php'])
+        node.setFile('/opt/domain-payment/configure-gateway.php',
+                     FossBillingRegistrarFileTemplates['configure-wallet-gateway.php'])
+        node.appendStartCommand('php8.5 /opt/domain-payment/configure-gateway.php '
+                                '> /var/log/domain-payment-initialize.log 2>&1')
+        node.addDockerCommand('HEALTHCHECK --interval=5s --timeout=5s --start-period=20s --retries=180 '
+                              'CMD test -f /run/fossbilling-initialized && '
+                              'test ! -f /run/fossbilling-initialization.failed && '
+                              'test -f /run/domain-payment-initialized && '
+                              'curl -fsS http://127.0.0.1:8080/ >/dev/null || exit 1')
 
     def _installSoftware(self, node):
         """Install the release and Namingo EPP adapter."""
@@ -244,7 +336,8 @@ class FossBillingRegistrarServer(Server):
             node.insertStartCommand(0, 'chmod 600 ' + path)
 
         # Initialize locally after web startup, without waiting for other services.
-        for name in ('initialize-fossbilling.py', 'configure-site-url.php', 'configure-epp-registrar.php', 'create-client.php'):
+        for name in ('initialize-fossbilling.py', 'configure-site-url.php', 'configure-client-settings.php',
+                     'configure-epp-registrar.php', 'create-client.php'):
             node.setFile('/opt/fossbilling/' + name, FossBillingRegistrarFileTemplates[name])
         node.appendStartCommand('python3 /opt/fossbilling/initialize-fossbilling.py > /var/log/fossbilling-initialize.log 2>&1')
 
@@ -298,10 +391,14 @@ class FossBillingRegistrarService(Service):
     def configure(self, emulator):
         """Resolve instance links before standard service binding."""
         for vnode, server in self._pending_targets.items():
+            server._name = vnode
+            server._configureMetadata()
             host = emulator.getBindingFor(vnode)
             registry = emulator.getServerByVirtualNodeName(server._registry)
             registry_host = emulator.getBindingFor(server._registry)
             server._configureRegistry(registry, registry_host, host)
+            if server._hostname:
+                server._settings['url'] = server.getURL() + '/'
             if server._payment_service is not None:
                 payment = emulator.getServerByVirtualNodeName(server._payment_service)
                 payment_node = emulator.getBindingFor(server._payment_service)
