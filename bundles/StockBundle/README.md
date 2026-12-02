@@ -16,7 +16,7 @@ The initial QuantReplay deployment for one simulated venue consists of:
 | PostgreSQL | QuantReplay configuration and persisted simulator state |
 | Liquibase | Initializes and upgrades the QuantReplay database schema |
 
-`StockBundle` packages the API, a separate Stock PostgreSQL database, and the three QuantReplay roles as one SEED `ContainerBundle`. Install the published compiler with `python -m pip install seedemu==2.0.0`. Configure a rendered network with five free addresses, persistent storage, SMTP, and pinned image references for the three QuantReplay roles:
+`StockBundle` packages the API, a separate Stock PostgreSQL database, and the three QuantReplay roles as one SEED `ContainerBundle`. Use a SeedEmu version with `PreparedContainer.setDockerfileLines()`, such as the `master` ref used by example CI. Configure a rendered network with five free addresses, persistent storage, SMTP, and pinned image references for the three QuantReplay roles:
 
 ```python
 from seedemu.compiler import Docker, Platform
@@ -48,7 +48,9 @@ From the repository root, build the [Stock Service API](../../services/StockServ
 docker build -t emuvista/stock-api:0.1.0 services/StockService
 ```
 
-Run `docker compose build` and `docker compose up -d` in `output/`. The bundle wraps each image with a small routing layer and uses the emulated router as its default route. Keep the printed admin token secret. Without `setSavePath`, database state and credentials use a temporary host directory and do not survive a new compilation. The API's TLS certificate is self-signed; trust `stock/config/server.crt` in clients.
+Run `docker compose build` and `docker compose up -d` in `output/`. On routed networks the Stock API and ledger database use the emulated router as their default route. Keep the printed admin token secret. Without `setSavePath`, database state and credentials use a temporary host directory and do not survive a new compilation. The API's TLS certificate is self-signed; trust `stock/config/server.crt` in clients.
+
+Call `setMarketData({"AMZ": "AMZN"}, env_file="../.env.market")` before assigning addresses to map simulation symbols to external quotes. Pass `disable_random_orders=True` to add a sixth container that disables QuantReplay-generated orders for those symbols after database migration. H24 uses this setup.
 
 The upstream Quickstart uses `ghcr.io/quod-financial/deploy_marketsim` for the simulator, `ghcr.io/quod-financial/postgres_marketsim` for PostgreSQL, and `ghcr.io/quod-financial/liquibase` for migrations. It maps REST administration to port `9050` and FIX trading to `9051`. Pin and validate image versions for a deployment instead of relying on mutable tags. The upstream example targets a Linux AMD64 simulator image; configure the SEED Docker compiler and host accordingly.
 

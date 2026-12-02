@@ -647,7 +647,8 @@ def prepare() -> None:
 def main() -> None:
     smtp = SMTPServer(("0.0.0.0", 2525), SMTPHandler)
     threading.Thread(target=smtp.serve_forever, daemon=True).start()
-    threading.Thread(target=lambda: _prepare_with_error_state(), daemon=True).start()
+    if os.environ.get("H24_SMOKE_TEST") != "1":
+        threading.Thread(target=_prepare_with_error_state, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8766), ControlHandler).serve_forever()
 
 

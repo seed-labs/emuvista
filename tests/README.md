@@ -38,8 +38,7 @@ python tests/run_examples.py all H20
 | `all` | Compile, build, start, wait for readiness, collect logs, and stop |
 
 Replace `H20` with any listed code, or `all`. Examples run sequentially locally.
-Compilation checks cover every current example. The GitHub workflow also
-builds and starts the examples other than H24:
+The GitHub workflow compiles, builds, and starts each example:
 
 | Code | Example |
 | --- | --- |
@@ -52,7 +51,7 @@ builds and starts the examples other than H24:
 | H21 | Email |
 | H22 | Bank |
 | H23 | Shop |
-| H24 | Stock market (compile only in CI) |
+| H24 | Stock market |
 | H30 | Cloud Drive agents |
 | H98 | Virtual company |
 | H99 | Virtual world |
@@ -99,11 +98,10 @@ API credentials are copied. Agent decisions and tool execution are not verified.
 
 [Example smoke tests](../.github/workflows/examples.yml) runs compile → build →
 up → container readiness → down on pushes and PRs to `main` and `development`.
-H24 runs only `python tests/run_examples.py compile H24` with both the published
-`seedemu==2.0.0` package and the selected SeedEmu ref. It checks that
-`output/docker-compose.yml` is generated without starting containers or loading
-Alpaca or model credentials. Each example runs in a separate Ubuntu job, and
-logs are uploaded on failure.
+H24 runs `python tests/run_examples.py all H24` using the selected SeedEmu ref.
+Its smoke deployment checks container readiness and successful initialization
+without preparing demo accounts or requiring Alpaca or model credentials. Each
+example runs in a separate Ubuntu job, and logs are uploaded on failure.
 
 Use **Actions → Example smoke tests → Run workflow** to choose:
 

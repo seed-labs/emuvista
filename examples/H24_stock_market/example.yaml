@@ -3,7 +3,15 @@ runner: internet
 script: scenario.py
 compile:
   standard_args: false
-  args: [--output, output]
+  args: [--output, output, --smoke]
   output: output
   expected: [output/docker-compose.yml]
   timeout: 600
+build:
+  images: [bank]
+  commands:
+    - [docker, build, -t, 'emuvista/stock-api:0.1.0', services/StockService]
+  timeout: 3600
+runtime:
+  compose: output/docker-compose.yml
+  timeout: 1200

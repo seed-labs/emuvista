@@ -14,8 +14,20 @@ docker compose down
 
 # Reset the H24 market, venue, and Bank customer/transaction state so every
 # presentation starts with the seeded bank balances. Mailboxes are preserved.
-rm -rf -- h24-state/stock-db h24-state/quantreplay-db h24-state/quantreplay
-mkdir -p h24-state/stock-db h24-state/quantreplay-db h24-state/quantreplay
+stock_state_dir="$output_dir/h24-state"
+if [[ -f h24-stock/deployment.json ]]; then
+    stock_state_dir="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["state_path"])' \
+        h24-stock/deployment.json)"
+    if [[ "$(basename -- "$stock_state_dir")" != seedemu-stock-* \
+          || ! -f "$stock_state_dir/credentials.json" ]]; then
+        echo "Refusing to reset unexpected Stock state path: $stock_state_dir" >&2
+        exit 1
+    fi
+fi
+for state in stock-db quantreplay-db quantreplay; do
+    rm -rf -- "$stock_state_dir/$state"
+    mkdir -p -- "$stock_state_dir/$state"
+done
 
 bank_state_dir="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["state_path"])' \
     "$output_dir/h24-bank/deployment.json")"

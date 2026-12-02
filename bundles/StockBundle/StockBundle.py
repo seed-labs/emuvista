@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import ipaddress
 import base64
+import ipaddress
 import json
 import re
 import secrets
@@ -19,31 +19,27 @@ from seedemu.containerBundle.ContainerBundle import PreparedContainer
 ROLES = ("api", "stock-db", "quantreplay", "quantreplay-db", "quantreplay-liquibase")
 DEFAULT_IMAGES = {"api": "emuvista/stock-api:0.1.0", "stock-db": "postgres:16-alpine"}
 QUANTREPLAY_ROLES = ("quantreplay", "quantreplay-db", "quantreplay-liquibase")
+ROUTED_ROLES = ("api", "stock-db")
 
 
 class RoutedContainer(PreparedContainer):
     """Wrap a Linux image with iproute2 while preserving its image defaults."""
 
-    def _generateDockerfile(self):
-        lines = [
-            f"FROM {self._service['image']}",
+    def setBaseImage(self, image):
+        self.setDockerfileLines([
+            f"FROM {image}",
             "USER root",
             "RUN if ! command -v ip >/dev/null 2>&1; then "
             "if command -v apk >/dev/null 2>&1; then apk add --no-cache iproute2; "
             "else apt-get update && apt-get install -y --no-install-recommends iproute2 "
             "&& rm -rf /var/lib/apt/lists/*; fi; fi",
-        ]
-        if hasattr(self, "setDockerfileLines"):
-            self.setDockerfileLines(lines)
-            dockerfile = super()._generateDockerfile()
-            # Routing only requires the NET_ADMIN capability set by StockBundle.
-            self._service.pop("privileged", None)
-            return dockerfile
+        ])
 
-        # The published SeedEmu 2.0.0 package has no Dockerfile line setter.
-        self._service.pop("image")
-        lines.extend(self._addFile(path, content) for path, content in self._files.items())
-        return "\n".join(lines) + "\n"
+    def _generateDockerfile(self):
+        dockerfile = super()._generateDockerfile()
+        # Routing only requires the NET_ADMIN capability set by StockBundle.
+        self._service.pop("privileged", None)
+        return dockerfile
 
 
 class StockBundle(ContainerBundle):
@@ -63,8 +59,10 @@ class StockBundle(ContainerBundle):
         self._addresses: dict[str, str] = {}
         self._email = {
             "host": "", "port": 587, "user": "", "password": "",
-            "sender": "stock@seed.example", "starttls": True,
+            "sender": "stock@seed.example", "starttls": True, "allow_test_domain": False,
         }
+        self._market_symbols: dict[str, str] = {}
+        self._market_env_file: str | None = None
         self._api_admin_token: str | None = None
         self._configured = False
         self._hostname: str | None = None
@@ -73,7 +71,8 @@ class StockBundle(ContainerBundle):
         self._bank_providers: dict[str, dict] = {}
         self._required_internal_address_count = len(ROLES)
         for role in ROLES:
-            container = RoutedContainer(name=f"{name}-{role}", emulator=self._emulator)
+            container_type = RoutedContainer if role in ROUTED_ROLES else PreparedContainer
+            container = container_type(name=f"{name}-{role}", emulator=self._emulator)
             # Stock API and PostgreSQL use the bundle's mounted routing script.
             # The QuantReplay images keep their upstream entrypoints.
             container.setStartScriptName("")
@@ -138,10 +137,13 @@ class StockBundle(ContainerBundle):
             return self._tls_material
         directory = Path(tempfile.mkdtemp(prefix="seedemu-stock-tls-"))
         cert_file, key_file = directory / "server.crt", directory / "server.key"
+        names = ["DNS:localhost", "DNS:stock-api", "IP:127.0.0.1", f"IP:{self._address_for_tools()}"]
+        if self._hostname:
+            names.append(f"DNS:{self._hostname}")
         subprocess.run(
             ["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-days", "365",
              "-keyout", str(key_file), "-out", str(cert_file), "-subj", "/CN=SEED Stock Service",
-             "-addext", "subjectAltName=DNS:localhost,DNS:stock-api,IP:127.0.0.1"],
+             "-addext", "subjectAltName=" + ",".join(names)],
             check=True, capture_output=True,
         )
         key_file.chmod(0o600)
@@ -178,13 +180,35 @@ class StockBundle(ContainerBundle):
         port: int = 587,
         sender: str = "stock@seed.example",
         starttls: bool = True,
+        *,
+        allow_test_domain: bool = False,
     ) -> "StockBundle":
         if not host or not 1 <= port <= 65535 or not re.fullmatch(r"[^\s<>@]+@[^\s<>@]+", sender):
             raise ValueError("valid SMTP host, port, and sender email are required")
         self._email = {
             "host": host, "port": port, "user": username, "password": password,
-            "sender": sender, "starttls": bool(starttls),
+            "sender": sender, "starttls": bool(starttls), "allow_test_domain": allow_test_domain,
         }
+        return self
+
+    def setMarketData(self, symbols: dict[str, str], *, env_file: str | None = None,
+                      disable_random_orders: bool = False) -> "StockBundle":
+        """Configure the quote mapping and optionally disable venue-generated orders for it."""
+        if self._configured or self.getInternalNetworks() or self._default_network is not None:
+            raise RuntimeError("configure StockBundle market data before assigning network addresses")
+        if not symbols or any(not re.fullmatch(r"[A-Z0-9][A-Z0-9.-]{0,15}", symbol)
+                              for symbol in (*symbols, *symbols.values())):
+            raise ValueError("market data requires a mapping of uppercase stock symbols")
+        self._market_symbols = dict(symbols)
+        self._market_env_file = env_file
+        role = "quantreplay-config"
+        if disable_random_orders and role not in self._containers:
+            container = PreparedContainer(name=f"{self._name}-{role}", emulator=self._emulator)
+            container.setStartScriptName("")
+            self._containers[role] = container
+        elif not disable_random_orders:
+            self._containers.pop(role, None)
+        self._required_internal_address_count = len(self._containers)
         return self
 
     def enableHostAccess(self, port: int = 8447) -> "StockBundle":
@@ -204,7 +228,8 @@ class StockBundle(ContainerBundle):
         return self._addresses[role]
 
     def _getDefaultRoute(self, role: str) -> str:
-        return str(self.getContainer(role)._internal_networks[0]["default_route"])
+        route = self.getContainer(role)._internal_networks[0]["default_route"]
+        return str(route) if route else ""
 
     def configure(self):
         if self._configured:
@@ -271,7 +296,7 @@ class StockBundle(ContainerBundle):
             if address in selected or not network.isIpAddressAvailable(address):
                 raise ValueError(f"{role}: emulated IP address is unavailable")
             gateway = network.getDefaultRouter()
-            if gateway is None or str(attachment["default_route"]) != str(gateway):
+            if gateway and self._getDefaultRoute(role) != str(gateway):
                 raise ValueError(f"{role}: default route must use the emulated network router")
             selected.add(address)
             self._addresses[role] = address
@@ -365,8 +390,10 @@ class StockBundle(ContainerBundle):
             container = self._containers[role]
             content.setdefault("image", image)
             content.setdefault("restart", "unless-stopped")
-            content.setdefault("cap_add", ["NET_ADMIN"])
-            content.setdefault("volumes", [config_mount])
+            if role in ROUTED_ROLES:
+                container.setBaseImage(image)
+                content.setdefault("cap_add", ["NET_ADMIN"])
+                content.setdefault("volumes", [config_mount])
             content["labels"] = {
                 **container._service.get("labels", {}),
                 "org.emuvista.bundle": "StockBundle", "org.emuvista.component": role,
@@ -390,7 +417,7 @@ class StockBundle(ContainerBundle):
                 },
                 "volumes": [config_mount, data_volume("stock-db", "/var/lib/postgresql/data")],
                 "healthcheck": {
-                    "test": ["CMD-SHELL", "pg_isready -U stock -d stock"],
+                    "test": ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U stock -d stock"],
                     "interval": "3s", "timeout": "5s", "retries": 120,
                 },
             },
@@ -408,23 +435,25 @@ class StockBundle(ContainerBundle):
             "STOCK_EMAIL_PASSWORD": self._email["password"],
             "STOCK_EMAIL_FROM": self._email["sender"],
             "STOCK_EMAIL_STARTTLS": str(self._email["starttls"]).lower(),
+            "STOCK_ALLOW_TEST_EMAIL_DOMAIN": str(self._email["allow_test_domain"]).lower(),
             "QUANTREPLAY_FIX_HOST": address("quantreplay"),
             "QUANTREPLAY_FIX_PORT": 9051,
             "QUANTREPLAY_FIX_SENDER_COMP_ID": "CLIENT_XETRA",
             "QUANTREPLAY_FIX_TARGET_COMP_ID": "SIM_XETRA",
         }
         api_env = {key: str(value).replace("$", "$$") for key, value in api_env.items()}
-        api_env.update({
-            name: f"${{{name}:-{default}}}"
-            for name, default in {
-                "STOCK_MARKET_SYMBOLS": "",
+        if self._market_env_file is None:
+            api_env.update({name: f"${{{name}:-{default}}}" for name, default in {
                 "STOCK_ALPACA_API_KEY": "",
                 "STOCK_ALPACA_API_SECRET": "",
                 "STOCK_ALPACA_FEED": "iex",
                 "STOCK_ALPACA_HTTPS_PROXY": "",
                 "STOCK_MARKET_MAX_AGE_SECONDS": "120",
-            }.items()
-        })
+            }.items()})
+        api_env["STOCK_MARKET_SYMBOLS"] = (
+            json.dumps(self._market_symbols, separators=(",", ":"))
+            if self._market_symbols else "${STOCK_MARKET_SYMBOLS:-}"
+        )
         set_service(
             "api",
             self._images["api"],
@@ -435,6 +464,8 @@ class StockBundle(ContainerBundle):
                     "--ssl-certfile", "/stock-config/server.crt", "--ssl-keyfile", "/stock-config/server.key",
                 ],
                 "environment": api_env,
+                **({"env_file": [{"path": self._market_env_file, "required": False}]}
+                   if self._market_env_file else {}),
                 "depends_on": {
                     **{service_name("stock-db"): {"condition": "service_healthy"}},
                     **{bank.getContainer("gateway").getHostname(): {"condition": "service_started"}
@@ -452,42 +483,71 @@ class StockBundle(ContainerBundle):
         if self._host_port is not None:
             self.getContainer("api").updateServiceConfig({"ports": [f"127.0.0.1:{self._host_port}:8447/tcp"]})
 
+        quantreplay_database_host = f"market-simulator-database:{address('quantreplay-db')}"
         set_service(
             "quantreplay-db",
             self._images["quantreplay-db"],
             {
+                "platform": "linux/amd64",
                 "environment": {
                     "POSTGRES_DB": "simdb", "POSTGRES_USER": "postgres",
                     "POSTGRES_PASSWORD": qr_password,
                 },
-                "volumes": [config_mount, data_volume("quantreplay-db", "/var/lib/postgresql/data")],
+                "volumes": [data_volume("quantreplay-db", "/var/lib/postgresql/data")],
                 "healthcheck": {
-                    "test": ["CMD-SHELL", "pg_isready -U postgres -d simdb"],
+                    "test": ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d simdb"],
                     "interval": "3s", "timeout": "5s", "retries": 120,
                 },
-                "extra_hosts": [f"database:{address('quantreplay-db')}"]
             },
         )
         set_service(
             "quantreplay-liquibase",
             self._images["quantreplay-liquibase"],
             {
+                "platform": "linux/amd64",
                 "restart": "no",
                 "depends_on": {service_name("quantreplay-db"): {"condition": "service_healthy"}},
-                "extra_hosts": [f"database:{address('quantreplay-db')}"]
+                "extra_hosts": [quantreplay_database_host],
             },
         )
+
+        simulator_initializer = "quantreplay-liquibase"
+        if "quantreplay-config" in self._containers:
+            symbols = ", ".join(f"'{symbol}'" for symbol in self._market_symbols)
+            set_service("quantreplay-config", "postgres:16-alpine", {
+                "restart": "no",
+                "entrypoint": ["psql"],
+                "command": ["--host", address("quantreplay-db"), "--username", "postgres",
+                            "--dbname", "simdb", "--set", "ON_ERROR_STOP=1", "--command",
+                            "UPDATE sim.listing SET random_orders_enabled = FALSE "
+                            f"WHERE venue_id = 'XETRA' AND symbol IN ({symbols});"],
+                "environment": {"PGPASSWORD": qr_password},
+                "depends_on": {service_name(simulator_initializer): {"condition": "service_completed_successfully"}},
+            })
+            simulator_initializer = "quantreplay-config"
+
+        simulator_data = {"tmpfs": ["/market-simulator/quod/data:uid=1000,gid=1000,mode=0755"]}
+        if self._state_path:
+            simulator_data = {
+                "user": "0:0",
+                "volumes": [data_volume("quantreplay", "/market-simulator/quod/data")],
+            }
         set_service(
             "quantreplay",
             self._images["quantreplay"],
             {
+                "platform": "linux/amd64",
                 "environment": {"INSTANCE_ID": "XETRA", "PREFIX": "QUOD"},
-                "volumes": [config_mount, data_volume("quantreplay", "/market-simulator/quod/data")],
+                **simulator_data,
                 "depends_on": {
                     service_name("quantreplay-db"): {"condition": "service_healthy"},
-                    service_name("quantreplay-liquibase"): {"condition": "service_completed_successfully"},
+                    service_name(simulator_initializer): {"condition": "service_completed_successfully"},
                 },
-                "extra_hosts": [f"database:{address('quantreplay-db')}"]
+                "healthcheck": {
+                    "test": ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9051"],
+                    "interval": "5s", "timeout": "5s", "retries": 120,
+                },
+                "extra_hosts": [quantreplay_database_host],
             },
         )
 

@@ -26,17 +26,4 @@ def prepare_image(container, image, user=None, dockerfile_lines=()):
                           'fi\nexec runuser -u ' + shlex.quote(username) +
                           ' -g ' + shlex.quote(group) + ' -- "$@"\n')
     lines.extend(dockerfile_lines)
-    if hasattr(container, 'setDockerfileLines'):
-        container.setDockerfileLines(lines)
-        return
-
-    # The published SeedEmu 2.0.0 package lacks the setter. Keep its
-    # staged-file and Compose behavior when providing custom Dockerfile lines.
-    def generate_dockerfile():
-        container._service['privileged'] = True
-        image = container._service.pop('image', '')
-        assert image, f"Container {container.getHostname()!r} has no base image."
-        files = [container._addFile(path, content) for path, content in container._files.items()]
-        return '\n'.join([*lines, *files]) + '\n'
-
-    container._generateDockerfile = generate_dockerfile
+    container.setDockerfileLines(lines)
