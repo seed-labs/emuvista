@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       example:
-        description: Any example code (H00, H12, H13, H14, H15, H20, etc.) or all
+        description: Any example code (H00, H12, H13, H14, H15, H20, H24, etc.) or all
         default: all
         type: string
       seedemu-ref:
@@ -71,7 +71,7 @@ jobs:
         run: |
           sudo modprobe br_netfilter
           sudo sysctl -w net.bridge.bridge-nf-call-iptables=0
-      - name: Compile, build, and start the example
+      - name: Run the example smoke test
         working-directory: emuvista
         env:
           EXAMPLE: ${{ matrix.example }}
