@@ -74,59 +74,7 @@ Order and execution report processing uses stable client order and execution IDs
 
 ## Deployment in SEED Emulator
 
-The complete cash-aware deployment has three parts:
-
-| Part | Components | Responsibility |
-| --- | --- | --- |
-| Stock Service | Order gateway, order management, cash/share ledgers, and Stock database | Agent access, pre-trade checks, order coordination, reservations, and settlement |
-| QuantReplay | Market Simulator, PostgreSQL, and Liquibase | FIX trading session, order book, matching, and simulator state |
-| Existing money service | Bank or Payment | Agent cash balances and configured cash operations |
-
-The initial QuantReplay deployment for one simulated venue consists of:
-
-| Component | Role |
-| --- | --- |
-| QuantReplay Market Simulator | FIX trading session, order book, matching, and internal market data |
-| PostgreSQL | QuantReplay configuration and persisted simulator state |
-| Liquibase | Initializes and upgrades the QuantReplay database schema |
-
-`StockBundle` packages the API, a separate Stock PostgreSQL database, and the three QuantReplay roles as one SEED `ContainerBundle`. Install the published compiler with `python -m pip install seedemu==2.0.0`. Configure a rendered network with five free addresses, persistent storage, SMTP, and pinned image references for the three QuantReplay roles:
-
-```python
-from seedemu.compiler import Docker, Platform
-from services.StockService import StockBundle
-
-emu.render()
-stock = StockBundle(emu, images={
-    "quantreplay": "ghcr.io/quod-financial/deploy_marketsim:<pinned-tag>",
-    "quantreplay-db": "ghcr.io/quod-financial/postgres_marketsim:<pinned-tag>",
-    "quantreplay-liquibase": "ghcr.io/quod-financial/liquibase:<pinned-tag>",
-})
-stock.addInternalNetwork(
-    "150", "net0", [f"10.150.0.{i}" for i in range(10, 15)], "10.150.0.254"
-)
-stock.setEmailServer("smtp.example.org", username="stock", password="replace-me")
-stock.setSavePath("./stock-state")
-stock.enableHostAccess(8447)  # optional, bound to 127.0.0.1
-stock.connectBank(bank, alias="south-bank")  # optional bank-card funding
-
-compiler = Docker(platform=Platform.AMD64)
-compiler.addContainerBundle(stock)
-emu.compile(compiler, "./output", override=True)
-print("Stock admin token:", stock.getAdminToken())
-```
-
-Build and publish the API image from this directory before compiling the emulator, or set the `api` image to an image reference available to the Docker host:
-
-```sh
-docker build -t emuvista/stock-api:0.1.0 services/StockService
-```
-
-Run `docker compose build` and `docker compose up -d` in `output/`. The bundle wraps each image with a small routing layer and uses the emulated router as its default route. Keep the printed admin token secret. Without `setSavePath`, database state and credentials use a temporary host directory and do not survive a new compilation. The API's TLS certificate is self-signed; trust `stock/config/server.crt` in clients.
-
-The upstream Quickstart uses `ghcr.io/quod-financial/deploy_marketsim` for the simulator, `ghcr.io/quod-financial/postgres_marketsim` for PostgreSQL, and `ghcr.io/quod-financial/liquibase` for migrations. It maps REST administration to port `9050` and FIX trading to `9051`. Pin and validate image versions for a deployment instead of relying on mutable tags. The upstream example targets a Linux AMD64 simulator image; configure the SEED Docker compiler and host accordingly.
-
-The upstream REST API is for simulator administration and is documented as unsecured for simulated test environments. Keep it and the database on restricted internal networks; do not expose them to agents. Persist the database and simulator state when experiments need to survive container recreation. Run the generated deployment from the compiler output using the normal SEED Docker Compose workflow.
+[StockBundle](../../bundles/StockBundle/README.md) deploys the Stock API, its database, and QuantReplay on a SEED network.
 
 ### Browser dashboard
 

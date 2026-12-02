@@ -1,4 +1,4 @@
-"""Stock market service and SEED deployment bundle."""
+"""Stock market deployment on SEED networks."""
 
 from .StockBundle import StockBundle
 
