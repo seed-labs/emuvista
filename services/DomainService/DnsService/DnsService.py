@@ -8,6 +8,7 @@ from typing import List
 
 from seedemu.services import DomainNameService, DomainNameServer
 from seedemu.mergers.DefaultDomainNameServiceMerger import DefaultDomainNameServiceMerger
+from ..state import preserve_directories
 
 
 DnsFileTemplates = {
@@ -45,6 +46,11 @@ class _DnsHostingPair:
         self._secondary = 'hosted-dns-secondary'
         self._domain = 'example.com'
         self._api_clients = []
+        self._state_path = None
+
+    def setSavePath(self, path):
+        self._state_path = Path(path).expanduser().resolve()
+        return self
 
     def setNameServers(self, primary, secondary, domain='example.com'):
         """Select DNS virtual nodes and their existing static zone."""
@@ -74,6 +80,7 @@ class DnsServer(DomainNameServer):
     def __init__(self):
         super().__init__()
         self._hosting_configuration = None
+        self._state_path = None
 
     def install(self, node, dns):
         """Install base DNS and the prepared hosting configuration on this node."""
@@ -109,6 +116,11 @@ class DnsServer(DomainNameServer):
             node.setFile('/opt/dns-hosting/' + name, content)
         node.addBuildCommandAtEnd('php8.5 /opt/dns-hosting/patch-bind-api-soa-types.php')
         node.insertStartCommand(0, 'bash /opt/dns-hosting/start-bind-api-nameserver.sh ' + role)
+        node.addDockerCommand('HEALTHCHECK --interval=5s --timeout=5s --start-period=20s --retries=120 '
+                              f"CMD rndc status >/dev/null && bash -c 'exec 3<>/dev/tcp/{settings[role]}/7650' || exit 1")
+        if self._state_path:
+            preserve_directories(node, self._state_path,
+                                 {'zones': '/etc/bind/api-zones', 'api': '/var/lib/bind9-api'})
 
 
 class DnsUpdateAuthorization:
@@ -163,6 +175,14 @@ class DnsService(DomainNameService):
             raise ValueError('Install primary before secondary so ns1/ns2 match their bound addresses')
         hosting._credentials = {role: {'username': 'hosting', 'password': secrets.token_hex(32)}
                                 for role in ('primary', 'secondary')}
+        if hosting._state_path:
+            hosting._state_path.mkdir(parents=True, exist_ok=True)
+            path = hosting._state_path / 'credentials.json'
+            if path.exists():
+                hosting._credentials = json.loads(path.read_text())
+            else:
+                path.write_text(json.dumps(hosting._credentials))
+                path.chmod(0o600)
         hosting._settings = {
             'domain': hosting._domain,
             'primary': str(primary.getInterfaces()[0].getAddress()),
@@ -173,6 +193,7 @@ class DnsService(DomainNameService):
 
         for role, vnode in (('primary', hosting._primary), ('secondary', hosting._secondary)):
             server = self.getPendingTargets()[vnode]
+            server._state_path = hosting._state_path / role if hosting._state_path else None
             if not isinstance(server, DnsServer):
                 raise ValueError('Hosting requires DNS nodes installed by DnsService')
             server._hosting_configuration = (

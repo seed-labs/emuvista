@@ -1,6 +1,8 @@
 # Life in the virtual world
 
 Adds five continuously running residents to [H99](../../examples/H99_virtual_world/).
+H99 also deploys domain registration and DNS hosting. This experiment does not
+yet provide domain-management tools to residents; use the registrar website.
 Each has their own email, wallet and bank account, with the same available tools.
 [people.json](people.json) describes personalities and personal accounts, without
 assigned purchases or required transactions. Carol runs a digital shop; the other

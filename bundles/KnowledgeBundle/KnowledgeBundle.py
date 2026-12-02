@@ -101,7 +101,7 @@ class KnowledgeBundle(ContainerBundle):
                                           'interval': '5s', 'timeout': '5s', 'retries': 60})
                 company.prepare_container(container, value)
                 continue
-            value.update(image='handsonsecurity/emuvista-knowledge-app:1.0', environment=environment, volumes=volumes,
+            value.update(image='solidnerd/bookstack:26.9.3', environment=environment, volumes=volumes,
                          working_dir='/var/www/bookstack')
             if role == 'initialize':
                 value['command'] = ['sh', '-ec', 'php artisan migrate --force; php /knowledge-config/initialize.php']
@@ -118,5 +118,8 @@ class KnowledgeBundle(ContainerBundle):
                 script = ('#!/bin/sh\nset -eu\n'
                           'export SAML2_IDP_x509="$(cat /knowledge-keys/certificate.pem)"\n'
                           'exec "$@"\n')
-            company.prepare_container(container, value, script)
+            company.prepare_container(container, value, script, dockerfile_lines=[
+                "RUN sed -i 's/8080/80/g' /etc/apache2/ports.conf /etc/apache2/sites-available/000-default.conf",
+                'EXPOSE 80',
+            ])
         return super().install()

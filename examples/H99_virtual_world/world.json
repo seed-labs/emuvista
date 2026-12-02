@@ -19,6 +19,10 @@
         {
           "email": "shop@mail.com",
           "password": "ShopMailDemo123!"
+        },
+        {
+          "email": "domains@mail.com",
+          "password": "DomainMailDemo123!"
         }
       ]
     }
@@ -36,7 +40,15 @@
             "name": "US Dollar",
             "symbol": "USD",
             "rate": 1
-          }
+          },
+          "users": [
+            {
+              "name": "Domain Registrar",
+              "email": "domains@mail.com",
+              "password": "DomainMerchantDemo123!",
+              "balance": 0
+            }
+          ]
         }
       ]
     },
@@ -94,6 +106,29 @@
       "email": [
         "email"
       ]
+    }
+  },
+  "domains": {
+    "hostname": "domains.com",
+    "asn": 160,
+    "port": 18080,
+    "registry": {
+      "asn": 161,
+      "port": 18081
+    },
+    "hosting": {
+      "hostname": "hosting.com",
+      "primaryAsn": 170,
+      "secondaryAsn": 171
+    },
+    "configuration": {
+      "tlds": ["com", "net", "org"],
+      "price": "11.99",
+      "currency": "USD",
+      "paymentAccount": "domains@mail.com"
+    },
+    "connections": {
+      "payment": ["payment"]
     }
   },
   "shop": {

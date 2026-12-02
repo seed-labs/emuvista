@@ -66,7 +66,8 @@ def prepare_tools(systems):
         ToolPackage('world', HERE / 'tools/world'),
         ToolPackage('life', HERE / 'tools/life'),
     ]
-    tools.extend(provider.getAgentTools() for provider in systems.values())
+    tools.extend(provider.getAgentTools() for provider in systems.values()
+                 if hasattr(provider, 'getAgentTools'))
     return tools
 
 

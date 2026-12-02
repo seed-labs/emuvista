@@ -14,8 +14,6 @@ build:
   images:
   - identity
   - workchat
-  - helpdesk
-  - knowledge
   timeout: 3600
 runtime:
   compose: output/docker-compose.yml
