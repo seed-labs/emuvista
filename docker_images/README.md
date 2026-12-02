@@ -28,8 +28,8 @@ Use `DOCKER_BUILDKIT=0 docker compose build` for the legacy builder.
 | IdentityBundle | [identity/compose.yml](identity/compose.yml) | identity-server, identity-directory, auth-gateway |
 | WorkChatBundle | [workchat/compose.yml](workchat/compose.yml) | workchat-cache, workchat-database |
 | ProjectBundle | [identity/compose.yml](identity/compose.yml) | auth-gateway |
-| KnowledgeBundle | [knowledge/compose.yml](knowledge/compose.yml) | knowledge-app |
-| HelpdeskBundle | [helpdesk/compose.yml](helpdesk/compose.yml) | helpdesk-app, auth-gateway |
+| KnowledgeBundle | Upstream image, prepared during compilation | — |
+| HelpdeskBundle | [identity/compose.yml](identity/compose.yml) | auth-gateway |
 
 These files prepare images. Runtime configuration and startup remain in each
 example's generated `output/docker-compose.yml`, which also pulls unmodified

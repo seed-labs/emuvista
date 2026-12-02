@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a mini Internet with email, payment, two banks and a marketplace."""
+"""Build a mini Internet with email, payment, banks, a marketplace and domains."""
 
 import argparse
 import json
@@ -10,13 +10,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from seedemu.compiler import Docker, Platform
-from seedemu.core import Binding, Filter
+from seedemu.core import Binding, Filter, Emulator
 from seedemu.containerBundle import ContainerBundle, InternetMap
 from examples.H00_mini_internet import DNS_RESOLVER, build_emulator as build_mini_internet, host_zone
 from bundles.BankBundle import BankBundle
 from bundles.EmailBundle import EmailBundle
 from bundles.PaymentBundle import PaymentBundle
 from services.ShopService import ShopService
+from services.DomainService import DnsService, DnsServiceMerger, NamingoRegistryService, FossBillingRegistrarService
 
 HERE = Path(__file__).resolve().parent
 BUNDLE_TYPES = {
@@ -28,12 +29,53 @@ BUNDLE_TYPES = {
 _CONFIGURATION = json.loads((HERE / 'world.json').read_text())
 
 
+def create_domains(emu, settings, state=None):
+    """Declare domain businesses and their network placement on the shared Internet."""
+    base = emu.getLayer('Base')
+    registry_settings = settings['registry']
+    hosting_settings = settings['hosting']
+    for name, asn in [('domains', settings['asn']), ('registry', registry_settings['asn']),
+                      ('domain_dns_primary', hosting_settings['primaryAsn']),
+                      ('domain_dns_secondary', hosting_settings['secondaryAsn'])]:
+        base.getAutonomousSystem(asn).createHost(name).joinNetwork('net0', address=f'10.{asn}.0.10')
+        emu.addBinding(Binding(name, filter=Filter(asn=asn, nodeName='^' + name + '$')))
+
+    dns = emu.getLayer('DomainNameService')
+    tlds = settings['configuration']['tlds']
+    registry_service = NamingoRegistryService()
+    registry = registry_service.install('registry')
+    registry.setTlds(tlds).setPortForwarding(None)
+    base.getAutonomousSystem(registry_settings['asn']).getHost('registry').addPort(
+        f'127.0.0.1:{registry_settings["port"]}', 8080)
+    registry.setDnsAuthorization(dns.authorizeZoneUpdates(tlds)).enableDnsPublication(tlds)
+    emu.addLayer(registry_service)
+    registrar_service = FossBillingRegistrarService()
+    registrar = registrar_service.install('domains').setRegistry('registry')
+    registrar.setReservedDomains([value['hostname'] for value in _CONFIGURATION.values()]
+                                 + ['dns.com', hosting_settings['hostname']])
+    emu.addLayer(registrar_service)
+    dns.install('domain_dns_primary').addZone(hosting_settings['hostname'] + '.').setMaster()
+    dns.install('domain_dns_secondary').addZone(hosting_settings['hostname'] + '.')
+    hosting = dns.addHosting('domain_dns_primary', 'domain_dns_secondary', domain=hosting_settings['hostname'])
+    hosting.addRegistrarToRateLimitWhitelist('domains')
+    registry.addNameServers(hosting, epp_username=registrar.getEppUsername())
+    registrar.setDnsHostings(hosting)
+    if state:
+        registry.setSavePath(state / 'domains' / 'registry')
+        hosting.setSavePath(state / 'domains' / 'hosting')
+    return registrar
+
+
 def createworld(state=None):
     """Return the native emulator and its separately held application systems."""
     state = Path(state).resolve() if state else None
     emu = build_mini_internet()
+    dns_extension = Emulator()
+    dns_extension.addLayer(DnsService())
+    emu = emu.merge(dns_extension, [DnsServiceMerger()])
     systems = {name: bundle(emu, name=name, resolver=DNS_RESOLVER)
                for name, bundle in BUNDLE_TYPES.items()}
+    systems['domains'] = create_domains(emu, _CONFIGURATION['domains'], state)
     shop = ShopService(resolver=DNS_RESOLVER)
     systems['shop'] = shop.install('shop')
     emu.addLayer(shop)

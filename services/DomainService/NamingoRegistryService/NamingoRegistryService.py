@@ -5,6 +5,7 @@ import json
 import re
 import shlex
 from pathlib import Path
+from ..state import preserve_directories
 
 
 NamingoRegistryFileTemplates = {
@@ -79,10 +80,15 @@ class NamingoRegistryServer(Server):
         self._tlds = ('com', 'net')
         self._epp_port = 700
         self._db_password = 'registry-database-password'
-        self._admin_email = 'admin@example.com'
-        self._admin_password = '123456'
+        self._admin_email = 'admin@domains.com'
+        self._admin_password = 'RegistryAdminDemo123!'
+        self._state_path = None
         self.appendClassName('NamingoRegistryService')
         self.setDisplayName('Namingo COM Registry')
+
+    def setSavePath(self, path):
+        self._state_path = Path(path).expanduser().resolve()
+        return self
 
     def setPortForwarding(self, host_port):
         """Set the host Web port; None disables forwarding."""
@@ -190,6 +196,9 @@ class NamingoRegistryServer(Server):
             if set(self._publication_tlds) - set(self._tlds):
                 raise ValueError('Publication TLDs must remain managed by Registry')
             self._installDnsPublication(node)
+        if self._state_path:
+            # A new deployment regenerates TLD zones, so rebuild its publication cache.
+            preserve_directories(node, self._state_path, {'database': '/var/lib/mysql'})
 
     def _installSoftware(self, node):
         """Install Registry and its local dependencies."""

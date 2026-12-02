@@ -172,7 +172,9 @@ service routing data never enters its persona or prompt.
 
 `connectMerchant(merchant)` records a merchant's server credentials, allowed return
 origins and notification endpoint. ShopService calls it through
-`shop.connectPayment(payment)`. Configuration is generated during compilation;
+`shop.connectPayment(payment)` or `registrar.connectPayment(payment)`.
+The domain registrar receives invoice payments in its configured institutional
+wallet. Configuration is generated during compilation;
 no customer cards are linked automatically.
 
 The accounting API provides `POST /<group>/checkout/merchants/<merchant>/sessions`

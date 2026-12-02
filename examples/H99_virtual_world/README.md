@@ -1,11 +1,12 @@
 # Virtual world
 
-Email, payment, two banks and a single-host marketplace on the shared [H00 mini Internet](../H00_mini_internet/).
+Email, payment, two banks, a single-host marketplace and domain services on the shared [H00 mini Internet](../H00_mini_internet/).
 H00 supplies root, TLD, recursive and shared hosting DNS servers. `createworld`
 registers separate application zones and their A/MX records before rendering.
 Network placement stays in the example through SEED's
 native `addInternalNetwork()` API for Bundles and `Binding` for ShopService.
-Agents are added by [E99](../../experiments/E99_virtual_world_with_agents/).
+Domain registration and DNS hosting use the same Internet and Payment merchant
+checkout. Agents are added by [E99](../../experiments/E99_virtual_world_with_agents/).
 Use the application images already required by H20–H23; customized images are in [docker_images](../../docker_images/README.md).
 
 ```sh
@@ -23,6 +24,9 @@ docker compose up -d
 | North Bank | http://localhost:8447 | Register a new bank profile |
 | Bank staff | http://localhost:8446 / http://localhost:8448 | `mifos` / `password`, tenant `default` |
 | Webmail | http://localhost:8445/webmail/ | `admin@mail.com` / `MailAdminDemo123!` |
+| Domain registrar | http://localhost:18080 | Register a customer account |
+| Registrar administration | http://localhost:18080/admin | `admin@domains.com` / `DomainAdminDemo123!` |
+| Domain registry | http://localhost:18081 | `admin@domains.com` / `RegistryAdminDemo123!` |
 | Internet Map | http://localhost:8080 | — |
 
 | Account | Password | Use |
@@ -32,9 +36,12 @@ docker compose up -d
 | `mifos` | `password` | Built-in administrator at both banks; tenant `default` |
 | `bank@mail.com` | `BankMailDemo123!` | Shared bank sender mailbox |
 | `payment@mail.com` | `PaymentMailDemo123!` | Payment registration and notification sender |
+| `domains@mail.com` | `DomainMerchantDemo123!` | Registrar's Payment account; initial balance zero |
 
 Wait for initializers before logging in. H99 starts infrastructure and administrator and sender
-accounts only, with no residents or personal opening balances. `world.json` defines domains, bank products, sender mailboxes.
+accounts only, with no residents or personal opening balances. The registrar has
+an institutional wallet to receive invoice payments. `world.json` defines domains,
+bank products, sender mailboxes and domain-service settings.
 Administrator credentials are built into each Bundle. Personal mailboxes, wallet balances, bank
 accounts and cards are declared in [E99 people.json](../../experiments/E99_virtual_world_with_agents/people.json).
 Run E99 to initialize those residents and their Agents. Email initialization completes first. South Bank and North Bank then initialize
@@ -49,9 +56,10 @@ Inside the town, DNS resolves these HTTP addresses:
 | North Bank | http://northbank.com |
 | Webmail | http://mail.com/webmail/ |
 | Bank staff | http://staff.southbank.com / http://staff.northbank.com |
+| Domain registrar | http://domains.com:8080 |
 
-`world.json` contains one entry per Bundle instance (`email`, `payment`,
-`south-bank`, `north-bank`). Common fields have the same meaning:
+`world.json` contains one entry per application (`email`, `payment`,
+`south-bank`, `north-bank`, `shop`, `domains`). Common fields have the same meaning:
 
 | Field | Meaning |
 | --- | --- |
@@ -59,7 +67,7 @@ Inside the town, DNS resolves these HTTP addresses:
 | `asn` | Deployment autonomous system; this example uses its `net0` network |
 | `port` | Host browser port |
 | `configuration` | Application configuration and institutional accounts |
-| `connections` | Partner instance names, grouped by `email` or `bank` |
+| `connections` | Partner instance names, grouped by `email`, `bank` or `payment` |
 
 Bank-specific deployment fields include `name` and `staffPort`. Bank initialization
 contains its sender mailbox. Connections do not require intermediary accounts or prefunded wallets.
@@ -79,6 +87,32 @@ Card payments directly debit the selected bank account and credit the recipient
 wallet in the same currency. The payer's wallet is unchanged. Bank history records
 the payment platform, actual recipient, description and debit transaction ID.
 Cross-currency card funding is not implemented.
+
+## Buy a domain
+
+1. Prepare a Payment account with a balance or link a funded bank card, as described below.
+2. Open <http://localhost:18080>, register a registrar customer, and complete the
+   contact details, including address, country and phone number. Registrar and
+   Payment accounts are independent.
+3. Order an available `.com`, `.net` or `.org` domain. Registration costs USD 11.99
+   by default. Choose **Payment balance or bank card** on the invoice and click
+   **Continue to Payment**.
+4. Sign in to Payment and choose wallet balance or a previously linked card.
+   Confirm payment, then select **Return to merchant**.
+5. The invoice becomes paid and the domain order activates. USD 11.99 is credited
+   directly to the registrar's Payment wallet. The registrar verifies the receipt
+   server-to-server; a return-page visit does not prove payment.
+6. Order the free DNS hosting product, attach the purchased domain, and use its
+   management page to add records. The provided nameservers are
+   `ns1.hosting.com` (`10.170.0.10`) and `ns2.hosting.com` (`10.171.0.10`). Set
+   those nameservers on the domain. Registry publishes parent delegations about
+   every 30 seconds. Query the town resolver at `10.150.0.54` to verify resolution.
+
+Infrastructure domains are reserved. H99 uses no FakePayment instance: domain
+invoices and marketplace orders share the existing Payment checkout, including
+its bank-card support. H12 retains its standalone simulated gateway.
+The registry and both DNS hosting nodes have their own emulated IPs; only the
+registrar and registry websites publish host ports.
 
 ## Create users while the world is running
 
@@ -148,7 +182,7 @@ its own client ID, secret and callbacks. Users still link their own cards throug
 login and consent. No concrete instance pairing is hardcoded in Python.
 
 Without `--state`, compilation starts fresh. `--state .runtime/world` preserves
-bank, email and wallet state. Stop the world with `docker compose down`
+bank, email, wallet, marketplace and domain state. Stop the world with `docker compose down`
 before recompiling. H99 and E99 use the same host ports; run one at a time.
 
 After upgrading from the intermediary-account payment version, regenerate the

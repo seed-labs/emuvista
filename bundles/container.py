@@ -3,7 +3,7 @@
 import shlex
 
 
-def prepare_image(container, image, user=None):
+def prepare_image(container, image, user=None, dockerfile_lines=()):
     """Prepare networking as root; optionally run the application as its user."""
     packages = (
         'RUN if ! command -v ip >/dev/null || ! command -v ping >/dev/null; then '
@@ -25,4 +25,5 @@ def prepare_image(container, image, user=None):
                           '    exec su-exec ' + shlex.quote(user) + ' "$@"\n'
                           'fi\nexec runuser -u ' + shlex.quote(username) +
                           ' -g ' + shlex.quote(group) + ' -- "$@"\n')
+    lines.extend(dockerfile_lines)
     container.setDockerfileLines(lines)

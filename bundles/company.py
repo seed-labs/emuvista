@@ -30,8 +30,8 @@ def state_directory(name, path, directories):
     return root
 
 
-def prepare_container(container, settings, script='#!/bin/sh\nexec "$@"\n'):
+def prepare_container(container, settings, script='#!/bin/sh\nexec "$@"\n', dockerfile_lines=()):
     container.setFile('/application-start.sh', script)
     container.setEntrypointWrapper('/application-start.sh', [])
     container.updateServiceConfig(settings)
-    prepare_image(container, settings['image'])
+    prepare_image(container, settings['image'], dockerfile_lines=dockerfile_lines)
