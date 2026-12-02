@@ -60,7 +60,7 @@ def main():
         payment.setSavePath(str(args.state))
     compiler = Docker(platform=Platform.AMD64)
     internet_map = InternetMap(emu)
-    internet_map.setPorts([8083, 8080, 8084])
+    internet_map.setPorts([8080, 8084])
     compiler.addContainerBundle(internet_map)
     compiler.addContainerBundle(payment)
     args.output.parent.mkdir(parents=True, exist_ok=True)

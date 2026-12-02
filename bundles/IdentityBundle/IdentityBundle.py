@@ -9,6 +9,7 @@ from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
 
 from bundles import urls
+from bundles.container import prepare_image
 
 ADMIN_PASSWORD = 'IdentityAdminDemo123!'
 DATABASE_PASSWORD = 'IdentityDatabaseDemo123!'
@@ -192,4 +193,5 @@ class IdentityBundle(ContainerBundle):
             container.setFile('/application-start.sh', '#!/bin/sh\nexec "$@"\n')
             container.setEntrypointWrapper('/application-start.sh', [])
             container.updateServiceConfig(value)
+            prepare_image(container, value['image'])
         return super().install()

@@ -13,7 +13,6 @@ From the repository root, build all custom images for a Bundle:
 ```sh
 docker compose -f docker_images/payment/compose.yml build
 docker compose -f docker_images/bank/compose.yml build
-docker compose -f docker_images/erp/compose.yml build
 ```
 
 Alternatively, enter a group directory and run `docker compose build`. Append
@@ -25,10 +24,10 @@ Use `DOCKER_BUILDKIT=0 docker compose build` for the legacy builder.
 | PaymentBundle | [payment/compose.yml](payment/compose.yml) | payment-app, payment-accounting, payment-database, payment-cli, payment-files |
 | BankBundle | [bank/compose.yml](bank/compose.yml) | bank-consumer, bank-frontend |
 | ShopService | [shop/compose.yml](shop/compose.yml) | shop-app |
-| ERPBundle | [erp/compose.yml](erp/compose.yml) | erp-app |
+| ERPBundle | Upstream image, prepared during compilation | — |
 | IdentityBundle | [identity/compose.yml](identity/compose.yml) | identity-server, identity-directory, auth-gateway |
 | WorkChatBundle | [workchat/compose.yml](workchat/compose.yml) | workchat-cache, workchat-database |
-| ProjectBundle | [project/compose.yml](project/compose.yml) | project-app, auth-gateway |
+| ProjectBundle | [identity/compose.yml](identity/compose.yml) | auth-gateway |
 | KnowledgeBundle | [knowledge/compose.yml](knowledge/compose.yml) | knowledge-app |
 | HelpdeskBundle | [helpdesk/compose.yml](helpdesk/compose.yml) | helpdesk-app, auth-gateway |
 
@@ -47,8 +46,9 @@ upstream images. Bundles that use only upstream images need no build group.
 The payment source revision is `124a87b639c37952dc9a029fc7056e523a10de5b`.
 The database initialization script comes from that revision's
 `shared/docker/db/init-app-db.sh`. Application and infrastructure bases are
-recorded directly in each Dockerfile. Debian runtimes support the current SEED
-ContainerBundle compiler's network-package installation.
+recorded directly in each Dockerfile. Bundles supply their derived-image build
+instructions through SeedEmu's `setDockerfileLines()` API. Networking tools use
+the image's own package manager; routing runs as root before application startup.
 
 After a source change, rebuild that image and recreate its example container.
 Bundles reference these image names. Unmodified payment components use upstream

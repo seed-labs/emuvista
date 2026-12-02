@@ -63,6 +63,19 @@ class ProjectBundle(ContainerBundle):
         root = Path(self._name) / 'config'
         root.mkdir(parents=True)
         (root / 'initialize.rb').write_text(Path(__file__).with_name('initialize.rb').read_text())
+        (root / 'initialize.sh').write_text('''#!/bin/bash
+set -eu
+export PGCONNECT_TIMEOUT=3
+for attempt in $(seq 1 120); do
+    if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT 1' >/dev/null 2>&1; then
+        ./docker/prod/seeder
+        exec bundle exec rails runner /project-config/initialize.rb
+    fi
+    sleep 2
+done
+echo "Project database is unreachable" >&2
+exit 1
+''')
         (root / 'company.json').write_text(json.dumps({**self._configuration,
             'ldap': self._identity.getDirectoryConnection()}, indent=2))
         (root / 'gateway.conf').write_text(apache_configuration(
@@ -110,12 +123,12 @@ class ProjectBundle(ContainerBundle):
                     value['ports'] = [f'127.0.0.1:{self._host_port}:80']
                 company.prepare_container(container, value)
             else:
-                value.update(image='handsonsecurity/emuvista-project-app:1.0', environment=environment,
+                value.update(image='openproject/openproject:17.9.7-slim', environment=environment,
                              working_dir='/app', volumes=[f'{state / "assets"}:/var/openproject/assets',
                                                          f'{state / "cache"}:/app/tmp/cache',
                                                          f'./{self._name}/config:/project-config:ro'])
                 if role == 'initialize':
-                    value['command'] = ['bash', '-ec', './docker/prod/seeder; bundle exec rails runner /project-config/initialize.rb']
+                    value['command'] = ['bash', '/project-config/initialize.sh']
                     value['depends_on'] = {self.getContainer('database').getHostname(): {'condition': 'service_healthy'}}
                     value['depends_on'][self._identity.getContainer('ldap').getHostname()] = {'condition': 'service_healthy'}
                     script = '#!/bin/sh\nset -eu\nchown -R app:app /var/openproject/assets /app/tmp/cache\nexec runuser -u app -- ./docker/prod/entrypoint-slim.sh "$@"\n'

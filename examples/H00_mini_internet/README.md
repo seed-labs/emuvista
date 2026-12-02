@@ -13,6 +13,12 @@ docker compose up -d
 
 Internet Map: http://localhost:8080.
 
+On the Docker host, routed examples require
+`sudo sysctl -w net.bridge.bridge-nf-call-iptables=0`. Load `br_netfilter` first
+if that setting is unavailable.
+Use `BUILDX_BUILDER=default docker compose build` for generated images so the
+builder can access locally built base images.
+
 ## Company network
 
 AS164 contains the company topology used by H98. Its original `net0` and edge

@@ -76,7 +76,7 @@ def createcompiler(emu, systems):
     """Attach application containers to rendered networks using the native compiler."""
     compiler = Docker(platform=Platform.AMD64)
     internet_map = InternetMap(emu)
-    internet_map.setPorts([8083, 8080, 8084])
+    internet_map.setPorts([8080, 8084])
     compiler.addContainerBundle(internet_map)
     for name, bundle in systems.items():
         if not isinstance(bundle, ContainerBundle):

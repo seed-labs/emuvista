@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import tempfile
 
+from .container import prepare_image
+
 
 def configuration(value):
     return json.loads(Path(value).read_text()) if isinstance(value, (str, Path)) else value
@@ -32,3 +34,4 @@ def prepare_container(container, settings, script='#!/bin/sh\nexec "$@"\n'):
     container.setFile('/application-start.sh', script)
     container.setEntrypointWrapper('/application-start.sh', [])
     container.updateServiceConfig(settings)
+    prepare_image(container, settings['image'])
