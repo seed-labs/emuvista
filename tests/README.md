@@ -99,10 +99,11 @@ API credentials are copied. Agent decisions and tool execution are not verified.
 
 [Example smoke tests](../.github/workflows/examples.yml) runs compile → build →
 up → container readiness → down on pushes and PRs to `main` and `development`.
-H24 runs only `python tests/run_examples.py compile H24` with the published
-`seedemu==2.0.0` package. It checks that `output/docker-compose.yml` is generated
-without starting containers or loading Alpaca or model credentials. Each
-example runs in a separate Ubuntu job, and logs are uploaded on failure.
+H24 runs only `python tests/run_examples.py compile H24` with both the published
+`seedemu==2.0.0` package and the selected SeedEmu ref. It checks that
+`output/docker-compose.yml` is generated without starting containers or loading
+Alpaca or model credentials. Each example runs in a separate Ubuntu job, and
+logs are uploaded on failure.
 
 Use **Actions → Example smoke tests → Run workflow** to choose:
 

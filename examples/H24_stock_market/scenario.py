@@ -44,6 +44,18 @@ PORT = 8765
 INTERNET_MAP_PORT = 8080
 
 
+class DemoEmailBundle(EmailBundle):
+    """Use Mailu's internal addresses on H24's shared network."""
+
+    def getMailboxConnection(self):
+        connection = super().getMailboxConnection()
+        return {**connection, "host": self.getAddress("imap")}
+
+    def getMailConnection(self, username, *, initializer=None):
+        connection = super().getMailConnection(username, initializer=initializer)
+        return {**connection, "host": self.getAddress("front")}
+
+
 def service_entry(name: str, body: str) -> str:
     return f"""\
     {name}:
@@ -90,22 +102,6 @@ def prepare_context(output: Path) -> None:
         (output / directory).mkdir(parents=True, exist_ok=True)
 
 
-def prepare_flat_network_images(output: Path, bundles: tuple[EmailBundle, BankBundle]) -> None:
-    # The pip compiler adds Debian networking packages to every wrapped image.
-    # H24 has no emulated router, so its bundle entrypoints need no routing tools.
-    install_network_tools = (
-        "RUN apt-get update && apt-get install -y --no-install-recommends "
-        "iproute2 iputils-ping && rm -rf /var/lib/apt/lists/*\n"
-    )
-    for bundle in bundles:
-        for container in bundle.getContainers().values():
-            dockerfile = output / container.getHostname() / "Dockerfile"
-            if dockerfile.is_file():
-                source = dockerfile.read_text(encoding="utf-8")
-                if install_network_tools in source:
-                    dockerfile.write_text(source.replace(install_network_tools, "", 1), encoding="utf-8")
-
-
 def attach(compiler: Docker, service: str, compose: str, ip: str, *, show=False, port="") -> None:
     compiler.attachCustomContainer(
         compose_entry=compose,
@@ -144,7 +140,7 @@ def main() -> None:
     bank_password = "H24BankDemo2026!"
     mailbox_password = "H24MailDemo2026!"
     agent_emails = {name: f"{name.lower()}@h24.test" for name in ("Alice", "Bob", "Carol")}
-    email = EmailBundle(emu, resolver="8.8.8.8", name="h24-mail")
+    email = DemoEmailBundle(emu, resolver="8.8.8.8", name="h24-mail")
     email.setHostname("mail.h24.test").setInitialConfiguration({
         "domains": ["h24.test"],
         "users": [
@@ -370,7 +366,6 @@ def main() -> None:
 
     output.parent.mkdir(parents=True, exist_ok=True)
     emu.compile(compiler, str(output), override=True)
-    prepare_flat_network_images(output, (email, bank))
     prepare_context(output)
     compose_path = output / "docker-compose.yml"
     compose_text = compose_path.read_text(encoding="utf-8")

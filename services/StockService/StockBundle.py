@@ -25,17 +25,25 @@ class RoutedContainer(PreparedContainer):
     """Wrap a Linux image with iproute2 while preserving its image defaults."""
 
     def _generateDockerfile(self):
-        image = self._service.pop("image")
-        return "\n".join(
-            [
-                f"FROM {image}",
-                "USER root",
-                "RUN if ! command -v ip >/dev/null 2>&1; then "
-                "if command -v apk >/dev/null 2>&1; then apk add --no-cache iproute2; "
-                "else apt-get update && apt-get install -y --no-install-recommends iproute2 "
-                "&& rm -rf /var/lib/apt/lists/*; fi; fi",
-            ]
-        ) + "\n"
+        lines = [
+            f"FROM {self._service['image']}",
+            "USER root",
+            "RUN if ! command -v ip >/dev/null 2>&1; then "
+            "if command -v apk >/dev/null 2>&1; then apk add --no-cache iproute2; "
+            "else apt-get update && apt-get install -y --no-install-recommends iproute2 "
+            "&& rm -rf /var/lib/apt/lists/*; fi; fi",
+        ]
+        if hasattr(self, "setDockerfileLines"):
+            self.setDockerfileLines(lines)
+            dockerfile = super()._generateDockerfile()
+            # Routing only requires the NET_ADMIN capability set by StockBundle.
+            self._service.pop("privileged", None)
+            return dockerfile
+
+        # The published SeedEmu 2.0.0 package has no Dockerfile line setter.
+        self._service.pop("image")
+        lines.extend(self._addFile(path, content) for path, content in self._files.items())
+        return "\n".join(lines) + "\n"
 
 
 class StockBundle(ContainerBundle):

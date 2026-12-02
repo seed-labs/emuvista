@@ -53,7 +53,6 @@ jobs:
         with:
           path: emuvista
       - uses: actions/checkout@v5
-        if: matrix.example != 'H24'
         with:
           repository: seed-labs/seed-emulator
           ref: ${{ inputs.seedemu-ref || 'master' }}
@@ -83,6 +82,12 @@ jobs:
           EXAMPLE: ${{ matrix.example }}
           STAGE: ${{ matrix.example == 'H24' && 'compile' || 'all' }}
         run: python tests/run_examples.py "$STAGE" "$EXAMPLE"
+      - name: Compile H24 with the selected SeedEmu ref
+        if: matrix.example == 'H24'
+        run: |
+          python -m pip install -e ./seed-emulator
+          cd emuvista
+          python tests/run_examples.py compile H24 --artifact-dir ci-artifacts/seedemu-source
       - name: Upload logs and results
         if: always()
         uses: actions/upload-artifact@v6
