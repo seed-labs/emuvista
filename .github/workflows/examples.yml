@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       example:
-        description: Any example code (H00, H12, H13, H14, H15, H20, etc.) or all
+        description: Any example code (H00, H12, H13, H14, H15, H20, H24, etc.) or all
         default: all
         type: string
       seedemu-ref:
@@ -53,6 +53,7 @@ jobs:
         with:
           path: emuvista
       - uses: actions/checkout@v5
+        if: matrix.example != 'H24'
         with:
           repository: seed-labs/seed-emulator
           ref: ${{ inputs.seedemu-ref || 'master' }}
@@ -63,19 +64,25 @@ jobs:
           cache: pip
           cache-dependency-path: emuvista/requirements.txt
       - name: Install dependencies
+        if: matrix.example != 'H24'
         run: python -m pip install -e ./seed-emulator -r emuvista/requirements.txt
+      - name: Install H24 dependencies from PyPI
+        if: matrix.example == 'H24'
+        run: python -m pip install seedemu==2.0.0 -r emuvista/requirements.txt
       - name: Check the runner
         working-directory: emuvista
         run: python -m unittest discover -s tests/ci -p 'test_*.py'
       - name: Prepare bridge forwarding
+        if: matrix.example != 'H24'
         run: |
           sudo modprobe br_netfilter
           sudo sysctl -w net.bridge.bridge-nf-call-iptables=0
-      - name: Compile, build, and start the example
+      - name: Run the example smoke test
         working-directory: emuvista
         env:
           EXAMPLE: ${{ matrix.example }}
-        run: python tests/run_examples.py all "$EXAMPLE"
+          STAGE: ${{ matrix.example == 'H24' && 'compile' || 'all' }}
+        run: python tests/run_examples.py "$STAGE" "$EXAMPLE"
       - name: Upload logs and results
         if: always()
         uses: actions/upload-artifact@v6
