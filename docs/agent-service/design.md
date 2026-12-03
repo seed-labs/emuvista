@@ -410,10 +410,11 @@ check, and gives each Agent a clock client. The clock container is infrastructur
 
 The selected framework integration reads `context.clock.now()` over the simulated
 network before each model decision, including decisions after tool results. In the
-LangChain integration, model-call middleware adds a fresh time observation to that
-request. This observation does not accumulate in checkpointed messages or alter
-the persona. The shared server follows real host time in UTC, and rest deadlines
-use the same source.
+LangChain integration, model-call middleware adds the current time as a world
+observation in the system message for that request. The wake node updates the
+cycle and its start time in graph state. Conversation history records exchanges
+and tool results. The shared server follows real host time in UTC, and rest
+deadlines use the same source.
 
 ```text
 Read ClockServer → Model decision → Chosen tools or rest → Next decision
