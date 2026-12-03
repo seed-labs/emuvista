@@ -13,17 +13,25 @@ sys.path.insert(0, str(ROOT))
 from seedemu.core import Action, Binding, Filter
 from examples.H99_virtual_world import createworld, createcompiler
 from services.AgentService import AgentService, ToolPackage
+from services.AgentService.AgentServer import ROOT as AGENT_ROOT
 
 HERE = Path(__file__).resolve().parent
+PERSONA_INSTRUCTIONS = (
+    'Your personal Wiki records life before this simulation. When relevant, use persona.read with '
+    'path "wiki/index.md" to find a page. To follow a Markdown link, pass its destination as path '
+    'and the current page path as relative_to. Use world tools to observe your current situation.'
+)
 
 
-def createpeople(path=HERE / 'people.json', market_path=HERE / 'market.json'):
+def createpeople(path=HERE / 'people.json', market_path=HERE / 'market.json', personas=None):
     """Load people and assemble their initial knowledge and owned inventory."""
     people = json.loads(Path(path).read_text())['people']
     market = json.loads(Path(market_path).read_text())
     chat_usernames = {person['id']: base64.b32encode(UUID(person['id']).bytes).decode().rstrip('=').lower()
                       for person in people}
     for person in people:
+        if personas:
+            person['instructions'] = (person.get('instructions', '') + '\n\n' + PERSONA_INSTRUCTIONS).strip()
         person['email'] = person['accounts']['email']['email']
         person['mode'] = 'resident'
         person['knowledge'] = {'emails': [other['accounts']['email']['email'] for other in people]}
@@ -71,7 +79,17 @@ def initialize_accounts(people, systems):
             })
 
 
-def prepare_tools(systems):
+def import_persona(node, directory):
+    """Copy one resident's Markdown files with their original relative paths."""
+    for entry in ('wiki/index.md', 'raw/interview.md'):
+        if not (directory / entry).is_file():
+            raise FileNotFoundError(f'Missing persona file: {directory / entry}')
+    for path in sorted(directory.rglob('*.md')):
+        if path.is_file() and not path.is_symlink():
+            node.importFile(str(path.resolve()), f'{AGENT_ROOT}/persona/{path.relative_to(directory).as_posix()}')
+
+
+def prepare_tools(systems, personas=None):
     """Collect service-owned tools and private instance settings."""
     tools = [
         ToolPackage('network', ROOT / 'services/AgentService/tools/network'),
@@ -80,12 +98,16 @@ def prepare_tools(systems):
     ]
     tools.extend(provider.getAgentTools() for provider in systems.values()
                  if hasattr(provider, 'getAgentTools'))
+    if personas:
+        tools.append(ToolPackage('persona', HERE / 'tools/persona'))
     return tools
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=Path('output'))
+    parser.add_argument('--personas', type=Path,
+                        help='Directory of UUID.wiki outputs from the resident interview workflow')
     parser.add_argument('--state', type=Path,
                         help='Preserve application data and resident memory in this directory')
     args = parser.parse_args()
@@ -94,10 +116,10 @@ def main():
         parser.error('state must be outside output')
     if not (HERE / '.env').is_file():
         parser.error('Missing .env. Copy .env.example to .env and configure the LLM settings.')
-    people = createpeople()
+    people = createpeople(personas=args.personas)
     emu, systems = createworld(args.state)
     initialize_accounts(people, systems)
-    agents = AgentService(tools=prepare_tools(systems), environment_file=HERE / '.env')
+    agents = AgentService(tools=prepare_tools(systems, args.personas), environment_file=HERE / '.env')
     network = emu.getLayer('Base').getAutonomousSystem(171)
     emu.addBinding(Binding(agents.clock.vnode, action=Action.NEW,
                            filter=Filter(asn=171, nodeName=agents.clock.vnode, ip='10.171.0.79')))
@@ -105,6 +127,8 @@ def main():
         agent = agents.createagent(person)
         address = '10.171.0.' + str(79 + index)
         node = network.createHost(agent.vnode).joinNetwork('net0', address=address)
+        if args.personas:
+            import_persona(node, args.personas / f"{UUID(person['id'])}.wiki")
         emu.addBinding(Binding(agent.vnode, filter=Filter(asn=171, nodeName=agent.vnode)))
     emu.addLayer(agents)
     emu.render()

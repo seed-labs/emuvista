@@ -118,3 +118,8 @@ completed transcript and links each entry to its source turns.
 
 Use the resident UUID to associate these outputs with your world. The JSON and
 Wiki directory use that same identifier.
+
+[E99](../../experiments/E99_virtual_world_with_agents/README.md#generated-personas)
+accepts `--personas path/to/interviews` when compiling its world. It copies each
+resident's Markdown Wiki and original interview into their Agent container. The
+Agent can follow the original links with `persona.read` as needed.

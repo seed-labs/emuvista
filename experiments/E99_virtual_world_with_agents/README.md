@@ -89,6 +89,49 @@ details absent from events cannot be reconstructed. Closing the observer leaves
 the world running. Use `--port 8091` if its default port is occupied. Older running
 images still show their earlier behavior until rebuilt and recreated.
 
+## Generated personas
+
+Prepare the five seed stories and `seeds.json` using the
+[resident interview instructions](../../docs/park-style-interviews.md#download-the-five-alterity-stories).
+Then, from this E99 directory, generate a short interview and Wiki for each resident:
+
+```sh
+python3 ../../workflows/park-style-interviews/generate_interview.py \
+  --people-file people.json \
+  --seed-manifest ../../.runtime/e99-park-interviews/seeds.json \
+  --env-file .env --max-followups 0 --same-model \
+  --output-dir ../../.runtime/e99-park-interviews/interviews --resume
+```
+
+Stop the existing world before recompiling with those personas:
+
+```sh
+cd output
+docker compose down
+cd ..
+python3 virtual_world_with_agents.py --personas ../../.runtime/e99-park-interviews/interviews
+cd output
+DOCKER_BUILDKIT=0 docker compose build
+cd ..
+python3 start.py
+```
+
+`--personas` matches each resident by UUID and copies their Markdown files to
+`/opt/emuvista-agent/persona` inside their container. The `wiki/` and `raw/`
+directories keep their relative paths. The system prompt includes the short
+background and the Wiki entry point. The Agent uses `persona.read` to open a page
+when it needs more context. Call results appear in the monitor's tool activity.
+
+For example, the Agent opens `wiki/index.md` and then follows a topic page. If
+that page links to `../../raw/interview.md#q003`, the Agent passes the link as
+`path` and the topic's path as `relative_to`. The tool returns just question 3
+and its answer. Longer reads return a continuation offset.
+
+Without `--personas`, E99 uses the original backgrounds. Generation is a separate
+step and compilation makes no model requests. Use fresh state to try new personas;
+`--resume` resumes generation, while E99's `--state` preserves the running world's
+data and Agent memory.
+
 ## Resident behavior
 
 Residents choose their own actions from observations, memories and interests.
