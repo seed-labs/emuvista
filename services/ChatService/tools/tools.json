@@ -1,0 +1,108 @@
+[
+  {
+    "name": "chat.register",
+    "handler": "handlers:register",
+    "description": "Register your personal chat account once before using chat.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.conversations",
+    "handler": "handlers:conversations",
+    "description": "List your personal chat conversations.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.find",
+    "handler": "handlers:find",
+    "description": "Find a registered resident by their chat username; use the returned user ID to send messages.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "username"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.send",
+    "handler": "handlers:send",
+    "description": "Send text to a user ID returned by chat.find.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "recipient": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "recipient",
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.read",
+    "handler": "handlers:read",
+    "description": "Read recent messages from a conversation returned by chat.conversations.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

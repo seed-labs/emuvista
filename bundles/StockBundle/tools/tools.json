@@ -90,7 +90,7 @@
         "client_order_id": {"type": "string", "minLength": 36, "maxLength": 36},
         "symbol": {"type": "string", "minLength": 1, "maxLength": 16},
         "quantity": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
-        "max_unit_price": {"type": "number", "exclusiveMinimum": 0}
+        "max_unit_price": {"type": "number", "minimum": 0.01}
       },
       "required": ["client_order_id", "symbol", "quantity"],
       "additionalProperties": false

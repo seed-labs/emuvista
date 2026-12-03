@@ -13,7 +13,7 @@
       <a class="brand" href="/"><span class="brand-mark">ev</span><span>EmuVista<span class="brand-sub">VIRTUAL WORLD LAB</span></span></a>
       <div class="nav-caption">OBSERVATION</div>
       <div class="nav-item"><span class="nav-symbol">◉</span><span>Agent activity</span><span class="nav-count" id="nav-count">—</span></div>
-      <div class="world-note"><span class="world-dot"></span><div>E99 virtual world<small>Email · Payment · Banking</small></div></div>
+      <div class="world-note"><span class="world-dot"></span><div>E99 virtual world<small>Email · Payment · Banking<br>Shop · Cloud · Chat · Stocks</small></div></div>
       <div class="sidebar-bottom"><span class="read-only">READ ONLY</span><p>Observe agent execution.<br>Your world keeps running when you close this page.</p></div>
     </aside>
     <main>
@@ -31,14 +31,25 @@
       </section>
       <div class="section-heading"><h2>Your residents</h2><span>Choose a resident to see their background and current intentions</span></div>
       <section id="agents" class="agents" aria-label="Agents"></section>
+      <div class="section-heading"><h2>World activity</h2><span>Tool observations from the retained log window, not live account polling</span></div>
+      <section id="systems" class="systems" aria-label="Application activity"></section>
       <section class="panel shop-activity"><div class="panel-heading"><div><h2>Verified sales</h2><p>Marketplace orders confirmed by Payment</p></div><span id="sale-count" class="count-badge">0 sales</span></div><div id="sales" class="sales-list"></div></section>
+      <div class="business-grid">
+        <section class="panel"><div class="panel-heading"><div><h2>Chat activity</h2><p>Sent messages and observed conversation contents</p></div></div><div id="chat-activity" class="business-feed"></div></section>
+        <section class="panel"><div class="panel-heading"><div><h2>Cloud files</h2><p>Uploads, downloads and sharing</p></div></div><div id="cloud-activity" class="business-feed"></div></section>
+      </div>
+      <section class="panel stock-activity">
+        <div class="panel-heading"><div><h2>Stock observations</h2><p>Each value keeps its own observation time. Orders may still be pending.</p></div></div>
+        <div class="table-scroll"><table><thead><tr><th>Resident / instance</th><th>Cash balance / available / reserved</th><th>Holdings / reserved</th></tr></thead><tbody id="stock-accounts"></tbody></table></div>
+        <div class="stock-section"><h3>Observed orders</h3><div id="stock-orders" class="business-feed"></div><h3>Bank funding and market activity</h3><div id="stock-events" class="business-feed"></div></div>
+      </section>
       <div class="workspace">
         <section class="panel activity">
           <div class="panel-heading"><div><h2>Tool activity</h2><p>Calls from the current run of each agent</p></div><span id="call-count" class="count-badge">0 calls</span></div>
-          <div class="filters"><label class="filter-label" for="agent-filter">Agent<select id="agent-filter"><option value="">All agents</option></select></label><label class="filter-label" for="tool-filter">Tool<select id="tool-filter"><option value="">All tools</option></select></label><label class="check-label"><input type="checkbox" id="errors-only"> Failures only</label></div>
+          <div class="filters"><label class="filter-label" for="agent-filter">Agent<select id="agent-filter"><option value="">All agents</option></select></label><label class="filter-label" for="service-filter">System<select id="service-filter"><option value="">All systems</option></select></label><label class="filter-label" for="tool-filter">Tool<select id="tool-filter"><option value="">All tools</option></select></label><label class="check-label"><input type="checkbox" id="errors-only"> Failures only</label></div>
           <div class="table-scroll"><table><thead><tr><th>Started</th><th>Agent</th><th>Tool</th><th>Status</th><th class="number">Duration</th></tr></thead><tbody id="calls"></tbody></table></div>
           <div id="empty-calls" class="empty"><div class="empty-icon">↗</div><strong>No tool calls yet</strong><p>Calls appear automatically when an agent uses a tool.</p></div>
-          <div class="call-inspector"><div class="inspector-label">CALL DETAILS <span>select a row above</span></div><div id="mail-preview" class="mail-preview hidden"></div><h3>Arguments</h3><pre id="call-arguments">Select a call to inspect every business parameter.</pre><h3>Result</h3><pre id="call-result">Full observations appear here. Authentication secrets are hidden.</pre><h3>Metadata</h3><pre id="call-detail">Timing, source and errors appear here.</pre></div>
+          <div class="call-inspector"><div class="inspector-label">CALL DETAILS <span>select a row above or an activity</span></div><div id="mail-preview" class="mail-preview hidden"></div><div id="business-preview" class="hidden"></div><h3>Arguments</h3><pre id="call-arguments">Select a call to inspect every business parameter.</pre><h3>Result</h3><pre id="call-result">Full observations appear here. Authentication secrets are hidden.</pre><h3>Metadata</h3><pre id="call-detail">Timing, source and errors appear here.</pre></div>
         </section>
         <aside class="panel detail">
           <div class="panel-heading"><div><div class="eyebrow">AGENT INSPECTOR</div><h2 id="detail-name">Select an agent</h2></div><span id="detail-status" class="status"></span></div>

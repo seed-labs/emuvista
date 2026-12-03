@@ -2,9 +2,11 @@
 """Run five autonomous residents inside the shared H99 virtual world."""
 
 import argparse
+import base64
 import json
 from pathlib import Path
 import sys
+from uuid import UUID
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -19,11 +21,19 @@ def createpeople(path=HERE / 'people.json', market_path=HERE / 'market.json'):
     """Load people and assemble their initial knowledge and owned inventory."""
     people = json.loads(Path(path).read_text())['people']
     market = json.loads(Path(market_path).read_text())
+    chat_usernames = {person['id']: base64.b32encode(UUID(person['id']).bytes).decode().rstrip('=').lower()
+                      for person in people}
     for person in people:
         person['email'] = person['accounts']['email']['email']
         person['mode'] = 'resident'
         person['knowledge'] = {'emails': [other['accounts']['email']['email'] for other in people]}
         person['accounts']['shop'] = {'password': 'ShopDemoPass123!'}
+        person['accounts']['cloud'] = {'cloud': {'username': person['id'], 'password': 'CloudDemoPass123!'}}
+        person['accounts']['stock'] = {'password': 'StockDemoPass123!'}
+        person['accounts']['chat'] = {'username': chat_usernames[person['id']],
+                                      'password': 'ChatDemoPass123!', 'name': person['name']}
+        person['knowledge']['chatUsernames'] = {other['name']: chat_usernames[other['id']] for other in people}
+        person['knowledge']['cloudUsernames'] = {other['name']: other['id'] for other in people}
         person['possessions'] = {}
         if person['id'] == market['owner']:
             person['possessions']['shop'] = {
@@ -40,6 +50,8 @@ def initialize_accounts(people, systems):
         accounts = person['accounts']
         mailbox = accounts['email']
         systems['email'].addUser(mailbox)
+        systems['cloud'].getDrives()['cloud'].addUser({
+            **accounts['cloud']['cloud'], 'name': person['name']})
         wallet = accounts['payment']
         systems['payment'].addUser(wallet['group'], {
             'name': person['name'], 'email': mailbox['email'],

@@ -1,15 +1,16 @@
 # Virtual world
 
-Email, payment, two banks, a single-host marketplace and domain services on the shared [H00 mini Internet](../H00_mini_internet/).
+Email, payment, two banks, a marketplace, domains, cloud storage, chat and stocks on the shared [H00 mini Internet](../H00_mini_internet/).
 H00 supplies root, TLD, recursive and shared hosting DNS servers. `createworld`
 registers separate application zones and their A/MX records before rendering.
 Network placement stays in the example through SEED's
-native `addInternalNetwork()` API for Bundles and `Binding` for ShopService.
+native `addInternalNetwork()` API for Bundles and `Binding` for Services.
 Domain registration and DNS hosting use the same Internet and Payment merchant
 checkout. Agents are added by [E99](../../experiments/E99_virtual_world_with_agents/).
 Use the application images already required by H20–H23; customized images are in [docker_images](../../docker_images/README.md).
 
 ```sh
+docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
 python3 virtual_world.py
 cd output
 DOCKER_BUILDKIT=0 docker compose build
@@ -27,6 +28,9 @@ docker compose up -d
 | Domain registrar | http://localhost:18080 | Register a customer account |
 | Registrar administration | http://localhost:18080/admin | `admin@domains.com` / `DomainAdminDemo123!` |
 | Domain registry | http://localhost:18081 | `admin@domains.com` / `RegistryAdminDemo123!` |
+| Cloud drive | http://localhost:8451 | `admin` / `CloudAdminDemo123!` |
+| Chat | http://localhost:8452 | Register a chat account |
+| Stock API | https://localhost:8450/health | Self-signed HTTPS; register through the API or Agent tools |
 | Internet Map | http://localhost:8080 | — |
 
 | Account | Password | Use |
@@ -57,9 +61,13 @@ Inside the town, DNS resolves these HTTP addresses:
 | Webmail | http://mail.com/webmail/ |
 | Bank staff | http://staff.southbank.com / http://staff.northbank.com |
 | Domain registrar | http://domains.com:8080 |
+| Marketplace | http://shop.com |
+| Cloud drive | http://cloud.com |
+| Chat | http://chat.com:6060 |
+| Stock API | https://stock.com:8447 |
 
 `world.json` contains one entry per application (`email`, `payment`,
-`south-bank`, `north-bank`, `shop`, `domains`). Common fields have the same meaning:
+`south-bank`, `north-bank`, `shop`, `domains`, `stock`, `cloud`, `chat`). Common fields have the same meaning:
 
 | Field | Meaning |
 | --- | --- |
@@ -157,7 +165,7 @@ World settings remain internal to H99. `createcompiler(emu, systems)` attaches c
 networks and registers them with the native Docker compiler. `emu.compile()` then
 calls each Bundle's `configure()` and `install()`.
 E99 supplies personal accounts through `EmailBundle.addUser`, `PaymentBundle.addUser`,
-`ShopServer.addUser` and `BankBundle.addCustomer` before compilation. Agent setup
+`ShopServer.addUser`, `NextcloudServer.addUser` and `BankBundle.addCustomer` before compilation. Agent setup
 and tool registration are in E99; the marketplace runs on a native host through ShopService.
 
 Each application declares its partners in `world.json`, for example:
@@ -182,7 +190,7 @@ its own client ID, secret and callbacks. Users still link their own cards throug
 login and consent. No concrete instance pairing is hardcoded in Python.
 
 Without `--state`, compilation starts fresh. `--state .runtime/world` preserves
-bank, email, wallet, marketplace and domain state. Stop the world with `docker compose down`
+bank, email, wallet, marketplace, domain, cloud, chat and stock state. Stop the world with `docker compose down`
 before recompiling. H99 and E99 use the same host ports; run one at a time.
 
 After upgrading from the intermediary-account payment version, regenerate the
@@ -203,3 +211,29 @@ The shop verifies the payment before completing the order and unlocking digital
 downloads. Seller dashboards show their own orders. `world.json` declares
 `"connections": {"email": ["email"], "payment": ["payment"]}` for the shop.
 See [H23](../H23_shop_service/) for a prepopulated marketplace and walkthrough.
+
+## Cloud, chat and stocks
+
+H99 includes the existing CloudDriveService, ChatService and StockBundle. Company
+applications and DshAgentService are excluded. Cloud storage uses three native
+nodes in AS170; chat uses one node in AS163. StockBundle uses five containers in
+AS162 and connects to the existing mail provider and both banks.
+
+Internal addresses are `http://cloud.com`, `http://chat.com:6060` and
+`https://stock.com:8447`. Stock's HTTPS certificate is self-signed. Its API is
+separate from H24's scripted three-agent dashboard; H99 does not deploy that demo.
+QuantReplay images are pinned by their AMD64 image digests in `world.json`.
+Build the Stock API image before building the generated deployment:
+
+```sh
+docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
+```
+
+Chat downloads and verifies its pinned server archive during image construction;
+no local package is required. Cloud administrator credentials are shown above.
+H99 does not create resident accounts. E99 adds personal cloud accounts and chat
+and stock credentials, registers the service-owned tools, and lets residents
+register their own chat and stock accounts. Stock registration sends a verification
+email through `stock@mail.com`. Residents can link their own bank cards and fund
+their stock accounts. Live external quotes require separate market-data credentials;
+they are not required to start the local venue or use its simulated order book.

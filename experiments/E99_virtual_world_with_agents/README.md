@@ -10,8 +10,10 @@ residents decide whether to buy. The framework is selected through its deploymen
 
 ```sh
 # First run only:
+python3 -m pip install -r ../../requirements.txt
 cp .env.example .env
 # Fill LLM_API_KEY, LLM_BASE_URL and LLM_MODEL.
+docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
 python3 virtual_world_with_agents.py
 cd output
 DOCKER_BUILDKIT=0 docker compose build
@@ -20,6 +22,10 @@ python3 start.py
 ```
 
 The entrypoint requires `.env` in this directory and reports an error if it is missing.
+Use the same Python environment for dependency installation and startup.
+On the Docker host, run `sudo sysctl -w net.bridge.bridge-nf-call-iptables=0`
+as required by [H00](../../examples/H00_mini_internet/). Bridge filtering otherwise
+blocks routed DNS and application traffic between autonomous systems.
 
 `start.py` starts infrastructure, waits for initializers and healthy services,
 then starts residents. It reads the generated Compose file and Bundle deployment
@@ -70,7 +76,14 @@ python3 monitor.py
 Open **http://localhost:8090** to see current intentions, thinking, tool calls,
 rest periods, wake times, reflections and failures. Select an agent and tool, then
 a call to inspect all business arguments and full results. Email bodies have a
-readable preview. Passwords, verification codes and access tokens stay hidden.
+readable preview. The world activity cards group calls by system and filter the
+call table. Chat messages and cloud file transfers/shares have dedicated panels;
+text files also have a preview. Stock observations show cash, holdings, order
+statuses, bank funding and market results. Click a business record or observation
+time to open its complete tool call. Each stock value retains its observation
+time; pending orders or deposits are not presented as completed transactions.
+These views use the retained tool logs, not live polling of business accounts.
+Passwords, verification codes and access tokens stay hidden.
 The observer reads events and business orders, not framework memory. Historical
 details absent from events cannot be reconstructed. Closing the observer leaves
 the world running. Use `--port 8091` if its default port is occupied. Older running
@@ -191,8 +204,9 @@ AgentService's shared ClockServer runs in a separate container at
 before each model decision; it is not an Agent tool. `start.py` treats the clock
 as infrastructure and waits for its image health check before starting Agents.
 
-Agents use H99's internal domain names over HTTP, SMTP and IMAP. Host browsers
-use HTTP on the mapped `localhost` ports. See H99 for the URL table.
+Agents use H99's internal domain names over HTTP, SMTP and IMAP. The Stock API
+uses HTTPS with its pinned certificate. Host browsers use the mapped `localhost`
+ports. See H99 for the URL table.
 
 Residents can query their own cards at South Bank or North Bank with `bank.cards`,
 choose a bank from `payment.banks`, and bind a specific card with `world.link_card`.
@@ -274,3 +288,19 @@ After upgrading from the intermediary-account payment version, regenerate the
 deployment with fresh state. Rebuild the four customized application images
 listed in [docker_images](../../docker_images/README.md), then rebuild the generated
 Compose services before starting.
+
+H99 also supplies cloud storage, chat and the stock market. Each resident receives
+a personal cloud account and credentials for registering with chat and stocks.
+The cloud, chat and stock tool packages are copied into every Agent container.
+Stocks connect to both banks and the shared email service. No extra demo agents
+or DshAgentService are started. Use `stock.register` and `stock.verify_email`
+before stock operations; use `chat.register` once before chat operations.
+
+Build the Stock API image before building the generated world:
+
+```sh
+docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
+```
+
+`start.py` waits for the venue's database migration as well as the other system
+initializers before starting the five residents.

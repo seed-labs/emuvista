@@ -1,5 +1,7 @@
 """Public world directory and readiness probes; no host runtime access."""
 import urllib.error
+import urllib.request
+import ssl
 from emuvista_agent.http import client
 
 
@@ -22,7 +24,11 @@ def probe(arguments, context):
         raise ValueError('unknown service')
     config = services[name]
     try:
-        with client(config).open(config['url'], timeout=8) as response:
+        transport = client(config)
+        if config.get('certificate'):
+            transport.add_handler(urllib.request.HTTPSHandler(
+                context=ssl.create_default_context(cadata=config['certificate'])))
+        with transport.open(config['url'], timeout=8) as response:
             return {'service': name, 'reachable': True, 'ready': response.status < 500, 'status': response.status}
     except urllib.error.HTTPError as error:
         return {'service': name, 'reachable': True, 'ready': error.code < 500, 'status': error.code}

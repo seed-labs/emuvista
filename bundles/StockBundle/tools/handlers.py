@@ -53,7 +53,7 @@ def verify_email(arguments, context):
         opener=transport,
         body={"email": config["email"], "code": code},
     )
-    context._stock_verify_after.pop(config["url"], None)
+    getattr(context, '_stock_verify_after', {}).pop(config["url"], None)
     return response
 
 
@@ -105,9 +105,7 @@ def bank_links(arguments, context):
 
 def bank_cards(arguments, context):
     bank_alias = arguments["bank"]
-    bank_client = importlib.import_module("emuvista_tools_bank.client")
-    config, transport, headers = bank_client.connection(context, bank_alias)
-    cards = request(config, "/api/v1/cards", opener=transport, headers=headers)
+    cards = context.tools.invoke('bank.cards', {'bank': bank_alias})
     return [{"cardId": card["cardId"], "name": card["name"],
              "maskedCard": "••••" + str(card["number"])[-4:],
              "currency": card["currency"], "status": card["status"],
@@ -116,9 +114,7 @@ def bank_cards(arguments, context):
 
 def link_bank_card(arguments, context):
     bank_alias = arguments["bank"]
-    bank_client = importlib.import_module("emuvista_tools_bank.client")
-    bank_config, bank_opener, bank_headers = bank_client.connection(context, bank_alias)
-    bank_cards = request(bank_config, "/api/v1/cards", opener=bank_opener, headers=bank_headers)
+    bank_cards = context.tools.invoke('bank.cards', {'bank': bank_alias})
     selected = next((card for card in bank_cards
                      if str(card.get("cardId")) == arguments["card_id"]), None)
     if selected is None or selected.get("status") != "active":

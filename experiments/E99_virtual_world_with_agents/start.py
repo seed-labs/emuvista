@@ -46,6 +46,9 @@ class Startup:
                 'No compiled agents found. Run python3 virtual_world_with_agents.py first.')
         self.initializers = {name for name, service in services.items()
                              if service.get('labels', {}).get('org.emuvista.component') == 'initialize'}
+        for service in services.values():
+            self.initializers.update(name for name, dependency in service.get('depends_on', {}).items()
+                                     if dependency.get('condition') == 'service_completed_successfully')
         self.infrastructure = [name for name, service in services.items()
                                if name not in self.agents
                                and not service.get('build', {}).get('dockerfile', '').startswith('dummies/')]
@@ -81,12 +84,20 @@ class Startup:
                     'bind': {'create_host_path': False},
                 }]}
 
-    def compose(self, *arguments, timeout=120):
+    def compose(self, *arguments, timeout=120, progress=False):
         files = [argument for path in self.compose_files for argument in ('-f', path)]
-        result = subprocess.run(['docker', 'compose', *files, *arguments], cwd=self.output,
-                                text=True, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        try:
+            result = subprocess.run(['docker', 'compose', *files, *arguments], cwd=self.output,
+                                    text=True, capture_output=not progress, timeout=timeout,
+                                    stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(
+                f'Docker Compose {arguments[0]} timed out after {timeout} seconds. '
+                'Inspect docker compose ps --all and the startup logs in output; '
+                'containers already started are left running.') from None
         if result.returncode:
-            raise RuntimeError(result.stderr.strip()[-1200:] or 'Docker Compose failed')
+            raise RuntimeError((result.stderr or '').strip()[-1200:] or
+                               'Docker Compose failed; inspect the startup output above.')
         return result.stdout
 
     def status(self):
@@ -173,12 +184,12 @@ class Startup:
         if not agents_only:
             print('Starting infrastructure; resident containers remain stopped.', flush=True)
             self.compose('up', '-d', '--no-build', '--pull', 'never',
-                         *self.infrastructure, timeout=self.timeout)
+                         *self.infrastructure, timeout=self.timeout, progress=True)
         self.wait()
         if not infrastructure_only:
             print('Starting residents after successful readiness checks.', flush=True)
             self.compose('up', '-d', '--no-build', '--pull', 'never',
-                         '--no-deps', *self.agents, timeout=120)
+                         '--no-deps', *self.agents, timeout=120, progress=True)
         else:
             print('Residents remain stopped. Start them with: python3 start.py --agents-only', flush=True)
 
