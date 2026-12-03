@@ -15,7 +15,9 @@ build:
   - payment
   - bank
   - shop
-  timeout: 3600
+  commands:
+  - [docker, build, -t, 'emuvista/stock-api:0.1.0', services/StockService]
+  timeout: 5400
 runtime:
   compose: output/docker-compose.yml
   timeout: 1200

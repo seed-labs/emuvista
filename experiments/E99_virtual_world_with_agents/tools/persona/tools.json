@@ -1,0 +1,17 @@
+[
+  {
+    "name": "persona.read",
+    "description": "Read your personal Wiki. Start at wiki/index.md. To follow a link, pass its destination as path and the current page path as relative_to. Links with #qNNN read one original interview answer and question. If the result includes next_offset, pass it as offset with the same path and relative_to to continue.",
+    "handler": "handlers:read",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "minLength": 1, "maxLength": 500},
+        "relative_to": {"type": "string", "minLength": 1, "maxLength": 500},
+        "offset": {"type": "integer", "minimum": 0}
+      },
+      "required": ["path"],
+      "additionalProperties": false
+    }
+  }
+]

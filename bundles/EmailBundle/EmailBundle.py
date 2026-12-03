@@ -36,7 +36,8 @@ class EmailBundle(ContainerBundle):
                 'configuration': {self._name: {'name': self._name.replace('-', ' ').title(),
                                                'url': self.getURL(), 'hostname': self._hostname, 'domains': self.getDomains()}}}
 
-    def __init__(self, emulator=None, images=None, name='email', resolver=None):
+    def __init__(self, emulator=None, images=None, name='email', resolver=None,
+                 use_internal_addresses=False):
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,31}', name):
             raise ValueError('invalid email bundle name')
         super().__init__(emulator=emulator)
@@ -59,13 +60,15 @@ class EmailBundle(ContainerBundle):
         self._configured = False
         self._addresses = {}
         self._mail_initializers = {}
+        self._use_internal_addresses = use_internal_addresses
 
     def getDomains(self):
         return list(self._configuration['domains'])
 
     def getMailboxConnection(self):
         """Export mailbox access without a specific user's credentials."""
-        return {'host': self._hostname, 'imapPort': 143,
+        host = self.getAddress('imap') if self._use_internal_addresses else self._hostname
+        return {'host': host, 'imapPort': 143,
                 'readyServices': [self.getContainer('initialize').getHostname()]}
 
     def getMailConnection(self, username, *, initializer=None):
@@ -76,7 +79,8 @@ class EmailBundle(ContainerBundle):
             username, self.getContainer('initialize').getHostname())
         if initializer:
             self._mail_initializers[username] = initializer
-        return {'host': self._hostname, 'username': username, 'password': user['password'],
+        host = self.getAddress('front') if self._use_internal_addresses else self._hostname
+        return {'host': host, 'username': username, 'password': user['password'],
                 'port': 587, 'imapPort': 143, 'initializer': previous}
 
     def setHostname(self, hostname):

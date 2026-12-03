@@ -45,12 +45,13 @@ class RoutedContainer(PreparedContainer):
 class StockBundle(ContainerBundle):
     """Run Stock API, its ledger database, and a single QuantReplay venue."""
 
-    def __init__(self, emulator=None, images=None, name="stock"):
+    def __init__(self, emulator=None, images=None, name="stock", resolver=None):
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name):
             raise ValueError("bundle name requires 1 to 32 lowercase letters, digits or hyphens")
         super().__init__(emulator=emulator)
         self._name = name
         self._images = dict(DEFAULT_IMAGES)
+        self._resolver = str(ipaddress.IPv4Address(resolver)) if resolver else None
         for role, image in (images or {}).items():
             self.setImage(role, image)
         self._state_path: Path | None = None
@@ -65,6 +66,8 @@ class StockBundle(ContainerBundle):
         self._market_env_file: str | None = None
         self._api_admin_token: str | None = None
         self._configured = False
+        self._configuration = {}
+        self._mail_source = None
         self._hostname: str | None = None
         self._tls_material: tuple[Path, Path] | None = None
         self._banks: dict[str, tuple[object, str, str]] = {}
@@ -96,6 +99,25 @@ class StockBundle(ContainerBundle):
         self._hostname = hostname.lower()
         return self
 
+    def setInitialConfiguration(self, configuration):
+        """Record application settings using the shared world configuration format."""
+        self._configuration = (json.loads(Path(configuration).read_text())
+                               if isinstance(configuration, (str, Path)) else configuration)
+        for role, image in self._configuration.get('images', {}).items():
+            self.setImage(role, image)
+        return self
+
+    def connectEmail(self, email, username=None):
+        """Record the mailbox provider; resolve SMTP during configuration."""
+        self._mail_source = (email, username)
+        return self
+
+    def _mailbox(self):
+        if not self._mail_source:
+            return self._email['sender']
+        email, username = self._mail_source
+        return username or self._configuration.get('sender') or self._name + '@' + email.getDomains()[0]
+
     def connectBank(self, bank, alias: str | None = None) -> "StockBundle":
         if self._configured:
             raise RuntimeError("connect banks before configuring StockBundle")
@@ -107,7 +129,7 @@ class StockBundle(ContainerBundle):
         client_id = self._name + "-stock-" + alias
         if len(client_id) > 80:
             raise ValueError("generated Bank API client ID is too long")
-        callback = f"http://{self._address_for_tools()}:8447/bank-callback"
+        callback = f"http://{self._hostname or self._address_for_tools()}:8447/bank-callback"
         bank.registerAPIClient(client_id, [callback])
         self._banks[alias] = (bank, client_id, callback)
         return self
@@ -137,9 +159,11 @@ class StockBundle(ContainerBundle):
             return self._tls_material
         directory = Path(tempfile.mkdtemp(prefix="seedemu-stock-tls-"))
         cert_file, key_file = directory / "server.crt", directory / "server.key"
-        names = ["DNS:localhost", "DNS:stock-api", "IP:127.0.0.1", f"IP:{self._address_for_tools()}"]
+        names = ["DNS:localhost", "DNS:stock-api", "IP:127.0.0.1"]
         if self._hostname:
             names.append(f"DNS:{self._hostname}")
+        else:
+            names.append(f"IP:{self._address_for_tools()}")
         subprocess.run(
             ["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-days", "365",
              "-keyout", str(key_file), "-out", str(cert_file), "-subj", "/CN=SEED Stock Service",
@@ -157,8 +181,9 @@ class StockBundle(ContainerBundle):
             "source": Path(__file__).parent / "tools",
             "configuration": {
                 self._name: {
+                    "name": "Stock Market",
                     "url": self.getURL(),
-                    "sender": self._email["sender"],
+                    "sender": self._mailbox(),
                     "certificate": cert_file.read_text(encoding="ascii"),
                 }
             },
@@ -237,6 +262,12 @@ class StockBundle(ContainerBundle):
         super().configure()
         if self._emulator is None or not self._emulator.rendered():
             raise RuntimeError("render the emulator before configuring StockBundle")
+        if self._mail_source:
+            email, username = self._mail_source
+            connection = email.getMailConnection(self._mailbox())
+            self.setEmailServer(connection['host'], username=connection['username'],
+                                password=connection['password'], port=connection['port'],
+                                sender=connection['username'], starttls=False)
         missing_images = [role for role in QUANTREPLAY_ROLES if role not in self._images]
         if missing_images:
             raise ValueError(
@@ -387,6 +418,8 @@ class StockBundle(ContainerBundle):
         service_name = lambda role: self.getContainer(role).getHostname()
 
         def set_service(role, image, content):
+            if self._resolver:
+                content.setdefault('dns', [self._resolver])
             container = self._containers[role]
             content.setdefault("image", image)
             content.setdefault("restart", "unless-stopped")

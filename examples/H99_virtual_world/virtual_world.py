@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a mini Internet with email, payment, banks, a marketplace and domains."""
+"""Build the shared Internet with all non-company application systems."""
 
 import argparse
 import json
@@ -16,6 +16,9 @@ from examples.H00_mini_internet import DNS_RESOLVER, build_emulator as build_min
 from bundles.BankBundle import BankBundle
 from bundles.EmailBundle import EmailBundle
 from bundles.PaymentBundle import PaymentBundle
+from bundles.StockBundle import StockBundle
+from services.ChatService import ChatService
+from services.CloudDriveService import CloudDriveService
 from services.ShopService import ShopService
 from services.DomainService import DnsService, DnsServiceMerger, NamingoRegistryService, FossBillingRegistrarService
 
@@ -25,8 +28,43 @@ BUNDLE_TYPES = {
     'payment': PaymentBundle,
     'south-bank': BankBundle,
     'north-bank': BankBundle,
+    'stock': StockBundle,
 }
 _CONFIGURATION = json.loads((HERE / 'world.json').read_text())
+
+
+def create_cloud(emu, settings, state=None):
+    cloud = CloudDriveService(saveState=bool(state), savePath=str((state or HERE) / 'cloud'))
+    cloud.createDatabase('cloud_db')
+    cloud.createObjectStorage('cloud_storage')
+    drive = cloud.createDrive('cloud')
+    drive.setDatabase('cloud_db').setObjectStorage('cloud_storage')
+    drive.setServerNames([settings['hostname'], 'localhost', '127.0.0.1'])
+    drive.setAdminCredentials('admin', 'CloudAdminDemo123!')
+    emu.addLayer(cloud)
+    for vnode, address in [('cloud', 20), ('cloud_db', 21), ('cloud_storage', 22)]:
+        node = emu.getLayer('Base').getAutonomousSystem(settings['asn']).createHost(vnode)
+        node.joinNetwork('net0', address=f'10.{settings["asn"]}.0.{address}')
+        emu.addBinding(Binding(vnode, filter=Filter(asn=settings['asn'], nodeName='^' + vnode + '$')))
+    node = emu.getLayer('Base').getAutonomousSystem(settings['asn']).getHost('cloud')
+    node.addPort(f'127.0.0.1:{settings["port"]}', 80)
+    host_zone(emu, settings['hostname']).addRecord(f'@ A 10.{settings["asn"]}.0.20')
+    return cloud
+
+
+def create_chat(emu, settings, state=None):
+    chat = ChatService()
+    chat.setHostname(settings['hostname'])
+    server = chat.installServer('chat')
+    emu.addLayer(chat)
+    node = emu.getLayer('Base').getAutonomousSystem(settings['asn']).createHost('chat')
+    node.joinNetwork('net0', address=f'10.{settings["asn"]}.0.10')
+    node.addPort(f'127.0.0.1:{settings["port"]}', chat.getHttpPort())
+    emu.addBinding(Binding('chat', filter=Filter(asn=settings['asn'], nodeName='^chat$')))
+    host_zone(emu, settings['hostname']).addRecord(f'@ A 10.{settings["asn"]}.0.10')
+    if state:
+        server.setSavePath(state / 'chat')
+    return chat
 
 
 def create_domains(emu, settings, state=None):
@@ -101,6 +139,9 @@ def createworld(state=None):
                 host_zone(emu, domain).addRecord(f'@ MX 10 {settings["hostname"]}.')
         if state:
             system.setSavePath(state / name)
+
+    systems['cloud'] = create_cloud(emu, _CONFIGURATION['cloud'], state)
+    systems['chat'] = create_chat(emu, _CONFIGURATION['chat'], state)
 
     for name, settings in _CONFIGURATION.items():
         for email in settings.get('connections', {}).get('email', []):

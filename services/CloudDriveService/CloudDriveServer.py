@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ipaddress import IPv4Address, ip_address
+import json
 from pathlib import Path
 from re import fullmatch
 from shlex import quote
@@ -316,6 +317,12 @@ class NextcloudServer(Server):
         self._database: Optional[PostgreSQLServer] = None
         self._object_storage: Optional[ObjectStorageServer] = None
         self._identity = None
+        self._users = []
+
+    def addUser(self, user):
+        """Declare one local WebDAV account before rendering."""
+        self._users.append(user)
+        return self
 
     def setVersion(self, version: str, sha256: str) -> NextcloudServer:
         if not fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version):
@@ -456,7 +463,7 @@ class NextcloudServer(Server):
         packages = (
             "apache2 libapache2-mod-php php-cli php-apcu php-bz2 php-curl php-gd "
             "php-gmp php-intl php-mbstring php-pgsql php-xml php-zip "
-            "postgresql-client bzip2 ca-certificates curl netcat-openbsd"
+            "postgresql-client bzip2 ca-certificates curl netcat-openbsd python3"
         )
         if self._https_enabled:
             packages += " nginx-light"
@@ -511,6 +518,27 @@ class NextcloudServer(Server):
             self._install_identity(node, primary_name)
         if self._https_enabled:
             self._https_callback(node, self)
+        node.setFile('/opt/seedvista/cloud-drive/users.json', json.dumps(self._users))
+        node.addBuildCommandAtEnd('chmod 600 /opt/seedvista/cloud-drive/users.json')
+        node.setFile('/opt/seedvista/cloud-drive/initialize-users.py', '''import json
+import os
+from pathlib import Path
+import subprocess
+
+command = ['runuser', '-u', 'www-data', '--', 'php', '/var/www/html/occ']
+for user in json.loads(Path('/opt/seedvista/cloud-drive/users.json').read_text()):
+    found = subprocess.run(command + ['user:info', user['username']], capture_output=True)
+    if found.returncode:
+        subprocess.run(command + ['user:add', '--password-from-env',
+                       '--display-name', user.get('name', user['username']), user['username']],
+                       env={**os.environ, 'OC_PASS': user['password']}, check=True)
+Path('/run/cloud-initialized').touch()
+''')
+        node.appendStartCommand('rm -f /run/cloud-initialized && '
+                                'python3 /opt/seedvista/cloud-drive/initialize-users.py')
+        node.addDockerCommand('HEALTHCHECK --interval=5s --timeout=5s --start-period=30s --retries=180 '
+                              'CMD test -f /run/cloud-initialized && '
+                              "curl -fsS http://127.0.0.1/status.php | grep -q '\"installed\":true' || exit 1")
         node.appendClassName("CloudDriveNextcloud")
         node.setDisplayName("Cloud Drive")
         for name in concrete_names:

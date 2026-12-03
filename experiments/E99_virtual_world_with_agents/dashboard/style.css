@@ -769,3 +769,62 @@ footer {
 .sales-empty { color:var(--muted); font-size:12px; line-height:1.7 }
 .sale-row { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:14px 0; border-top:1px solid var(--border); font-size:11px; overflow-wrap:anywhere }
 .sale-row strong { color:var(--green) }
+
+.systems {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(135px,1fr));
+  gap:12px;
+  margin-bottom:24px
+}
+.system-card {
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+  padding:16px;
+  border:1px solid var(--border);
+  border-radius:9px;
+  background:#fff;
+  color:inherit;
+  text-align:left
+}
+.system-card.selected,.system-card:hover {
+  border-color:var(--green);
+  background:#f1f8f4
+}
+.system-card strong { font-size:12px }
+.system-card small { color:var(--muted); font-size:10px; line-height:1.5 }
+.system-count { color:var(--green); font:24px var(--mono) }
+.business-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:24px;
+  margin-bottom:24px
+}
+.business-grid .panel { min-width:0 }
+.business-feed { padding:0 18px 16px; max-height:350px; overflow:auto }
+.business-event {
+  display:block;
+  width:100%;
+  border:0;
+  border-top:1px solid var(--border);
+  padding:14px 4px;
+  color:inherit;
+  background:transparent;
+  text-align:left
+}
+.business-event:hover { background:#f3f8f5 }
+.business-event-heading { display:flex; justify-content:space-between; align-items:center; gap:12px }
+.business-event-heading strong { font-size:12px; overflow-wrap:anywhere }
+.business-meta { display:block; color:var(--muted); font-size:10px; margin-top:8px; overflow-wrap:anywhere }
+.business-text { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; line-height:1.7; margin:9px 0 0; max-height:120px; overflow:auto }
+.business-error { color:#a95c4a; font-size:11px; overflow-wrap:anywhere }
+.business-empty { color:var(--muted); font-size:12px; line-height:1.7 }
+.stock-activity { margin-bottom:24px }
+.stock-section { padding:0 18px 12px }
+.stock-section .business-feed { padding:0 4px; max-height:260px }
+.snapshot-cell { white-space:normal; min-width:180px; overflow-wrap:anywhere }
+.observation-link { display:block; background:transparent; border:0; padding:7px 0 0; color:var(--green); font:10px var(--mono); text-align:left }
+.system-card:focus-visible,.business-event:focus-visible,.observation-link:focus-visible { outline:2px solid var(--green); outline-offset:3px }
+@media(max-width:930px) {
+  .business-grid { grid-template-columns:1fr }
+}

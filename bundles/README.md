@@ -25,6 +25,7 @@ for its separate administration website.
 - [PaymentBundle](PaymentBundle/): web wallet, payment APIs, initialization and saved state.
 - [EmailBundle](EmailBundle/): SMTP/IMAP, webmail and mailbox administration.
 - [BankBundle](BankBundle/): banking APIs, customer and staff websites, account and card initialization.
+- [StockBundle](StockBundle/): stock accounts, bank-card funding and the simulated trading venue.
 - [ERPBundle](ERPBundle/): company business management and HR with shared identities and employee records.
 - [IdentityBundle](IdentityBundle/): employee OIDC/SAML login, LDAP lookup and native directory adapters.
 - [WorkChatBundle](WorkChatBundle/): company channels, direct messages and ERP notifications.

@@ -23,6 +23,10 @@
         {
           "email": "domains@mail.com",
           "password": "DomainMailDemo123!"
+        },
+        {
+          "email": "stock@mail.com",
+          "password": "StockMailDemo123!"
         }
       ]
     }
@@ -122,13 +126,19 @@
       "secondaryAsn": 171
     },
     "configuration": {
-      "tlds": ["com", "net", "org"],
+      "tlds": [
+        "com",
+        "net",
+        "org"
+      ],
       "price": "11.99",
       "currency": "USD",
       "paymentAccount": "domains@mail.com"
     },
     "connections": {
-      "payment": ["payment"]
+      "payment": [
+        "payment"
+      ]
     }
   },
   "shop": {
@@ -146,5 +156,37 @@
         "payment"
       ]
     }
+  },
+  "stock": {
+    "hostname": "stock.com",
+    "asn": 162,
+    "port": 8450,
+    "configuration": {
+      "sender": "stock@mail.com",
+      "images": {
+        "quantreplay": "ghcr.io/quod-financial/deploy_marketsim@sha256:e77cbd4bcc34e9247898441db9e97b17168630db92915e453ed639adc1fbca61",
+        "quantreplay-db": "ghcr.io/quod-financial/postgres_marketsim@sha256:776e4761f9bd05c0ac6c3c47300e4c6b295dd9f8bc79eba506c4630fd78cc39e",
+        "quantreplay-liquibase": "ghcr.io/quod-financial/liquibase@sha256:552181dadbdb66600fb0cdb981abc3f1f188f028c206d8acbf9a5b3049db7f09"
+      }
+    },
+    "connections": {
+      "email": [
+        "email"
+      ],
+      "bank": [
+        "south-bank",
+        "north-bank"
+      ]
+    }
+  },
+  "cloud": {
+    "hostname": "cloud.com",
+    "asn": 170,
+    "port": 8451
+  },
+  "chat": {
+    "hostname": "chat.com",
+    "asn": 163,
+    "port": 8452
   }
 }

@@ -74,9 +74,24 @@ def paid_orders(log, shop='shop'):
     return list(orders.values())[-30:]
 
 
+def public_profile(configuration):
+    """Expose identities and provider names, leaving connection secrets local."""
+    persona = configuration.get('persona', {})
+    return {'name': configuration['identity'],
+            'display_name': persona.get('name', configuration['identity']),
+            'tools': configuration.get('allowed_tools', []),
+            'description': persona.get('background', persona.get('task', '')),
+            'mode': persona.get('mode', 'legacy'),
+            'providers': [{'namespace': namespace, 'id': identity,
+                           'name': settings.get('name', identity)}
+                          for namespace, providers in configuration.get('tool_config', {}).items()
+                          for identity, settings in providers.items()]}
+
+
 # Read local events and public persona fields; never framework memory.
 # Credentials are used for redaction inside the container and never exported.
-COLLECT = 'import json, math, re\n' + inspect.getsource(scrub) + inspect.getsource(paid_orders) + r'''
+COLLECT = ('import json, math, re\n' + inspect.getsource(scrub)
+           + inspect.getsource(paid_orders) + inspect.getsource(public_profile)) + r'''
 
 import fcntl, glob, json, pathlib, socket, struct
 p = pathlib.Path('/home/emuvista-agent/agent.log')
@@ -114,11 +129,7 @@ configuration = {}
 profile = {}
 try:
     configuration = json.loads(pathlib.Path('/etc/emuvista-agent/config.json').read_text())
-    persona = configuration.get('persona', {})
-    profile = {'name': configuration['identity'], 'display_name': persona.get('name', configuration['identity']),
-               'tools': configuration.get('allowed_tools', []),
-               'description': persona.get('background', persona.get('task', '')),
-               'mode': persona.get('mode', 'legacy')}
+    profile = public_profile(configuration)
 except (OSError, ValueError, KeyError):
     pass
 secrets = set()
@@ -160,12 +171,7 @@ def discover(output):
         if not match:
             continue
         configuration = json.loads((folder / match[1]).read_text())
-        persona = configuration.get('persona', {})
-        agents.append({'name': configuration['identity'], 'display_name': persona.get('name', configuration['identity']),
-                       'service': folder.name,
-                       'description': persona.get('background', persona.get('task', '')),
-                       'mode': persona.get('mode', 'legacy'),
-                       'tools': configuration.get('allowed_tools', [])})
+        agents.append({**public_profile(configuration), 'service': folder.name})
     return agents
 
 
@@ -248,6 +254,7 @@ def summarize(metadata, container, observation=None, error=None):
             call.update(status=event.get('status', 'error' if kind == 'tool_failed' else 'success'),
                         source=event.get('source', call.get('source', 'agent')),
                         timestamp=timestamp,
+                        finished_at=event.get('timestamp'),
                         duration_ms=event.get('duration_ms'), result=event.get('result'),
                         summary=event.get('summary'), result_source='event' if event.get('detail_version') == 2 else 'summary',
                         detail_version=event.get('detail_version', call.get('detail_version', 1)),

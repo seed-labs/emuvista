@@ -12,7 +12,7 @@ emu = build_emulator()
 # Add services and DNS records, then render and compile.
 ```
 
-[H99_virtual_world](H99_virtual_world/) combines email, payment, banks and a marketplace.
+[H99_virtual_world](H99_virtual_world/) combines email, payment, banks, a marketplace, domains, cloud storage, chat and stocks.
 [E99](../experiments/E99_virtual_world_with_agents/) adds five agents to H99.
 
 [H98_virtual_company](H98_virtual_company/) deploys company applications on H00's

@@ -11,8 +11,8 @@ Agents run inside the simulated network and interact with world services through
 - [docs](docs/): design and development notes.
 - [Resident soul workflow](workflows/park-style-interviews/): generate Park-style interviews and wikis for residents of any world.
 
-[H99](examples/H99_virtual_world/) combines email, payment, banks, a marketplace
-and domain registration with DNS hosting.
+[H99](examples/H99_virtual_world/) combines email, payment, banks, a marketplace,
+domain registration with DNS hosting, cloud storage, chat and stocks.
 [H98](examples/H98_virtual_company/) deploys company applications on H00's AS164
 campus, starting with CloudDriveService. See the [company software research](docs/virtual-company-research.md).
 [E99](experiments/E99_virtual_world_with_agents/) adds five agents using a replaceable LangChain

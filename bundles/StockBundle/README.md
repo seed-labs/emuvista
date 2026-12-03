@@ -55,3 +55,11 @@ Call `setMarketData({"AMZ": "AMZN"}, env_file="../.env.market")` before assignin
 The upstream Quickstart uses `ghcr.io/quod-financial/deploy_marketsim` for the simulator, `ghcr.io/quod-financial/postgres_marketsim` for PostgreSQL, and `ghcr.io/quod-financial/liquibase` for migrations. It maps REST administration to port `9050` and FIX trading to `9051`. Pin and validate image versions for a deployment instead of relying on mutable tags. The upstream example targets a Linux AMD64 simulator image; configure the SEED Docker compiler and host accordingly.
 
 The upstream REST API is for simulator administration and is documented as unsecured for simulated test environments. Keep it and the database on restricted internal networks; do not expose them to agents. Persist the database and simulator state when experiments need to survive container recreation. Run the generated deployment from the compiler output using the normal SEED Docker Compose workflow.
+
+## Shared-world integration
+
+`setInitialConfiguration()` accepts an `images` role map and an optional `sender`
+mailbox. `connectEmail(email)` records the mail provider and resolves SMTP during
+configuration. Set the hostname before declaring bank connections when network
+placement will be assigned later. An optional constructor `resolver` selects the
+world DNS resolver for all Stock components. H99 and E99 reuse these APIs.

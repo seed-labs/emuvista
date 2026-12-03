@@ -51,7 +51,7 @@ def connection(context, instance=None):
         context._stock_sessions = sessions
         cached = sessions.get(config["url"])
         if cached:
-            return config, cached[0], cached[1]
+            return config, cached[1], cached[2]
         transport = opener(config)
         response = request(config, "/api/v1/accounts/login", method="POST", opener=transport,
                            body={"email": config["email"], "password": config["password"]})

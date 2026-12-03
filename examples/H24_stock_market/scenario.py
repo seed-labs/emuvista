@@ -37,18 +37,6 @@ PORT = 8765
 INTERNET_MAP_PORT = 8080
 
 
-class DemoEmailBundle(EmailBundle):
-    """Use Mailu's internal addresses on H24's shared network."""
-
-    def getMailboxConnection(self):
-        connection = super().getMailboxConnection()
-        return {**connection, "host": self.getAddress("imap")}
-
-    def getMailConnection(self, username, *, initializer=None):
-        connection = super().getMailConnection(username, initializer=initializer)
-        return {**connection, "host": self.getAddress("front")}
-
-
 def service_entry(name: str, body: str) -> str:
     return f"""\
     {name}:
@@ -113,7 +101,8 @@ def main() -> None:
     bank_password = "H24BankDemo2026!"
     mailbox_password = "H24MailDemo2026!"
     agent_emails = {name: f"{name.lower()}@h24.test" for name in ("Alice", "Bob", "Carol")}
-    email = DemoEmailBundle(emu, resolver="8.8.8.8", name="h24-mail")
+    email = EmailBundle(emu, resolver="8.8.8.8", name="h24-mail",
+                        use_internal_addresses=True)
     email.setHostname("mail.h24.test").setInitialConfiguration({
         "domains": ["h24.test"],
         "users": [
