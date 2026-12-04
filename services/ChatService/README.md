@@ -13,10 +13,7 @@ ChatService is a composite service for SEED Emulator. It deploys a Tinode chat e
 from seedemu.core import Binding, Filter
 from services.ChatService import ChatService
 
-chat = ChatService(
-    "packages/tinode-mysql.linux-amd64.tar.gz",
-    "packages/tn-cli.tar.gz",
-)
+chat = ChatService(tncli_pkg="packages/tn-cli.tar.gz")
 
 chat.installServer("chat151")
 emulator.addBinding(
@@ -47,30 +44,18 @@ chat.setDbPassword("...")
 chat.setDbName("...")
 ```
 
-The Tinode API key served to clients is `ChatServer.DEFAULT_API_KEY`, the upstream sample key. A setter is not provided yet, so treat this key as a placeholder and do not rely on it for access control.
+Clients use the upstream sample API key defined in `ChatServer.py`. Each Agent authenticates with its own configured chat account.
 
 Values interpolated into generated shell and `sed` expressions pass through `check_safe()`, which accepts only alphanumerics and `_ - . @`, so a credential cannot break out of the generated commands.
 
-## Demo topology
+## Examples
 
-The demo topology — a B00 mini-Internet with one chat server on AS151 and four `tn-cli` clients — is not part of this package. It lands separately under `examples/`, which is where this repository keeps topology drivers, so that installing the service never drags a demo topology along with it.
-
-The Tinode tarballs the topology needs are download artifacts, excluded from version control; see below.
+- [H16 chat service](../../examples/H16_chat_service/README.md) provisions Alice and Bob and checks a two-way conversation.
+- [H17 chat agents](../../examples/H17_chat_agent/README.md) runs five LangChain residents with a chat dashboard.
 
 ## Chat packages
 
-`installServer()` and `installClient()` take the paths of two archives and import them into the generated node at build time, so the service package itself never reads them. They are third-party build artifacts and are not committed here. A topology driver looks for them in `services/ChatService/packages/` by default; `packages/` is excluded from version control.
-
-| Archive | Bytes | SHA-256 |
-|---|---:|---|
-| `tinode-mysql.linux-amd64.tar.gz` | 33,604,747 | `77fe75a4d7bd50afbfc7d8616f9f684b4f09c8302bb27bf41eb0486351de5ee1` |
-| `tn-cli.tar.gz` | 18,765 | `8e8bfa41c94e5426720945a2935592af6f12b31e4acb75b418de500b6ccebb0b` |
-
-Verify a copy before building:
-
-```bash
-sha256sum packages/tinode-mysql.linux-amd64.tar.gz packages/tn-cli.tar.gz
-```
+H16 and H17 download Tinode during the server image build. The version and expected SHA-256 are pinned in `ChatServer.py`. To supply an archive explicitly, pass its path as `tinode_pkg`. The optional interactive CLI role takes its own archive through `tncli_pkg`.
 
 ## Security boundaries
 
@@ -102,3 +87,13 @@ ChatClient
   setServerAddr(addr)
   setServerPorts(http_port, grpc_port)
 ```
+
+## Default server deployment and AgentService
+
+`ChatService()` can deploy a server without a local archive. Image construction
+downloads Tinode 0.25.5 for Linux AMD64 and checks its pinned SHA256. Supplying a
+local server archive remains supported; CLI clients still need their own archive.
+`setHostname(name)` supplies the internal DNS name for Agent connections.
+`getAgentTools()` exports the [chat tool package](tools/README.md), including group membership, read receipts and paginated history. Personal credentials belong in `persona.accounts.chat` as `username`,
+`password` and `name`. Tools authenticate locally through WebSocket requests.
+An explicit server `setSavePath(path)` preserves MySQL chat data across compilation.

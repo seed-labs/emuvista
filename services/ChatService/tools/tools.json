@@ -1,0 +1,282 @@
+[
+  {
+    "name": "chat.inbox",
+    "handler": "handlers:inbox",
+    "description": "Fetch unread incoming messages across your readable conversations and mark the fetched history as read. No sender or topic is required. Empty messages means nothing unread was found.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.register",
+    "handler": "handlers:register",
+    "description": "Create your assigned chat account if it has not been provisioned yet. If the scenario already created your account, use the other chat tools directly.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.conversations",
+    "handler": "handlers:conversations",
+    "description": "List your personal chat conversations.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.find",
+    "handler": "handlers:find",
+    "description": "Find a registered resident by their chat username; use the returned user ID to send messages.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "username"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.send",
+    "handler": "handlers:send",
+    "description": "Send 1 to 2000 characters to a user ID from chat.find or a group ID from chat.create_group or chat.conversations. Split longer messages into separate sends.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "recipient": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "recipient",
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.read",
+    "handler": "handlers:read",
+    "description": "Read recent messages using just the topic ID. Optional limit is 1 to 30 (default 10). Sequence numbers start at 1. For older messages, pass the lowest returned sequence as before.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "since": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Inclusive lower sequence bound."
+        },
+        "before": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Exclusive upper bound. Use the lowest sequence on the current page to fetch older messages."
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.create_group",
+    "handler": "handlers:create_group",
+    "description": "Create an invitation-only group and return its topic ID. Use this ID to invite members or send messages.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Display name of the group."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.invite",
+    "handler": "handlers:invite",
+    "description": "Invite a registered user to an existing group as an ordinary chat member. Requires permission to manage membership. Success confirms the invitation.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Group ID."
+        },
+        "user": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "User ID returned by chat.find."
+        }
+      },
+      "required": [
+        "topic",
+        "user"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.join_group",
+    "handler": "handlers:join_group",
+    "description": "Accept a group invitation with ordinary chat member permissions. Use the invited group ID from chat.conversations.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Group ID."
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.members",
+    "handler": "handlers:members",
+    "description": "List visible group subscriptions with user IDs and access when available.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "description": "Group topic ID."
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.read_status",
+    "handler": "handlers:read_status",
+    "description": "Check visible group recipients against a message sequence returned by chat.send. Status reflects reported client progress.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "description": "Group topic ID."
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "topic",
+        "sequence"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.leave_group",
+    "handler": "handlers:leave_group",
+    "description": "Unsubscribe your own account from a group. Server membership policy applies.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "description": "Group topic ID."
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "additionalProperties": false
+    }
+  }
+]
