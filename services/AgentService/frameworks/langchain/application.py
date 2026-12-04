@@ -19,7 +19,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 
 from emuvista_agent.events import JsonEvents
-from emuvista_agent.runtime import AgentContext
+from emuvista_agent.runtime import AgentContext, ToolOutcomeError
 
 
 RESIDENT_INSTRUCTIONS = '''You are the person described in your profile, living continuously inside a simulated world.
@@ -124,6 +124,9 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
                     return observation(context.tools.invoke(actual, arguments))
                 except ResidentStopped:
                     raise
+                except ToolOutcomeError as error:
+                    result = context.observer.clean(error.result) if context.observer else error.result
+                    return observation(result)
                 except Exception as error:
                     value = str(error)
                     if context.observer:

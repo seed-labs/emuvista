@@ -88,7 +88,7 @@ function chatText(content) {
 }
 function chatMessages(call) {
   if (call.tool === 'chat.send') return [{from: title(call.agent),
-    topic: call.arguments?.recipient, content: call.arguments?.text}];
+    topic: call.result?.recipient || call.arguments?.recipient, content: call.arguments?.text}];
   return Array.isArray(call.result?.messages) ? call.result.messages : [];
 }
 function renderChat() {
@@ -217,7 +217,10 @@ function renderBusinessPreview(call) {
     article.append(node('h3', '', call.arguments?.path || call.result?.path || 'Cloud file'),
       node('div', 'mail-meta', cloudDescription(call)));
     const content = call.result?.content_base64 || call.arguments?.content_base64;
-    if (content && /\.(txt|md|csv|json|log)$/i.test(call.arguments?.path || '')) {
+    if (call.tool === 'cloud.file_upload' && typeof call.arguments?.text === 'string') {
+      const text = call.arguments.text;
+      article.append(node('pre', 'mail-body', text.slice(0, 9216) + (text.length > 9216 ? '\n[Preview truncated]' : '')));
+    } else if (content && /\.(txt|md|csv|json|log)$/i.test(call.arguments?.path || '')) {
       try {
         const bytes = Uint8Array.from(atob(content.slice(0, 12288)), character => character.charCodeAt(0));
         const text = new TextDecoder('utf-8', {fatal: true}).decode(bytes);

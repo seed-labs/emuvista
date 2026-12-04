@@ -109,4 +109,6 @@ local server archive remains supported; CLI clients still need their own archive
 `getAgentTools()` exports the service-owned register, find, conversations, send and
 read tools. Personal credentials belong in `persona.accounts.chat` as `username`,
 `password` and `name`. Tools authenticate locally through WebSocket requests.
+`chat.send` accepts a contact name or email from `knowledge.chatContacts`, a chat
+username or a Tinode user ID. Each contact record has `name`, `email` and `username`.
 An explicit server `setSavePath(path)` preserves MySQL chat data across compilation.

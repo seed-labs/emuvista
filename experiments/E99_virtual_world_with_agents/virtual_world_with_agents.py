@@ -29,6 +29,8 @@ def createpeople(path=HERE / 'people.json', market_path=HERE / 'market.json', pe
     market = json.loads(Path(market_path).read_text())
     chat_usernames = {person['id']: base64.b32encode(UUID(person['id']).bytes).decode().rstrip('=').lower()
                       for person in people}
+    chat_contacts = [{'name': person['name'], 'email': person['accounts']['email']['email'],
+                      'username': chat_usernames[person['id']]} for person in people]
     for person in people:
         if personas:
             person['instructions'] = (person.get('instructions', '') + '\n\n' + PERSONA_INSTRUCTIONS).strip()
@@ -40,7 +42,7 @@ def createpeople(path=HERE / 'people.json', market_path=HERE / 'market.json', pe
         person['accounts']['stock'] = {'password': 'StockDemoPass123!'}
         person['accounts']['chat'] = {'username': chat_usernames[person['id']],
                                       'password': 'ChatDemoPass123!', 'name': person['name']}
-        person['knowledge']['chatUsernames'] = {other['name']: chat_usernames[other['id']] for other in people}
+        person['knowledge']['chatContacts'] = chat_contacts
         person['knowledge']['cloudUsernames'] = {other['name']: other['id'] for other in people}
         person['possessions'] = {}
         if person['id'] == market['owner']:
