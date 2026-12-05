@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from typing import Optional
+from pathlib import Path
 
 from seedemu.core import Emulator, Node, Service
 from seedemu.core.enums import NetworkType
 
-from .ChatServer import ChatClient, ChatServer, check_safe
+from .ChatServer import ChatClient, ChatServer, DEFAULT_API_KEY, check_safe
 
 
 class ChatService(Service):
@@ -30,6 +31,27 @@ class ChatService(Service):
         self.__db_name = 'tinode'
         self.__http_port = 6060
         self.__grpc_port = 16060
+        self._hostname = None
+        self._addresses = {}
+
+    def setHostname(self, hostname):
+        self._hostname = hostname.rstrip('.')
+        return self
+
+    def getAgentTools(self):
+        providers = {}
+        for vnode, target in self._pending_targets.items():
+            if isinstance(target, ChatServer):
+                host = self._hostname or self._addresses.get(vnode)
+                if not host:
+                    raise ValueError('Set the chat hostname or resolve bindings before exporting tools')
+                providers[vnode] = {'name': 'Town Chat', 'url': f'http://{host}:{target.getHttpPort()}',
+                                    'apiKey': DEFAULT_API_KEY}
+        if not providers:
+            raise ValueError('Install a chat server before exporting its tools')
+        return {'name': 'chat', 'source': Path(__file__).parent / 'tools',
+                'requirements': ['websocket-client==1.8.0'],
+                'configuration': providers}
 
     def setTinodePackage(self, path: str) -> 'ChatService':
         self.__tinode_pkg = path
@@ -78,8 +100,7 @@ class ChatService(Service):
     def getGrpcPort(self) -> int:
         return self.__grpc_port
 
-    def getTinodePackage(self) -> str:
-        assert self.__tinode_pkg, 'ChatService: tinode package path not set.'
+    def getTinodePackage(self) -> Optional[str]:
         return self.__tinode_pkg
 
     def getTnCliPackage(self) -> str:
@@ -142,6 +163,8 @@ class ChatService(Service):
 
     def configure(self, emulator: Emulator):
         """Resolve client server addresses before base Service configuration."""
+        self._addresses = {vnode: self._getPrimaryIp(emulator.getBindingFor(vnode))
+                           for vnode, target in self._pending_targets.items() if isinstance(target, ChatServer)}
         for vnode, target in self._pending_targets.items():
             if not isinstance(target, ChatClient):
                 continue
@@ -152,10 +175,10 @@ class ChatService(Service):
                 assert isinstance(server_target, ChatServer), \
                     'ChatService: client {} references unknown server vnode {}.'.format(
                         vnode, server_vnode)
-                server_node = emulator.getBindingFor(server_vnode)
-                target.setServerAddr(self._getPrimaryIp(server_node))
-
-            target.setServerPorts(self.__http_port, self.__grpc_port)
+                target.setServerAddr(self._addresses[server_vnode])
+                target.setServerPorts(server_target.getHttpPort(), server_target.getGrpcPort())
+            else:
+                target.setServerPorts(self.__http_port, self.__grpc_port)
             self._log('configured chat client {} -> {}'.format(
                 vnode, target.getServerAddr()))
 

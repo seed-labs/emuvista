@@ -1,0 +1,2 @@
+# Host-side Agent tool dependency for chat_service.py --check.
+websocket-client==1.8.0
