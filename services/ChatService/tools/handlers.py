@@ -8,6 +8,10 @@ import uuid
 from urllib.parse import urlencode
 
 import websocket
+from emuvista_agent.runtime import ToolOutcomeError
+
+
+USER_ID = re.compile(r'usr[A-Za-z0-9_-]+')
 
 
 class Connection:
@@ -38,7 +42,12 @@ class Connection:
 @contextmanager
 def connection(arguments, context, *, authenticate=True):
     providers = context.tool_config['chat']
-    provider = providers[arguments.get('instance') or next(iter(providers))]
+    instance = arguments.get('instance') or ''
+    if len(providers) == 1 and instance in ('', 'default') and instance not in providers:
+        instance = next(iter(providers))
+    if instance not in providers:
+        raise ValueError('Choose a chat instance from: ' + ', '.join(providers))
+    provider = providers[instance]
     account = context.accounts['chat']
     client = Connection(provider)
     secret = base64.b64encode((account['username'] + ':' + account['password']).encode()).decode()
@@ -64,22 +73,56 @@ def conversations(arguments, context):
         return {'conversations': result.get('sub', [])[:60]}
 
 
+def lookup(client, username):
+    client.request('sub', {'topic': 'fnd'})
+    client.request('set', {'topic': 'fnd', 'desc': {'public': 'basic:' + username}})
+    result = client.request('get', {'topic': 'fnd', 'what': 'sub'})
+    return result.get('sub', [])[:30]
+
+
 def find(arguments, context):
     with connection(arguments, context) as (client, _, _):
-        client.request('sub', {'topic': 'fnd'})
-        client.request('set', {'topic': 'fnd', 'desc': {'public': 'basic:' + arguments['username']}})
-        result = client.request('get', {'topic': 'fnd', 'what': 'sub'})
-        return {'users': result.get('sub', [])[:30]}
+        return {'users': lookup(client, arguments['username'])}
+
+
+def contact_username(context, recipient):
+    knowledge = getattr(context, 'knowledge', {})
+    contacts = knowledge.get('chatContacts')
+    if contacts is None:
+        contacts = [{'name': name, 'username': username}
+                    for name, username in knowledge.get('chatUsernames', {}).items()]
+    matches = [contact for contact in contacts if any(
+        contact.get(field, '').casefold() == recipient.casefold() for field in ('name', 'email', 'username'))]
+    if len(matches) > 1:
+        candidates = [contact.get('email') or contact['username'] for contact in matches]
+        raise ToolOutcomeError('invalid_input', 'Several contacts match. Choose a recipient by email or username.',
+                               retryable=False, candidates=candidates)
+    return matches[0]['username'] if matches else recipient.removeprefix('basic:')
 
 
 def send(arguments, context):
-    if not re.fullmatch(r'usr[A-Za-z0-9_-]+', arguments['recipient']):
-        raise ValueError('Choose a user ID returned by chat.find')
+    recipient = arguments['recipient'].strip()
+    username = None if USER_ID.fullmatch(recipient) else contact_username(context, recipient)
+    if username is not None and not re.fullmatch(r'[A-Za-z0-9_.@-]{1,128}', username):
+        raise ToolOutcomeError('invalid_input', 'Use a contact name, email, chat username or user ID.',
+                               retryable=False)
     with connection(arguments, context) as (client, _, _):
-        client.request('sub', {'topic': arguments['recipient']})
-        result = client.request('pub', {'topic': arguments['recipient'], 'noecho': True,
+        if username is not None:
+            users = lookup(client, username)
+            destinations = (user.get('user') or user.get('topic') for user in users)
+            targets = sorted({target for target in destinations
+                              if isinstance(target, str) and USER_ID.fullmatch(target)})
+            if not targets:
+                raise ToolOutcomeError('rejected', 'No registered chat user matches this recipient.',
+                                       retryable=False)
+            if len(targets) > 1:
+                raise ToolOutcomeError('invalid_input', 'Several chat users match. Choose a chat user ID.',
+                                       retryable=False, candidates=targets)
+            recipient = targets[0]
+        client.request('sub', {'topic': recipient})
+        result = client.request('pub', {'topic': recipient, 'noecho': True,
                                         'content': arguments['text']})
-        return {'sent': True, 'sequence': result['control'].get('params', {}).get('seq')}
+        return {'sent': True, 'recipient': recipient, 'sequence': result['control'].get('params', {}).get('seq')}
 
 
 def read(arguments, context):

@@ -1,22 +1,30 @@
 #!/usr/bin/env python3
-"""Read-only, host-side observer for the E99 agent containers."""
+"""Read-only, host-side observer for the E99 Compose project."""
 
 import argparse
 import errno
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import inspect
 import math
+import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import threading
-import time
-from urllib.parse import urlsplit
+from time import monotonic
+from urllib.parse import urlencode, urlsplit
 
 HERE = Path(__file__).resolve().parent
+PROJECT_DIR_LABEL = 'com.docker.compose.project.working_dir'
+SERVICE_LABEL = 'com.docker.compose.service'
+AGENT_ID_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.id'
+CGROUP_ROOT = Path('/sys/fs/cgroup')
+DOCKER_CGROUP = re.compile(r'docker-([a-f0-9]{64})\.scope|([a-f0-9]{64})')
 
 
 def scrub(value, secrets=()):
@@ -286,7 +294,8 @@ def summarize(metadata, container, observation=None, error=None):
         active = {}
     address = observation.get('address')
     if not address:
-        match = re.search(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b', container.get('Name', ''))
+        name = next(iter(container.get('Names', [])), '')
+        match = re.search(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b', name)
         address = match[0] if match else None
     latest = events[-1] if events else {}
     return {**metadata, 'status': status, 'container_state': container_state, 'address': address,
@@ -301,6 +310,42 @@ def summarize(metadata, container, observation=None, error=None):
             'failure_count': sum(c['status'] in ('error', 'denied', 'interrupted') for c in calls.values())}
 
 
+class DockerConnection(HTTPConnection):
+    def __init__(self, socket_path, timeout):
+        super().__init__('localhost', timeout=timeout)
+        self.socket_path = socket_path
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(self.socket_path)
+
+
+def docker_cgroups():
+    """Find Docker's systemd and cgroupfs container directories."""
+    if not (CGROUP_ROOT / 'cgroup.controllers').is_file():
+        raise RuntimeError('Resource sampling requires Linux cgroup v2 on the Docker host.')
+
+    groups = {}
+    for parent, directories, _ in os.walk(CGROUP_ROOT):
+        for name in directories[:]:
+            match = DOCKER_CGROUP.fullmatch(name)
+            if match:
+                groups[match[1] or match[2]] = Path(parent) / name
+                directories.remove(name)
+    return groups
+
+
+def cgroup_usage(path):
+    """Read cumulative CPU time and memory using Docker's Linux CLI convention."""
+    inode = path.stat().st_ino
+    cpu = dict(line.split() for line in (path / 'cpu.stat').read_text().splitlines())
+    memory = int((path / 'memory.current').read_text())
+    stats = dict(line.split() for line in (path / 'memory.stat').read_text().splitlines())
+    inactive = int(stats.get('inactive_file', 0))
+    return inode, int(cpu['usage_usec']), memory - inactive if inactive < memory else memory
+
+
 class Observer:
     def __init__(self, output):
         self.output = Path(output).resolve()
@@ -308,14 +353,23 @@ class Observer:
         if not self.agents:
             raise ValueError(
                 'No compiled agents found. Run python3 virtual_world_with_agents.py first, or specify --output.')
+        endpoint = self.docker('context', 'inspect', '--format', '{{.Endpoints.docker.Host}}').strip()
+        scheme, _, self.socket_path = endpoint.partition('://')
+        if scheme != 'unix' or not self.socket_path:
+            raise ValueError('E99 Monitor requires a local Docker Unix socket.')
         self.lock = threading.Lock()
         self.observations = {}
         self.stop = threading.Event()
+        self.resources = None
+        self.resource_inventory = {}
+        self.inventory_updated = None
+        self.host_cgroups = set()
+        self.cpu_samples = {}
         self.snapshot = {'updated': None, 'error': None,
                          'agents': [summarize(a, {}) for a in self.agents]}
 
-    def command(self, *args):
-        command = ['docker', 'compose', *args]
+    def docker(self, *args):
+        command = ['docker', *args]
         result = subprocess.run(command, cwd=self.output, text=True,
                                 capture_output=True, timeout=10)
         if result.returncode:
@@ -323,27 +377,36 @@ class Observer:
                 scrub(result.stderr.strip()[-350:]) or 'Docker observation command failed')
         return result.stdout
 
+    def list_containers(self, *, agents=False):
+        labels = [f'{PROJECT_DIR_LABEL}={self.output}']
+        if agents:
+            labels.append(AGENT_ID_LABEL)
+        filters = {'label': labels} if agents else {'label': labels, 'status': ['running']}
+        query = urlencode({'all': int(agents), 'filters': json.dumps(filters)})
+        connection = DockerConnection(self.socket_path, timeout=10 if agents else 20)
+        try:
+            connection.request('GET', '/containers/json?' + query)
+            with connection.getresponse() as response:
+                if response.status != 200:
+                    raise RuntimeError(f'Docker container lookup returned HTTP {response.status}.')
+                return json.load(response)
+        finally:
+            connection.close()
+
     def refresh(self):
         try:
             current = discover(self.output)
             if current:
                 self.agents = current
-            raw = self.command('ps', '--all', '--format', 'json')
-            try:
-                entries = json.loads(raw or '[]')
-                if isinstance(entries, dict):
-                    entries = [entries]
-            except ValueError:
-                entries = [json.loads(line) for line in raw.splitlines() if line.strip()]
-            containers = {item['Service']: item for item in entries}
+            containers = {item['Labels'][SERVICE_LABEL]: item for item in self.list_containers(agents=True)}
 
             def collect(agent):
                 container = containers.get(agent['service'], {})
                 if container.get('State') != 'running':
                     return summarize(agent, container, self.observations.get(agent['service']))
                 try:
-                    raw = self.command('exec', '-T', '--user', 'emuvista-agent', agent['service'],
-                                       'python3', '-c', COLLECT)
+                    raw = self.docker('exec', '--user', 'emuvista-agent', container['Id'],
+                                      'python3', '-c', COLLECT)
                     observation = json.loads(raw)
                     self.observations[agent['service']] = observation
                     return summarize(agent, container, observation)
@@ -356,9 +419,9 @@ class Observer:
             with ThreadPoolExecutor(max_workers=min(8, len(self.agents))) as pool:
                 agents = list(pool.map(collect, self.agents))
             error = None
-        except (OSError, ValueError, KeyError, RuntimeError, subprocess.TimeoutExpired) as exception:
+        except (OSError, ValueError, KeyError, RuntimeError, HTTPException) as exception:
             error = 'Docker status lookup timed out. Observation will retry.' if isinstance(
-                exception, subprocess.TimeoutExpired) else str(exception)
+                exception, TimeoutError) else str(exception)
             agents = [summarize(agent, {}, self.observations.get(agent['service']),
                                 error='Docker status unavailable') for agent in self.agents]
         with self.lock:
@@ -370,9 +433,61 @@ class Observer:
             self.refresh()
             self.stop.wait(2)
 
+    def sample_resources(self):
+        groups = docker_cgroups()
+        group_ids = set(groups)
+        if (self.inventory_updated is None or group_ids != self.host_cgroups
+                or monotonic() - self.inventory_updated >= 60):
+            self.resource_inventory = {
+                item['Id']: item['Labels'][SERVICE_LABEL] for item in self.list_containers()
+            }
+            self.host_cgroups = group_ids
+            self.inventory_updated = monotonic()
+
+        running = self.resource_inventory
+        containers = []
+        samples = {}
+        sampled_at = monotonic()
+        for container_id, service in running.items():
+            if container_id not in groups:
+                continue
+            try:
+                inode, usage, memory = cgroup_usage(groups[container_id])
+            except (OSError, ValueError, KeyError):
+                continue
+            previous = self.cpu_samples.get(container_id)
+            cpu = None
+            if previous:
+                previous_inode, previous_usage, previous_time = previous
+                if inode == previous_inode and usage >= previous_usage and sampled_at > previous_time:
+                    cpu = round((usage - previous_usage) / (sampled_at - previous_time) / 10000, 2)
+            samples[container_id] = (inode, usage, sampled_at)
+            containers.append({'service': service, 'cpu_percent': cpu, 'memory_bytes': memory})
+        self.cpu_samples = samples
+        cpu_values = [item['cpu_percent'] for item in containers if item['cpu_percent'] is not None]
+        return {
+            'running': len(running),
+            'cpu_percent': round(sum(cpu_values), 2) if cpu_values or not running else None,
+            'memory_bytes': sum(item['memory_bytes'] for item in containers),
+            'containers': containers,
+            'error': 'No container cgroup counters are accessible on this host.' if running and not containers else None,
+        }
+
+    def watch_resources(self):
+        while not self.stop.is_set():
+            try:
+                resources = self.sample_resources()
+            except (OSError, ValueError, KeyError, RuntimeError, HTTPException) as error:
+                resources = {'error': scrub(str(error)) if isinstance(error, RuntimeError)
+                             else 'Container resource usage is unavailable. Sampling will retry.'}
+            resources['updated'] = datetime.now(timezone.utc).isoformat()
+            with self.lock:
+                self.resources = resources
+            self.stop.wait(10)
+
     def state(self):
         with self.lock:
-            return self.snapshot
+            return {**self.snapshot, 'resources': self.resources}
 
 
 def make_handler(observer):
@@ -421,7 +536,7 @@ def main():
         parser.error('port must be between 1 and 65535')
     try:
         observer = Observer(args.output)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         parser.error(str(error))
     try:
         server = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(observer))
@@ -431,7 +546,9 @@ def main():
                 f'Port {args.port} is already in use. Stop the existing listener or choose another port with --port, for example --port 8091.')
         parser.error(str(error))
     worker = threading.Thread(target=observer.watch, daemon=True)
+    resource_worker = threading.Thread(target=observer.watch_resources, daemon=True)
     worker.start()
+    resource_worker.start()
     print(f'Agent dashboard: http://localhost:{args.port}', flush=True)
     print('Read-only observation. Press Ctrl+C to close the dashboard; agents keep running.', flush=True)
     try:
@@ -442,6 +559,7 @@ def main():
         observer.stop.set()
         server.server_close()
         worker.join(timeout=12)
+        resource_worker.join(timeout=12)
 
 
 if __name__ == '__main__':

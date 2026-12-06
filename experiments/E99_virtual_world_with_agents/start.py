@@ -70,7 +70,10 @@ class Startup:
                     if source.parent in roots:
                         self.runtime_data[source] = roots[source.parent]
 
-        state = next((path.parent for path, persistent in roots.items() if persistent), None)
+        agent_labels = services[self.agents[0]]['labels']
+        state_root = agent_labels.get(AGENT_LABEL + 'state-root')
+        state = Path(state_root) if state_root else next(
+            (path.parent for path, persistent in roots.items() if persistent), None)
         self.agent_state = []
         self.state_mounts = {}
         if state:

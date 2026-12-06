@@ -12,15 +12,14 @@ from typing import TypedDict
 
 from langchain.agents import AgentState, create_agent
 from langchain.agents.middleware import ModelCallLimitMiddleware, SummarizationMiddleware, wrap_model_call
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 from langchain_core.tools import StructuredTool
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
 
 from emuvista_agent.events import JsonEvents
-from emuvista_agent.runtime import AgentContext
+from emuvista_agent.runtime import AgentContext, ToolOutcomeError
 
 
 RESIDENT_INSTRUCTIONS = '''You are the person described in your profile, living continuously inside a simulated world.
@@ -125,6 +124,9 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
                     return observation(context.tools.invoke(actual, arguments))
                 except ResidentStopped:
                     raise
+                except ToolOutcomeError as error:
+                    result = context.observer.clean(error.result) if context.observer else error.result
+                    return observation(result)
                 except Exception as error:
                     value = str(error)
                     if context.observer:
@@ -144,12 +146,12 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
         counters['calls'] += 1
         current_time = context.clock.now().isoformat()
         context.emit('time_observed', time=current_time)
-        request = request.override(messages=[
-            *request.messages,
-            HumanMessage(content=json.dumps({'kind': 'time_observation', 'time': current_time})),
+        system_message = SystemMessage(content=[
+            *request.system_message.content_blocks,
+            {'type': 'text', 'text': f'World observation. The simulation clock reads {current_time}.'},
         ])
         try:
-            return handler(request)
+            return handler(request.override(system_message=system_message))
         except ResidentStopped:
             raise
         except Exception as error:
@@ -179,11 +181,7 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
         counters.update(calls=0, error=None)
         now = context.clock.now().timestamp()
         context.emit('waking', cycle=cycle)
-        message = HumanMessage(content=json.dumps({
-            'kind': 'wake_observation', 'cycle': cycle,
-        }))
-        return {'messages': add_messages(state.get('messages', []), [message]),
-                'cycle': cycle, 'moment_started': now}
+        return {'cycle': cycle, 'moment_started': now}
 
     def plan_rest(state):
         now = context.clock.now().timestamp()

@@ -11,11 +11,12 @@ from uuid import UUID
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from seedemu.core import Action, Binding, Filter
-from examples.H99_virtual_world import createworld, createcompiler
+from examples.H99_virtual_world import add_world_arguments, createworld, createcompiler
 from services.AgentService import AgentService, ToolPackage
 from services.AgentService.AgentServer import ROOT as AGENT_ROOT
 
 HERE = Path(__file__).resolve().parent
+AGENT_ASN = 171
 PERSONA_INSTRUCTIONS = (
     'Your personal Wiki records life before this simulation. When relevant, use persona.read with '
     'path "wiki/index.md" to find a page. To follow a Markdown link, pass its destination as path '
@@ -23,27 +24,44 @@ PERSONA_INSTRUCTIONS = (
 )
 
 
-def createpeople(path=HERE / 'people.json', market_path=HERE / 'market.json', personas=None):
+def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.json', personas=None):
     """Load people and assemble their initial knowledge and owned inventory."""
     people = json.loads(Path(path).read_text())['people']
-    market = json.loads(Path(market_path).read_text())
-    chat_usernames = {person['id']: base64.b32encode(UUID(person['id']).bytes).decode().rstrip('=').lower()
-                      for person in people}
     for person in people:
+        person['email'] = person['accounts']['email']['email']
+    if 'chat' in systems:
+        chat_usernames = {person['id']: base64.b32encode(UUID(person['id']).bytes).decode().rstrip('=').lower()
+                          for person in people}
+        chat_contacts = [{'name': person['name'], 'email': person['email'],
+                          'username': chat_usernames[person['id']]} for person in people]
+    market = json.loads(Path(market_path).read_text()) if 'shop' in systems else None
+
+    for person in people:
+        accounts = person['accounts']
+        enabled = {name: accounts[name] for name in ('email', 'payment') if name in systems}
+        banks = {name: customer for name, customer in accounts['bank'].items() if name in systems}
+        if banks:
+            enabled['bank'] = banks
         if personas:
             person['instructions'] = (person.get('instructions', '') + '\n\n' + PERSONA_INSTRUCTIONS).strip()
-        person['email'] = person['accounts']['email']['email']
         person['mode'] = 'resident'
-        person['knowledge'] = {'emails': [other['accounts']['email']['email'] for other in people]}
-        person['accounts']['shop'] = {'password': 'ShopDemoPass123!'}
-        person['accounts']['cloud'] = {'cloud': {'username': person['id'], 'password': 'CloudDemoPass123!'}}
-        person['accounts']['stock'] = {'password': 'StockDemoPass123!'}
-        person['accounts']['chat'] = {'username': chat_usernames[person['id']],
-                                      'password': 'ChatDemoPass123!', 'name': person['name']}
-        person['knowledge']['chatUsernames'] = {other['name']: chat_usernames[other['id']] for other in people}
-        person['knowledge']['cloudUsernames'] = {other['name']: other['id'] for other in people}
+        person['knowledge'] = {}
+        if 'email' in systems:
+            person['knowledge']['emails'] = [other['email'] for other in people]
+        if 'cloud' in systems:
+            enabled['cloud'] = {'cloud': {'username': person['id'], 'password': 'CloudDemoPass123!'}}
+            person['knowledge']['cloudUsernames'] = {other['name']: other['id'] for other in people}
+        if 'stock' in systems:
+            enabled['stock'] = {'password': 'StockDemoPass123!'}
+        if 'chat' in systems:
+            enabled['chat'] = {'username': chat_usernames[person['id']],
+                               'password': 'ChatDemoPass123!', 'name': person['name']}
+            person['knowledge']['chatContacts'] = chat_contacts
+        if market:
+            enabled['shop'] = {'password': 'ShopDemoPass123!'}
+        person['accounts'] = enabled
         person['possessions'] = {}
-        if person['id'] == market['owner']:
+        if market and person['id'] == market['owner']:
             person['possessions']['shop'] = {
                 'name': market['name'],
                 'seller': person['email'],
@@ -56,26 +74,29 @@ def initialize_accounts(people, systems):
     """Declare personal accounts in each system's initialization metadata."""
     for person in people:
         accounts = person['accounts']
-        mailbox = accounts['email']
-        systems['email'].addUser(mailbox)
-        systems['cloud'].getDrives()['cloud'].addUser({
-            **accounts['cloud']['cloud'], 'name': person['name']})
-        wallet = accounts['payment']
-        systems['payment'].addUser(wallet['group'], {
-            'name': person['name'], 'email': mailbox['email'],
-            'password': wallet['password'], 'balance': wallet['balance'],
-        })
-        shop = {'id': person['id'], 'name': person['name'], 'email': mailbox['email'],
-                'password': accounts['shop']['password'],
-                'wallet': systems['payment'].getInitialAccountId(wallet['group'], mailbox['email'])}
-        if person['possessions'].get('shop'):
-            shop['store'] = person['possessions']['shop']
-            person['possessions']['shop'] = {'name': shop['store']['name']}
-        systems['shop'].addUser(shop)
-        for bank, customer in accounts['bank'].items():
+        if 'email' in accounts:
+            systems['email'].addUser(accounts['email'])
+        if 'cloud' in accounts:
+            systems['cloud'].getDrives()['cloud'].addUser({
+                **accounts['cloud']['cloud'], 'name': person['name']})
+        if 'payment' in accounts:
+            wallet = accounts['payment']
+            systems['payment'].addUser(wallet['group'], {
+                'name': person['name'], 'email': person['email'],
+                'password': wallet['password'], 'balance': wallet['balance'],
+            })
+        if 'shop' in accounts:
+            shop = {'id': person['id'], 'name': person['name'], 'email': person['email'],
+                    'password': accounts['shop']['password'],
+                    'wallet': systems['payment'].getInitialAccountId(wallet['group'], person['email'])}
+            if person['possessions'].get('shop'):
+                shop['store'] = person['possessions']['shop']
+                person['possessions']['shop'] = {'name': shop['store']['name']}
+            systems['shop'].addUser(shop)
+        for bank, customer in accounts.get('bank', {}).items():
             systems[bank].addCustomer({
                 **customer, 'id': person['id'],
-                'email': mailbox['email'], 'emailPassword': mailbox['password'],
+                'email': person['email'], 'emailPassword': accounts['email']['password'],
             })
 
 
@@ -91,9 +112,12 @@ def import_persona(node, directory):
 
 def prepare_tools(systems, personas=None):
     """Collect service-owned tools and private instance settings."""
+    world = ToolPackage('world', HERE / 'tools/world')
+    if 'payment' not in systems or not {'south-bank', 'north-bank'}.intersection(systems):
+        world.manifest = [tool for tool in world.manifest if tool['name'] != 'world.link_card']
     tools = [
         ToolPackage('network', ROOT / 'services/AgentService/tools/network'),
-        ToolPackage('world', HERE / 'tools/world'),
+        world,
         ToolPackage('life', HERE / 'tools/life'),
     ]
     tools.extend(provider.getAgentTools() for provider in systems.values()
@@ -110,26 +134,30 @@ def main():
                         help='Directory of UUID.wiki outputs from the resident interview workflow')
     parser.add_argument('--state', type=Path,
                         help='Preserve application data and resident memory in this directory')
+    add_world_arguments(parser)
     args = parser.parse_args()
     if args.state and (args.state.resolve() == args.output.resolve()
                        or args.output.resolve() in args.state.resolve().parents):
         parser.error('state must be outside output')
     if not (HERE / '.env').is_file():
         parser.error('Missing .env. Copy .env.example to .env and configure the LLM settings.')
-    people = createpeople(personas=args.personas)
-    emu, systems = createworld(args.state)
+    emu, systems = createworld(args.state, topology=args.topology, services=args.services,
+                               extra_asns=(AGENT_ASN,))
+    people = createpeople(systems, personas=args.personas)
     initialize_accounts(people, systems)
     agents = AgentService(tools=prepare_tools(systems, args.personas), environment_file=HERE / '.env')
-    network = emu.getLayer('Base').getAutonomousSystem(171)
+    network = emu.getLayer('Base').getAutonomousSystem(AGENT_ASN)
+    prefix = f'10.{AGENT_ASN}.0.'
     emu.addBinding(Binding(agents.clock.vnode, action=Action.NEW,
-                           filter=Filter(asn=171, nodeName=agents.clock.vnode, ip='10.171.0.79')))
+                           filter=Filter(asn=AGENT_ASN, nodeName=agents.clock.vnode, ip=prefix + '79')))
     for index, person in enumerate(people, 1):
         agent = agents.createagent(person)
-        address = '10.171.0.' + str(79 + index)
-        node = network.createHost(agent.vnode).joinNetwork('net0', address=address)
+        node = network.createHost(agent.vnode).joinNetwork('net0', address=prefix + str(79 + index))
+        if args.state:
+            node.setLabel('org.emuvista.agent.state-root', str(args.state.resolve()))
         if args.personas:
             import_persona(node, args.personas / f"{UUID(person['id'])}.wiki")
-        emu.addBinding(Binding(agent.vnode, filter=Filter(asn=171, nodeName=agent.vnode)))
+        emu.addBinding(Binding(agent.vnode, filter=Filter(asn=AGENT_ASN, nodeName=agent.vnode)))
     emu.addLayer(agents)
     emu.render()
     emu.compile(createcompiler(emu, systems), str(args.output.resolve()), override=True)

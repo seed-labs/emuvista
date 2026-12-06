@@ -17,6 +17,22 @@ DOCKER_BUILDKIT=0 docker compose build
 docker compose up -d
 ```
 
+The default uses the full topology and installs all applications. To run a
+smaller world, choose a topology and the systems you want before building:
+
+```sh
+python3 virtual_world.py --topology compact --services email chat cloud
+```
+
+Available systems are `email`, `payment`, `south-bank`, `north-bank`, `shop`,
+`domains`, `stock`, `cloud` and `chat`. Selecting a bank or stocks also adds
+email. Selecting the marketplace or domains also adds payment. Optional
+connections, such as bank-card payments, are enabled when their systems are
+selected. An empty `--services` starts the network and DNS without applications.
+Build the Stock API image only for deployments that include `stock`.
+Before changing topology or applications, run `docker compose down` from the
+current `output` directory.
+
 | Application | Host URL | Access |
 | --- | --- | --- |
 | Marketplace | http://localhost:8449 | `admin` / `ShopAdminDemo123!` |

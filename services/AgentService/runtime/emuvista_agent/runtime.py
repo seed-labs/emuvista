@@ -14,6 +14,14 @@ from .events import result_summary
 from .clock import ClockClient
 
 
+class ToolOutcomeError(RuntimeError):
+    """A tool could not confirm success and can explain the next step."""
+
+    def __init__(self, outcome, reason, *, retryable, **details):
+        super().__init__(reason)
+        self.result = {'outcome': outcome, 'reason': reason, 'retryable': retryable, **details}
+
+
 def validate(value, schema):
     supported = {'type', 'properties', 'required', 'additionalProperties', 'items',
                  'description', 'enum', 'minimum', 'maximum', 'minLength', 'maxLength'}
@@ -107,6 +115,12 @@ class ToolRegistry:
                           detail_version=2, source=source)
         try:
             result = self._invoke(name, arguments)
+        except ToolOutcomeError as error:
+            self.context.emit('tool_failed', tool=name, call_id=call_id, source=source,
+                              duration_ms=round((time.monotonic() - started) * 1000),
+                              status='denied' if error.result['outcome'] == 'rejected' else 'error',
+                              error=str(error), result=error.result, detail_version=2)
+            raise
         except Exception as error:
             self.context.emit('tool_failed', tool=name, call_id=call_id,
                               source=source,

@@ -12,7 +12,15 @@ def client(config):
                                        urllib.request.HTTPCookieProcessor(CookieJar()))
 
 
-def request(config, path='', method='GET', body=None, headers=None, opener=None, form=False):
+class ServiceHTTPError(RuntimeError):
+    def __init__(self, status, details=None):
+        super().__init__(f'Service returned HTTP {status}')
+        self.status = status
+        self.details = details
+
+
+def request(config, path='', method='GET', body=None, headers=None, opener=None, form=False,
+            read_error=False):
     url = config['url'].rstrip('/') + path
     headers = dict(headers or {})
     if body is not None:
@@ -31,7 +39,14 @@ def request(config, path='', method='GET', body=None, headers=None, opener=None,
             except (ValueError, UnicodeError):
                 return raw.decode(errors='replace')
     except urllib.error.HTTPError as error:
-        raise RuntimeError('Service returned HTTP ' + str(error.code)) from None
+        details = None
+        with error:
+            if read_error:
+                try:
+                    details = json.loads(error.read(16384))
+                except (ValueError, OSError):
+                    pass
+        raise ServiceHTTPError(error.code, details) from None
 
 
 def basic(username, password):

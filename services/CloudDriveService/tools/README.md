@@ -46,6 +46,8 @@ commands in. Service discovery results contain instance IDs, not credentials or
 backend addresses. AgentService applies the selected tool policy.
 
 Use absolute file paths such as `/notes.txt`. Parent directories must already
-exist. Missing files, invalid credentials and rejected shares raise tool errors.
+exist. Upload plain text with `{"path":"/notes.txt","text":"Hello"}` or use
+`content_base64` for binary data. Specify `service_id` if you have multiple drives.
+Missing files, invalid credentials and rejected shares raise tool errors.
 Empty files are supported; oversized downloads are rejected. HTTP requests keep
 normal certificate validation and reject redirects.

@@ -4,7 +4,7 @@ import argparse
 import json
 import os
 import sys
-from .runtime import AgentContext
+from .runtime import AgentContext, ToolOutcomeError
 from .events import JsonEvents
 
 
@@ -34,6 +34,10 @@ def main():
             os.execv(sys.executable, [sys.executable, '-u',
                      context.config['framework']['entrypoint']])
         return 0
+    except ToolOutcomeError as error:
+        result = JsonEvents(context.identity, context.config).clean(error.result)
+        print(json.dumps({'error': result['reason'], 'result': result}, allow_nan=False))
+        return 1
     except Exception as error:
         if context and context.observer:
             context.emit('run_failed', status='failed', error=str(error))

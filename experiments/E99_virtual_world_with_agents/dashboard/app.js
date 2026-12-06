@@ -51,6 +51,10 @@ function feed(id, rows, empty) {
 function renderSystems() {
   const calls = allCalls();
   const configured = new Set(state.agents.flatMap(agent => agent.tools.map(tool => tool.split('.')[0])));
+  for (const name of ['shop', 'chat', 'cloud', 'stock']) {
+    $(name + '-panel').classList.toggle('hidden', !configured.has(name));
+  }
+  $('business-panels').classList.toggle('hidden', !configured.has('chat') && !configured.has('cloud'));
   const applications = ['email', 'payment', 'bank', 'shop', 'cloud', 'chat', 'stock'];
   const namespaces = [...new Set([...configured, ...calls.map(namespace)])].sort();
   const previous = $('service-filter').value;
@@ -77,6 +81,33 @@ function renderSystems() {
     return card;
   }));
 }
+function memoryUsage(bytes) {
+  if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(2) + ' GiB';
+  if (bytes >= 1024 ** 2) return (bytes / 1024 ** 2).toFixed(1) + ' MiB';
+  if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KiB';
+  return bytes + ' B';
+}
+function renderResources() {
+  const resources = state.resources;
+  const containers = resources?.containers || [];
+  const measured = resources && !resources.error && (containers.length || !resources.running);
+  $('resource-cpu').textContent = measured && resources.cpu_percent !== null ?
+    resources.cpu_percent.toFixed(2) + '%' : '—';
+  $('resource-memory').textContent = measured ? memoryUsage(resources.memory_bytes) : '—';
+  $('resource-status').textContent = resources?.error || (resources ?
+    (resources.running ? containers.length + ' of ' + resources.running + ' running containers sampled' :
+      'No running containers') + ' · ' + clock(resources.updated) : 'Waiting for resource samples');
+  const field = $('resource-sort').value;
+  const rows = [...containers].sort((a, b) => (b[field] ?? -1) - (a[field] ?? -1) ||
+    a.service.localeCompare(b.service));
+  $('resource-containers').replaceChildren(...rows.map(container => {
+    const row = node('tr');
+    row.append(node('td', 'mono', container.service),
+      node('td', 'number mono', container.cpu_percent === null ? '—' : container.cpu_percent.toFixed(2) + '%'),
+      node('td', 'number mono', memoryUsage(container.memory_bytes)));
+    return row;
+  }));
+}
 function chatName(identity) {
   const registration = observedCalls().find(call => call.tool === 'chat.register' &&
     call.status === 'success' && call.result?.user === identity);
@@ -88,7 +119,7 @@ function chatText(content) {
 }
 function chatMessages(call) {
   if (call.tool === 'chat.send') return [{from: title(call.agent),
-    topic: call.arguments?.recipient, content: call.arguments?.text}];
+    topic: call.result?.recipient || call.arguments?.recipient, content: call.arguments?.text}];
   return Array.isArray(call.result?.messages) ? call.result.messages : [];
 }
 function renderChat() {
@@ -217,7 +248,10 @@ function renderBusinessPreview(call) {
     article.append(node('h3', '', call.arguments?.path || call.result?.path || 'Cloud file'),
       node('div', 'mail-meta', cloudDescription(call)));
     const content = call.result?.content_base64 || call.arguments?.content_base64;
-    if (content && /\.(txt|md|csv|json|log)$/i.test(call.arguments?.path || '')) {
+    if (call.tool === 'cloud.file_upload' && typeof call.arguments?.text === 'string') {
+      const text = call.arguments.text;
+      article.append(node('pre', 'mail-body', text.slice(0, 9216) + (text.length > 9216 ? '\n[Preview truncated]' : '')));
+    } else if (content && /\.(txt|md|csv|json|log)$/i.test(call.arguments?.path || '')) {
       try {
         const bytes = Uint8Array.from(atob(content.slice(0, 12288)), character => character.charCodeAt(0));
         const text = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
@@ -338,7 +372,9 @@ function render() {
   $('error-banner').classList.toggle('hidden',!state.error);$('error-banner').textContent=state.error||'';
   $('legacy-banner').classList.toggle('hidden',!state.agents.some(a=>a.events.length&&!a.detailed_events));
   renderCards();renderSystems();renderCalls();renderDetails();renderSales();renderChat();renderCloud();renderStock();
+  renderResources();
 }
+$('resource-sort').addEventListener('change', renderResources);
 for(const id of ['agent-filter','service-filter','tool-filter','errors-only'])$(id).addEventListener('change',()=>{selectedCall=null;renderSystems();renderCalls();});
 async function refresh() {
   try { const response=await fetch('/api/state',{signal:AbortSignal.timeout(12000)});if(!response.ok)throw new Error('Dashboard returned HTTP '+response.status);state=await response.json();render(); }

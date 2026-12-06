@@ -18,6 +18,7 @@ DNS_AUTHORITY = '10.150.0.53'
 DNS_RESOLVER = '10.150.0.54'
 DNS_HOSTING = '10.154.0.53'
 COMPANY_ASN = 164
+TOPOLOGIES = ('full', 'compact')
 
 # Network name, subnet number, display name, and physical host names.
 COMPANY_LANS = [
@@ -36,18 +37,53 @@ COMPANY_LANS = [
 ]
 
 
-def build_emulator(hosts_per_as=2) -> Emulator:
-    """Return an unrendered mini Internet with DNS and a company campus.
+def build_emulator(hosts_per_as=2, *, topology='full', service_asns=()) -> Emulator:
+    """Return an unrendered mini Internet with DNS and an IPv4 gateway.
 
     Add application records and services before calling emu.render().
-    The network includes an IPv4 gateway to destinations outside the emulation.
+    In the compact topology, service_asns adds networks for application hosts.
     """
-    if type(hosts_per_as) is not int or hosts_per_as < 1:
-        raise ValueError('hosts_per_as must be a positive integer')
     emu = Emulator()
     ebgp = Ebgp()
     base = Base().setNameServers([DNS_RESOLVER])
 
+    if topology == 'full':
+        if type(hosts_per_as) is not int or hosts_per_as < 1:
+            raise ValueError('hosts_per_as must be a positive integer')
+        _configure_full_topology(emu, base, ebgp, hosts_per_as)
+    elif topology == 'compact':
+        _configure_compact_topology(emu, base, ebgp, service_asns)
+    else:
+        raise ValueError(f'Unknown mini Internet topology: {topology}')
+
+    outside = base.createAutonomousSystem(99999)
+    outside.createRealWorldRouter('internet-egress',
+                                  prefixes=['0.0.0.0/1', '128.0.0.0/1']).joinNetwork('ix100', '10.100.0.99')
+    ebgp.addPrivatePeerings(100, [3], [99999], PeerRelationship.Provider)
+
+    emu.addLayer(base)
+    emu.addLayer(Routing())
+    emu.addLayer(ebgp)
+    emu.addLayer(Ibgp())
+    emu.addLayer(Ospf())
+    if topology == 'full':
+        _configure_company_network(emu)
+    _configure_dns(emu)
+    return emu
+
+
+def _configure_compact_topology(emu, base, ebgp, service_asns):
+    exchange = base.createInternetExchange(100, create_rs=False)
+    exchange.getPeeringLan().setDisplayName('IX100')
+    Makers.makeTransitAs(base, 3, [100], [])
+
+    stub_asns = sorted({150, 151, 152, 153, 154, *service_asns})
+    for asn in stub_asns:
+        Makers.makeStubAsWithHosts(emu, base, asn, 100, 0)
+    ebgp.addPrivatePeerings(100, [3], stub_asns, PeerRelationship.Provider)
+
+
+def _configure_full_topology(emu, base, ebgp, hosts_per_as):
     ###############################################################################
     # Create internet exchanges
     ix100 = base.createInternetExchange(100)
@@ -135,23 +171,6 @@ def build_emulator(hosts_per_as=2) -> Emulator:
     ebgp.addPrivatePeerings(105, [3], [11, 170], PeerRelationship.Provider)
     ebgp.addPrivatePeerings(105, [11], [171], PeerRelationship.Provider)
 
-    outside = base.createAutonomousSystem(99999)
-    outside.createRealWorldRouter('internet-egress',
-                                  prefixes=['0.0.0.0/1', '128.0.0.0/1']).joinNetwork('ix100', '10.100.0.99')
-    ebgp.addPrivatePeerings(100, [3], [99999], PeerRelationship.Provider)
-
-    ###############################################################################
-    # Add layers to the emulator
-
-    emu.addLayer(base)
-    emu.addLayer(Routing())
-    emu.addLayer(ebgp)
-    emu.addLayer(Ibgp())
-    emu.addLayer(Ospf())
-    _configure_company_network(emu)
-    _configure_dns(emu)
-    return emu
-
 
 def _configure_company_network(emu):
     company = emu.getLayer('Base').getAutonomousSystem(COMPANY_ASN)
@@ -237,9 +256,10 @@ def main():
     parser = argparse.ArgumentParser(description='Build the shared mini Internet with DNS.')
     parser.add_argument('--output', type=Path, default=Path('output'))
     parser.add_argument('--platform', choices=['amd', 'arm'], default='amd')
-    parser.add_argument('--hosts-per-as', type=int, default=2)
+    parser.add_argument('--topology', choices=TOPOLOGIES, default='full')
+    parser.add_argument('--hosts-per-as', type=int, default=2, help='Generic hosts per stub AS in the full topology')
     args = parser.parse_args()
-    emu = build_emulator(args.hosts_per_as)
+    emu = build_emulator(args.hosts_per_as, topology=args.topology)
     emu.render()
     platform = Platform.AMD64 if args.platform == 'amd' else Platform.ARM64
     compiler = Docker(platform=platform)

@@ -13,7 +13,7 @@
       <a class="brand" href="/"><span class="brand-mark">ev</span><span>EmuVista<span class="brand-sub">VIRTUAL WORLD LAB</span></span></a>
       <div class="nav-caption">OBSERVATION</div>
       <div class="nav-item"><span class="nav-symbol">◉</span><span>Agent activity</span><span class="nav-count" id="nav-count">—</span></div>
-      <div class="world-note"><span class="world-dot"></span><div>E99 virtual world<small>Email · Payment · Banking<br>Shop · Cloud · Chat · Stocks</small></div></div>
+      <div class="world-note"><span class="world-dot"></span><div>E99 virtual world</div></div>
       <div class="sidebar-bottom"><span class="read-only">READ ONLY</span><p>Observe agent execution.<br>Your world keeps running when you close this page.</p></div>
     </aside>
     <main>
@@ -29,16 +29,31 @@
         <div class="stat"><span>Inactive</span><strong id="stat-completed">0</strong><small>Stopped or not yet started</small></div>
         <div class="stat"><span>Tool failures</span><strong id="stat-failures">0</strong><small>Errors, denials or interruptions</small></div>
       </section>
+      <section class="panel resource-activity">
+        <div class="panel-heading">
+          <div><h2>Container resources</h2><p id="resource-status">Waiting for resource samples</p></div>
+          <label class="filter-label" for="resource-sort">Sort by
+            <select id="resource-sort"><option value="memory_bytes">Memory</option><option value="cpu_percent">CPU</option></select>
+          </label>
+        </div>
+        <div class="resource-totals">
+          <span>CPU <strong id="resource-cpu">—</strong><small>100% equals one logical CPU</small></span>
+          <span>Memory <strong id="resource-memory">—</strong><small>Combined container usage</small></span>
+        </div>
+        <div class="table-scroll">
+          <table><thead><tr><th>Compose service</th><th class="number">CPU</th><th class="number">Memory</th></tr></thead><tbody id="resource-containers"></tbody></table>
+        </div>
+      </section>
       <div class="section-heading"><h2>Your residents</h2><span>Choose a resident to see their background and current intentions</span></div>
       <section id="agents" class="agents" aria-label="Agents"></section>
       <div class="section-heading"><h2>World activity</h2><span>Tool observations from the retained log window, not live account polling</span></div>
       <section id="systems" class="systems" aria-label="Application activity"></section>
-      <section class="panel shop-activity"><div class="panel-heading"><div><h2>Verified sales</h2><p>Marketplace orders confirmed by Payment</p></div><span id="sale-count" class="count-badge">0 sales</span></div><div id="sales" class="sales-list"></div></section>
-      <div class="business-grid">
-        <section class="panel"><div class="panel-heading"><div><h2>Chat activity</h2><p>Sent messages and observed conversation contents</p></div></div><div id="chat-activity" class="business-feed"></div></section>
-        <section class="panel"><div class="panel-heading"><div><h2>Cloud files</h2><p>Uploads, downloads and sharing</p></div></div><div id="cloud-activity" class="business-feed"></div></section>
+      <section id="shop-panel" class="panel shop-activity"><div class="panel-heading"><div><h2>Verified sales</h2><p>Marketplace orders confirmed by Payment</p></div><span id="sale-count" class="count-badge">0 sales</span></div><div id="sales" class="sales-list"></div></section>
+      <div id="business-panels" class="business-grid">
+        <section id="chat-panel" class="panel"><div class="panel-heading"><div><h2>Chat activity</h2><p>Sent messages and observed conversation contents</p></div></div><div id="chat-activity" class="business-feed"></div></section>
+        <section id="cloud-panel" class="panel"><div class="panel-heading"><div><h2>Cloud files</h2><p>Uploads, downloads and sharing</p></div></div><div id="cloud-activity" class="business-feed"></div></section>
       </div>
-      <section class="panel stock-activity">
+      <section id="stock-panel" class="panel stock-activity">
         <div class="panel-heading"><div><h2>Stock observations</h2><p>Each value keeps its own observation time. Orders may still be pending.</p></div></div>
         <div class="table-scroll"><table><thead><tr><th>Resident / instance</th><th>Cash balance / available / reserved</th><th>Holdings / reserved</th></tr></thead><tbody id="stock-accounts"></tbody></table></div>
         <div class="stock-section"><h3>Observed orders</h3><div id="stock-orders" class="business-feed"></div><h3>Bank funding and market activity</h3><div id="stock-events" class="business-feed"></div></div>
