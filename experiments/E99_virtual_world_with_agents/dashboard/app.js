@@ -91,17 +91,19 @@ function renderResources() {
   const resources = state.resources;
   const containers = resources?.containers || [];
   const measured = resources && !resources.error && (containers.length || !resources.running);
-  $('resource-cpu').textContent = measured ? resources.cpu_percent.toFixed(2) + '%' : '—';
+  $('resource-cpu').textContent = measured && resources.cpu_percent !== null ?
+    resources.cpu_percent.toFixed(2) + '%' : '—';
   $('resource-memory').textContent = measured ? memoryUsage(resources.memory_bytes) : '—';
   $('resource-status').textContent = resources?.error || (resources ?
     (resources.running ? containers.length + ' of ' + resources.running + ' running containers sampled' :
-      'No running containers') + ' · ' + clock(resources.updated) : 'Waiting for Docker stats');
+      'No running containers') + ' · ' + clock(resources.updated) : 'Waiting for resource samples');
   const field = $('resource-sort').value;
-  const rows = [...containers].sort((a, b) => b[field] - a[field] || a.service.localeCompare(b.service));
+  const rows = [...containers].sort((a, b) => (b[field] ?? -1) - (a[field] ?? -1) ||
+    a.service.localeCompare(b.service));
   $('resource-containers').replaceChildren(...rows.map(container => {
     const row = node('tr');
     row.append(node('td', 'mono', container.service),
-      node('td', 'number mono', container.cpu_percent.toFixed(2) + '%'),
+      node('td', 'number mono', container.cpu_percent === null ? '—' : container.cpu_percent.toFixed(2) + '%'),
       node('td', 'number mono', memoryUsage(container.memory_bytes)));
     return row;
   }));

@@ -87,8 +87,10 @@ python3 monitor.py
 Open **http://localhost:8090** to see current intentions, thinking, tool calls,
 rest periods, wake times, reflections and failures. **Container resources**
 shows the project's combined CPU and memory usage and a per-container table
-sortable by either metric. Docker stats are sampled about every ten seconds.
-CPU usage of 100% corresponds to one logical CPU. Select an agent and tool, then
+sortable by either metric. Run the observer on the Linux Docker host with
+access to the local Docker socket and cgroup v2. Resource counters are sampled
+about every ten seconds. CPU usage of 100% corresponds to one logical CPU and
+appears after two samples. Select an agent and tool, then
 a call to inspect all business arguments and full results. Email bodies have a
 readable preview. The world activity cards group calls by system and filter the
 call table. Chat messages and cloud file transfers/shares have dedicated panels;
