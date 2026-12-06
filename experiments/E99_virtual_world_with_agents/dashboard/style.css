@@ -820,6 +820,11 @@ footer {
 .business-error { color:#a95c4a; font-size:11px; overflow-wrap:anywhere }
 .business-empty { color:var(--muted); font-size:12px; line-height:1.7 }
 .stock-activity { margin-bottom:24px }
+.resource-activity { margin-bottom:24px }
+.resource-activity .table-scroll { max-height:260px }
+.resource-totals { display:flex; flex-wrap:wrap; gap:12px 32px; padding:12px 18px }
+.resource-totals strong { margin-left:6px; font-family:var(--mono) }
+.resource-totals small { display:block; margin-top:4px; color:var(--muted) }
 .stock-section { padding:0 18px 12px }
 .stock-section .business-feed { padding:0 4px; max-height:260px }
 .snapshot-cell { white-space:normal; min-width:180px; overflow-wrap:anywhere }

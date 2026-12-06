@@ -1,8 +1,8 @@
 # Mini Internet
 
-Shared network for the examples: six Internet exchanges, five transit ASes,
-twelve stub ASes, and a company campus in AS164. Stub ASes have two original
-hosts by default; AS164 also includes the company hosts below.
+The default `full` topology has six Internet exchanges, five transit ASes,
+twelve stub ASes, and a company campus in AS164. Each stub AS has two generic
+hosts by default. Use `--hosts-per-as` to change that count in the full topology.
 
 ```sh
 python3 mini_internet.py
@@ -12,6 +12,12 @@ docker compose up -d
 ```
 
 Internet Map: http://localhost:8080.
+
+For a smaller network, run `python3 mini_internet.py --topology compact`.
+It uses IX100 and one transit router. It keeps the DNS servers and IPv4
+egress. Imported examples can add stub ASes by passing
+`build_emulator(topology='compact', service_asns=[160, 171])`. Application
+subnets and addresses are the same in both topologies.
 
 On the Docker host, routed examples require
 `sudo sysctl -w net.bridge.bridge-nf-call-iptables=0`. Load `br_netfilter` first
@@ -48,8 +54,8 @@ The company has 37 added hosts and 13 routers in total.
 Host names reserve roles; H00 does not install company applications.
 
 These are routed LANs without firewall access policies or VLAN tags. The branch
-link has no VPN or WAN delay configured. All examples importing H00 include this
-topology; H98 only adds applications and their DNS records.
+link has no VPN or WAN delay configured. H98 uses the full topology and adds
+its applications and DNS records.
 
 ## DNS
 

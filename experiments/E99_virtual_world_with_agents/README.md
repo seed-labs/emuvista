@@ -21,6 +21,18 @@ cd ..
 python3 start.py
 ```
 
+The default uses the full topology and installs all H99 systems. For a smaller
+run, replace the compile command above:
+
+```sh
+python3 virtual_world_with_agents.py --topology compact --services email chat
+```
+
+Omit `--services` to install all systems on the compact network, or pass it
+without names for a network with residents and DNS. See [H99](../../examples/H99_virtual_world/)
+for service names and dependencies. Residents receive accounts and tools for
+the installed systems. Build the Stock API image only when stocks are included.
+
 The entrypoint requires `.env` in this directory and reports an error if it is missing.
 Use the same Python environment for dependency installation and startup.
 On the Docker host, run `sudo sysctl -w net.bridge.bridge-nf-call-iptables=0`
@@ -57,9 +69,8 @@ Reusing the same `--state` directory when regenerating also preserves applicatio
 credentials. Regeneration can change image contents; build again
 after regenerating or changing code.
 
-Stop an existing deployment before recompiling. Existing deployments need
-regeneration, rebuilt agent images and recreated agent
-containers to use the new behavior. Keep your existing `.env`. The model endpoint
+Before recompiling, run `docker compose down` from the current `output` directory.
+Then regenerate and rebuild the deployment. Keep your existing `.env`. The model endpoint
 must support Chat Completions tool calling and be reachable from the simulated
 network. E99 enables H00's optional external IPv4 gateway. Set `LLM_BASE_URL`
 to your model server's reachable IPv4 address, such as `http://<server-ip>:8000/v1`.
@@ -74,7 +85,10 @@ python3 monitor.py
 ```
 
 Open **http://localhost:8090** to see current intentions, thinking, tool calls,
-rest periods, wake times, reflections and failures. Select an agent and tool, then
+rest periods, wake times, reflections and failures. **Container resources**
+shows the project's combined CPU and memory usage and a per-container table
+sortable by either metric. Docker stats are sampled about every ten seconds.
+CPU usage of 100% corresponds to one logical CPU. Select an agent and tool, then
 a call to inspect all business arguments and full results. Email bodies have a
 readable preview. The world activity cards group calls by system and filter the
 call table. Chat messages and cloud file transfers/shares have dedicated panels;
@@ -339,7 +353,7 @@ Stocks connect to both banks and the shared email service. No extra demo agents
 or DshAgentService are started. Use `stock.register` and `stock.verify_email`
 before stock operations; use `chat.register` once before chat operations.
 
-Build the Stock API image before building the generated world:
+When stocks are selected, build the Stock API image before building the generated world:
 
 ```sh
 docker build -t emuvista/stock-api:0.1.0 ../../services/StockService

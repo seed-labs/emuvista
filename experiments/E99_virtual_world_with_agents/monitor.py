@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only, host-side observer for the E99 agent containers."""
+"""Read-only, host-side observer for the E99 Compose project."""
 
 import argparse
 import errno
@@ -13,7 +13,6 @@ from pathlib import Path
 import re
 import subprocess
 import threading
-import time
 from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
@@ -301,6 +300,26 @@ def summarize(metadata, container, observation=None, error=None):
             'failure_count': sum(c['status'] in ('error', 'denied', 'interrupted') for c in calls.values())}
 
 
+def json_rows(raw):
+    """Read Docker CLI output in JSON array or newline-delimited form."""
+    try:
+        data = json.loads(raw or '[]')
+    except ValueError:
+        return [json.loads(line) for line in raw.splitlines() if line.strip()]
+    return data if isinstance(data, list) else [data]
+
+
+def container_resources(stats):
+    """Convert Docker CLI resource figures to CPU percent and memory bytes."""
+    cpu = stats['CPUPerc'].rstrip('%')
+    memory = stats['MemUsage'].split('/')[0].strip()
+    match = re.fullmatch(r'([\d.]+)\s*(B|KiB|MiB|GiB|TiB|PiB)', memory)
+    if cpu == '--' or not match:
+        return None
+    units = ('B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB')
+    return float(cpu), round(float(match[1]) * 1024 ** units.index(match[2]))
+
+
 class Observer:
     def __init__(self, output):
         self.output = Path(output).resolve()
@@ -311,11 +330,15 @@ class Observer:
         self.lock = threading.Lock()
         self.observations = {}
         self.stop = threading.Event()
+        self.resources = None
         self.snapshot = {'updated': None, 'error': None,
                          'agents': [summarize(a, {}) for a in self.agents]}
 
     def command(self, *args):
-        command = ['docker', 'compose', *args]
+        return self.docker('compose', *args)
+
+    def docker(self, *args):
+        command = ['docker', *args]
         result = subprocess.run(command, cwd=self.output, text=True,
                                 capture_output=True, timeout=10)
         if result.returncode:
@@ -328,13 +351,7 @@ class Observer:
             current = discover(self.output)
             if current:
                 self.agents = current
-            raw = self.command('ps', '--all', '--format', 'json')
-            try:
-                entries = json.loads(raw or '[]')
-                if isinstance(entries, dict):
-                    entries = [entries]
-            except ValueError:
-                entries = [json.loads(line) for line in raw.splitlines() if line.strip()]
+            entries = json_rows(self.command('ps', '--all', '--format', 'json'))
             containers = {item['Service']: item for item in entries}
 
             def collect(agent):
@@ -370,9 +387,39 @@ class Observer:
             self.refresh()
             self.stop.wait(2)
 
+    def sample_resources(self):
+        entries = json_rows(self.command('ps', '--status', 'running', '--no-trunc', '--format', 'json'))
+        running = {item['ID']: item['Service'] for item in entries}
+        containers = []
+        if running:
+            stats = self.docker('stats', '--no-stream', '--no-trunc', '--format', '{{json .}}', *running)
+            for row in json_rows(stats):
+                service = running.get(row['ID'])
+                usage = container_resources(row)
+                if service and usage is not None:
+                    cpu, memory = usage
+                    containers.append({'service': service, 'cpu_percent': cpu, 'memory_bytes': memory})
+        return {
+            'running': len(running),
+            'cpu_percent': round(sum(item['cpu_percent'] for item in containers), 2),
+            'memory_bytes': sum(item['memory_bytes'] for item in containers),
+            'containers': containers,
+        }
+
+    def watch_resources(self):
+        while not self.stop.is_set():
+            try:
+                resources = self.sample_resources()
+            except (OSError, ValueError, KeyError, RuntimeError, subprocess.TimeoutExpired):
+                resources = {'error': 'Docker resource usage is unavailable. Sampling will retry.'}
+            resources['updated'] = datetime.now(timezone.utc).isoformat()
+            with self.lock:
+                self.resources = resources
+            self.stop.wait(10)
+
     def state(self):
         with self.lock:
-            return self.snapshot
+            return {**self.snapshot, 'resources': self.resources}
 
 
 def make_handler(observer):
@@ -431,7 +478,9 @@ def main():
                 f'Port {args.port} is already in use. Stop the existing listener or choose another port with --port, for example --port 8091.')
         parser.error(str(error))
     worker = threading.Thread(target=observer.watch, daemon=True)
+    resource_worker = threading.Thread(target=observer.watch_resources, daemon=True)
     worker.start()
+    resource_worker.start()
     print(f'Agent dashboard: http://localhost:{args.port}', flush=True)
     print('Read-only observation. Press Ctrl+C to close the dashboard; agents keep running.', flush=True)
     try:
@@ -442,6 +491,7 @@ def main():
         observer.stop.set()
         server.server_close()
         worker.join(timeout=12)
+        resource_worker.join(timeout=12)
 
 
 if __name__ == '__main__':
