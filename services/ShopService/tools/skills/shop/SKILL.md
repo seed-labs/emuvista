@@ -1,14 +1,21 @@
 ---
 name: shop
-description: Use the marketplace to browse products, manage orders or downloads, or run a store.
+description: Browse the marketplace, publish products, buy items, or manage orders and downloads.
 ---
 
-Choose the command that fits what you want to do. You can browse without creating an order, or come back later to an existing order.
+Run `scripts/shop.py COMMAND --args -` from this directory. Supply a JSON object with your
+shop `email` and `password` through stdin.
 
-```sh
-scripts/shop.py catalog
-scripts/shop.py orders
-scripts/shop.py pay --args '{"order": 123}'
-```
+| Command | Additional inputs |
+| --- | --- |
+| `catalog` | None. Browse without buying. |
+| `open_store` | `name` |
+| `publish` | `title`, integer `priceMinor`, optional `description` and digital `content`. |
+| `order` | Fresh UUID `requestId`, and `items`, a list of `{"product": 123, "quantity": 1}` objects. |
+| `checkout` | Order ID `order`. Opens a checkout without paying. |
+| `pay` | Order ID `order`, plus `wallet` with payment `email`, `password`, and `group`. Omit `source` to pay from balance, or use a linked card ID returned by the Payment Skill. |
+| `orders`, `sales`, `downloads` | None. |
+| `read_download` | `product` ID from downloads. |
 
-The payment example uses wallet balance. Use a linked card ID from the Payment Skill's `cards` command to pay by card. If a payment's status is pending or unknown, check `orders` before attempting another payment.
+If payment is pending or unknown, check `orders` before trying to pay again. You can resume an
+existing order at any time.

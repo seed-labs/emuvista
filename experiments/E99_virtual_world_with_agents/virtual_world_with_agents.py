@@ -23,9 +23,14 @@ PERSONA_INSTRUCTIONS = (
     'path "wiki/index.md" to find a page. To follow a Markdown link, pass its destination as path '
     'and the current page path as relative_to. Use world tools to observe your current situation.'
 )
+DSH_PERSONA_INSTRUCTIONS = (
+    f'Your personal Wiki records life before this simulation. Read {AGENT_ROOT}/persona/wiki/index.md '
+    'using Bash and follow the Markdown links relative to the page that contains them. Use the World '
+    'Skill to observe your current situation.'
+)
 
 
-def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.json', personas=None):
+def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.json'):
     """Load people and assemble their initial knowledge and owned inventory."""
     people = json.loads(Path(path).read_text())['people']
     for person in people:
@@ -43,8 +48,6 @@ def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.
         banks = {name: customer for name, customer in accounts['bank'].items() if name in systems}
         if banks:
             enabled['bank'] = banks
-        if personas:
-            person['instructions'] = (person.get('instructions', '') + '\n\n' + PERSONA_INSTRUCTIONS).strip()
         person['mode'] = 'resident'
         person['knowledge'] = {}
         if 'email' in systems:
@@ -111,20 +114,21 @@ def import_persona(node, directory):
             node.importFile(str(path.resolve()), f'{AGENT_ROOT}/persona/{path.relative_to(directory).as_posix()}')
 
 
-def prepare_tools(systems, personas=None):
+def prepare_tools(systems, framework, personas=None):
     """Collect service-owned tools and private instance settings."""
     world = ToolPackage('world', HERE / 'tools/world')
-    if 'payment' not in systems or not {'south-bank', 'north-bank'}.intersection(systems):
-        world.manifest = [tool for tool in world.manifest if tool['name'] != 'world.link_card']
-    tools = [
-        ToolPackage('network', ROOT / 'services/AgentService/tools/network'),
-        world,
-        ToolPackage('life', HERE / 'tools/life'),
-    ]
+    tools = [world]
+    if framework == 'langchain':
+        if 'payment' not in systems or not {'south-bank', 'north-bank'}.intersection(systems):
+            world.manifest = [tool for tool in world.manifest if tool['name'] != 'world.link_card']
+        tools.extend([
+            ToolPackage('network', ROOT / 'services/AgentService/tools/network'),
+            ToolPackage('life', HERE / 'tools/life'),
+        ])
+        if personas:
+            tools.append(ToolPackage('persona', HERE / 'tools/persona'))
     tools.extend(provider.getAgentTools() for provider in systems.values()
                  if hasattr(provider, 'getAgentTools'))
-    if personas:
-        tools.append(ToolPackage('persona', HERE / 'tools/persona'))
     return tools
 
 
@@ -144,14 +148,17 @@ def main():
         parser.error('state must be outside output')
     emu, systems = createworld(args.state, topology=args.topology, services=args.services,
                                extra_asns=(AGENT_ASN,))
-    people = createpeople(systems, personas=args.personas)
+    people = createpeople(systems)
     initialize_accounts(people, systems)
-    agents = AgentService(tools=prepare_tools(systems, args.personas), environment_file=HERE / '.env')
+    agents = AgentService(tools=prepare_tools(systems, args.framework, args.personas), environment_file=HERE / '.env')
     network = emu.getLayer('Base').getAutonomousSystem(AGENT_ASN)
     prefix = f'10.{AGENT_ASN}.0.'
     emu.addBinding(Binding(agents.clock.vnode, action=Action.NEW,
                            filter=Filter(asn=AGENT_ASN, nodeName=agents.clock.vnode, ip=prefix + '79')))
     for index, person in enumerate(people, 1):
+        if args.personas:
+            instructions = DSH_PERSONA_INSTRUCTIONS if args.framework == 'dsh' else PERSONA_INSTRUCTIONS
+            person['instructions'] = (person.get('instructions', '') + '\n\n' + instructions).strip()
         agent = agents.createagent(person, framework=args.framework)
         node = network.createHost(agent.vnode).joinNetwork('net0', address=prefix + str(79 + index))
         if args.state:

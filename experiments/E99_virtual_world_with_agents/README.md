@@ -198,7 +198,7 @@ Reminders use the container clock, which currently runs in sync with ClockServer
 The simulation clock is included in each decision's system prompt.
 
 DeepSeek Harness loads service Skills and runs their scripts with its Bash tool.
-LangChain calls the same Python handlers and uses `life.rest` and SQLite checkpoints.
+LangChain uses its existing Python tool interface, `life.rest`, and SQLite checkpoints.
 
 DSH sessions live in `/var/lib/emuvista-agent/state/dsh/sessions`. LangGraph
 checkpoints live in `/var/lib/emuvista-agent/state/langgraph.sqlite`. Memory survives
@@ -269,23 +269,15 @@ occur once in `market.json` and are passed to ShopService during account initial
 start without product knowledge and discover the catalog through tools.
 `agents.createagent(person)` copies that configuration into one Agent and assigns
 its virtual node name. Host creation and binding are explicit in the main flow.
-`prepare_tools(systems)` separately collects tool source and instance configuration
-from configured systems. AgentService merges instances of the same package and
-stores their addresses and routing maps in `tool_config`, separate from persona.
-Tools combine this configuration with personal credentials when called.
-`world.catalog` returns business names without connection details.
-Payment tools construct their own API endpoints;
-the model supplies business arguments such as a recipient email and amount.
-Passwords stay in tool configuration. Product contents are imported into the shop and unlocked after payment.
-The framework's `build_system_prompt` renders personal facts, account types,
-initial knowledge and asset descriptions when the container starts. Tools use the
-runtime members `accounts`, `knowledge` and `possessions`; credentials and product
-delivery contents stay out of the prompt. Time observations, live tool results and checkpointed
-conversation history enter through the native running graph; initial account data
-is not treated as a live balance or transaction record.
-`AgentService.createagent` defaults to LangChain and all registered tools.
-E99 passes the selected `framework` when creating each resident.
-`setTools` can limit the available tools before rendering.
+`prepare_tools` collects service-owned scripts and connection settings for the
+selected framework. DSH copies whole Skills. Its system prompt includes each
+resident's own application logins, which the resident passes explicitly to
+scripts over stdin. The scripts look up endpoints and return business results.
+Monitor records these results and masks credentials.
+
+LangChain keeps its action catalog and supplies credentials through the
+execution context. E99 passes the selected framework when creating each
+resident. `setTools` selects Skill names in DSH or action names in LangChain.
 
 Containers `agent_1` through `agent_5` are deployment slots; the monitor displays
 personal names and identifies each person by UUID. Saved Agent state uses

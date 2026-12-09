@@ -6,10 +6,11 @@ import re
 
 
 class Redactor:
-    def __init__(self, configuration):
+    def __init__(self, configuration, arguments=None):
         self.secrets = {os.environ.get('LLM_API_KEY', '')}
         self._find_secrets(configuration.get('persona', {}))
         self._find_secrets(configuration.get('tool_config', {}))
+        self._find_secrets(arguments)
         self.secrets.discard('')
 
     def _find_secrets(self, value):

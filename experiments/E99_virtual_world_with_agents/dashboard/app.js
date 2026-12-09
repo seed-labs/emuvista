@@ -183,7 +183,7 @@ function renderStock() {
     const providers = agent.providers?.filter(provider => provider.namespace === 'stock') || [];
     const instances = new Set([...providers.map(provider => provider.id),
       ...calls.filter(call => call.agent === agent.name).map(stockInstance)]);
-    if (!instances.size && agent.tools.some(tool => tool.startsWith('stock.'))) instances.add('default');
+    if (!instances.size && agent.tools.some(tool => tool === 'stock' || tool.startsWith('stock.'))) instances.add('default');
     for (const instance of instances) {
       const personal = calls.filter(call => call.agent === agent.name && stockInstance(call) === instance &&
         call.status === 'success' && call.result_source === 'event');

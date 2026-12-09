@@ -9,14 +9,17 @@ import time
 def configuration(context):
     """Resolve mailbox transport from installed tools and personal credentials."""
     account = context.accounts['email']
-    providers = context.tool_config['email']
+    return {**mailbox(context.tool_config['email'], account), **account}
+
+
+def mailbox(providers, account):
     if account.get('instance'):
         provider = providers[account['instance']]
     else:
         domain = account['email'].rsplit('@', 1)[1].lower()
         provider = next(provider for provider in providers.values()
                         if domain in provider['domains'])
-    return {**provider, **account}
+    return {**provider, 'email': account['email'], 'password': account['password']}
 
 
 def messages(config, limit=5, folder='INBOX'):

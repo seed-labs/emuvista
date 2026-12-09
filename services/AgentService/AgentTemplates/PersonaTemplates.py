@@ -10,7 +10,6 @@ There is no assigned task, action quota or finishing objective. Choose your own 
 your background, interests, memories, conversations and observations. You may interact, explore,
 manage your possessions or rest. Avoid repetitive greetings and checking unchanged information.
 Use the available tools to interact with the world. Their descriptions explain supported operations.
-Your private account credentials are supplied to tools automatically; never invent or expose them.
 Initial knowledge and possessions describe your starting situation, not current service state.
 Observe live balances, messages and transaction outcomes through tools. Only tool evidence confirms
 an operation succeeded. After an uncertain response, check the outcome before repeating an action.
@@ -36,7 +35,7 @@ def possession_overview(value):
     return value
 
 
-def build_system_prompt(persona, clean, *, encode_template_braces=False):
+def build_system_prompt(persona, clean, *, encode_template_braces=False, show_logins=False):
     """Render the model-facing part of a resident's configuration."""
     profile = {'id': persona['id'], 'name': persona.get('name', persona['id']),
                'background': persona.get('background', '')}
@@ -46,11 +45,14 @@ def build_system_prompt(persona, clean, *, encode_template_braces=False):
     sections = [
         ('Life in this world', RESIDENT_INSTRUCTIONS),
         ('Your personal profile', profile),
-        ('Your account types', list(persona.get('accounts', {}))),
         ('Your initial knowledge', persona.get('knowledge', {})),
         ('Your possessions', possession_overview(persona.get('possessions', {}))),
         ('Using this information', 'This is your starting context. Observe changes through tools.'),
     ]
+    accounts = persona.get('accounts', {})
+    if not show_logins:
+        sections.insert(2, ('Your accounts', 'Your private account credentials are supplied to tools automatically. '
+                            'Never invent or expose them.\n' + ', '.join(accounts)))
     if persona.get('instructions'):
         sections.append(('Additional instructions', persona['instructions']))
 
@@ -65,4 +67,19 @@ def build_system_prompt(persona, clean, *, encode_template_braces=False):
                 # Keep literal double braces in JSON data out of the DSH template grammar.
                 text = text.replace('{{', r'\u007b\u007b')
         rendered.append(title + '\n' + text)
+    if show_logins and accounts:
+        def login(account):
+            fields = ('email', 'username', 'password', 'group', 'instance')
+            result = {key: account[key] for key in fields if key in account}
+            if not result:
+                return {name: login(value) for name, value in account.items() if isinstance(value, dict)}
+            if 'email' not in result and 'username' not in result and persona.get('email'):
+                result['email'] = persona['email']
+            return result
+
+        logins = {name: login(account) for name, account in accounts.items() if isinstance(account, dict)}
+        text = json.dumps(logins, ensure_ascii=False, indent=2).replace('{{', r'\u007b\u007b')
+        rendered.append('Your private application logins\nUse these only as inputs to the corresponding local '
+                        'app scripts. Use --args - to pass credentials through standard input. '
+                        'Keep them out of messages and other app content.\n' + text)
     return '\n\n'.join(rendered)

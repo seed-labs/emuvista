@@ -14,7 +14,7 @@ import yaml
 
 from .AgentTemplates import (
     CONFIG, DATA, DSH_INSTALL_COMMAND, DSH_PROFILE, DSH_RESIDENT_INSTRUCTIONS, ENV_FILE, LOG, ROOT,
-    DshAgentFileTemplates, DshSkillTemplates, build_system_prompt,
+    DshAgentFileTemplates, build_system_prompt,
 )
 from .tools.clients.redaction import Redactor
 
@@ -57,58 +57,6 @@ class AgentServer(Server):
         self._tools = list(dict.fromkeys(tools))
         return self
 
-    def _configuration(self, *, native_tools=()):
-        self._editable()
-        if 'id' not in self._persona:
-            raise ValueError('setPersona with a stable person id before rendering')
-
-        # Select the resident's callable tools.
-        names = {tool['name'] for package in self._packages.values() for tool in package.manifest}
-        selected = sorted(names) if self._tools is None else self._tools
-        if not set(selected) <= names:
-            raise ValueError('tools are not installed: ' + str(sorted(set(selected) - names)))
-        packages = {name: package for name, package in self._packages.items()
-                    if any(tool['name'] not in native_tools for tool in package.manifest)}
-        return {
-            'identity': self._persona['id'],
-            'root': ROOT,
-            'clock': self._clock.getURL(),
-            'packages': list(packages),
-            'allowed_tools': [name for name in selected if name not in native_tools],
-            'tool_config': {name: package.configuration for name, package in packages.items()},
-            'persona': self._persona,
-        }
-
-    def _installToolPackages(self, node, config, python_requirements=()):
-        """Stage installed service tools and their client libraries."""
-        node.addSoftware('python3 python3-venv ca-certificates')
-        node.addBuildCommand('python3 -m venv ' + ROOT + '/venv')
-        node.addBuildCommand('install -d -m 700 ' + DATA)
-        for path in (Path(__file__).parent / 'tools/clients').glob('*.py'):
-            node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
-
-        # Copy service tools and resolve their Python dependencies together.
-        requirements = ['jsonschema>=4.23,<5', *python_requirements]
-        for name in config['packages']:
-            package = self._packages[name]
-            if package.software:
-                node.addSoftware(' '.join(package.software))
-            requirements.extend(package.requirements)
-            for path, relative in package.files():
-                if relative.as_posix() != 'tools.json':
-                    node.importFile(str(path), ROOT + '/packages/' +
-                                    package.name + '/' + relative.as_posix())
-            node.setFile(ROOT + '/packages/' + package.name + '/tools.json',
-                         json.dumps(package.manifest, indent=2) + '\n')
-        node.addBuildCommand(ROOT + '/venv/bin/python -m pip install ' +
-                             shlex.join(dict.fromkeys(requirements)))
-
-        # Set permissions and labels for the installed application.
-        node.addBuildCommandAtEnd('chmod -R go-w ' + ROOT + ' /etc/emuvista-agent')
-        node.addBuildCommandAtEnd('chmod 600 ' + CONFIG)
-        node.setLabel('org.emuvista.agent.id', self._persona['id'])
-        node.setLabel('org.emuvista.agent.state-directory', DATA)
-
     def _mountEnvironment(self, node):
         node.addSharedFolder(ENV_FILE, str(self._environment_file), read_only=True,
                              bind={'create_host_path': False})
@@ -142,8 +90,8 @@ class DshAgentServer(AgentServer):
             model_plugin, model_config = 'llm-deepseek', route
         else:
             model_plugin, model_config = 'llm-pi-ai', {'providers': {provider: route}}
-        config = self._configuration(native_tools=('life.rest',))
-        self._installToolPackages(node, config)
+        config = self._dshConfiguration()
+        self._installSkills(node, config)
 
         # SeedEmu starts the device as root. Residents use the image's node account.
         node.addSoftware('procps sudo')
@@ -165,7 +113,7 @@ class DshAgentServer(AgentServer):
         if model_key:
             redactor.secrets.add(model_key)
         prompt = build_system_prompt(config['persona'], redactor.clean,
-                                     encode_template_braces=True).rstrip('\n')
+                                     encode_template_braces=True, show_logins=True).rstrip('\n')
         prompt += DSH_RESIDENT_INSTRUCTIONS
         scalar = yaml.safe_dump(prompt, allow_unicode=True, default_style='|').rstrip('\n')
         first_line, newline, body = scalar.partition('\n')
@@ -181,28 +129,6 @@ class DshAgentServer(AgentServer):
         node.addBuildCommandAtEnd(
             'ln -s /usr/local/lib/node_modules ' + ROOT + '/node_modules')
 
-        # Stage service Skills and notification receivers available to this resident.
-        agents_home = ROOT + '/.agents'
-        skills = agents_home + '/skills'
-        allowed = set(config['allowed_tools'])
-        notifications = {}
-        npm_requirements = []
-        node.addBuildCommandAtEnd(shlex.join(['mkdir', '-p', skills]))
-        for name in config['packages']:
-            package = self._packages[name]
-            node.addBuildCommandAtEnd(shlex.join(['ln', '-s', f'{ROOT}/packages/{name}',
-                                                  f'{ROOT}/emuvista_tools_{name}']))
-            notification = package.notifications
-            if notification and notification['requires_tool'] in allowed:
-                notifications[name] = notification['entrypoint']
-                npm_requirements.extend(notification.get('npm_requirements', ()))
-            operations = [tool for tool in package.manifest if tool['name'] in allowed]
-            if not operations:
-                continue
-            self._installSkill(node, skills, package, operations)
-        if npm_requirements:
-            node.addBuildCommand('npm install --global ' + shlex.join(dict.fromkeys(npm_requirements)))
-
         # Keep the native DSH session identity stable across container rebuilds.
         session_id = 'resident-' + sha256(config['identity'].encode('utf-8')).hexdigest()
         command = ['/usr/local/bin/node', entrypoint]
@@ -212,7 +138,8 @@ class DshAgentServer(AgentServer):
             'state_directory': state_directory,
             'session_id': session_id,
             'log_path': LOG,
-            'notifications': notifications,
+            'notifications': {name: self._packages[name].notifications['entrypoint']
+                              for name in config['skills'] if self._packages[name].notifications},
         }
         self._writeConfig(node, config)
         environment_file = '/dev/null'
@@ -221,7 +148,7 @@ class DshAgentServer(AgentServer):
             environment_file = ENV_FILE
         shell = 'cd "$HOME" && exec ' + shlex.join(command) + f' >> {LOG} 2>&1'
         launch = shlex.join([
-            'env', 'DSH_AGENTS_HOME=' + agents_home,
+            'env', 'DSH_AGENTS_HOME=' + ROOT + '/.agents',
             'DSH_PERMISSION_MODE=danger-full-access', 'runuser', '-u', 'node', '--', 'sh', '-c', shell,
         ]) + ' < ' + shlex.quote(environment_file)
         # Saved DSH sessions can be bind-mounted from an earlier root-run image.
@@ -231,41 +158,56 @@ class DshAgentServer(AgentServer):
                                 f' && {launch}', fork=True)
         self._installed = True
 
-    def _installSkill(self, node, skills, package, operations):
-        """Publish one service command and its operation help as a DSH Skill."""
-        name = package.name
-        skill_name = name.replace('_', '-')
-        skill_dir = f'{skills}/{skill_name}'
-        script_path = f'{skill_dir}/scripts/{name}.py'
-        source = package.source / 'skills'
-        guide = source / skill_name / 'SKILL.md'
-        installed_source = f'{ROOT}/packages/{name}/skills'
+    def _dshConfiguration(self):
+        available = {name: package for name, package in self._packages.items()
+                     if (package.source / 'skills' / name / 'SKILL.md').is_file()}
+        skills = list(available) if self._tools is None else self._tools
+        if set(skills) - available.keys():
+            raise ValueError('Skills are not installed: ' + ', '.join(sorted(set(skills) - available.keys())))
+        return {
+            'identity': self._persona['id'],
+            'root': ROOT,
+            'clock': self._clock.getURL(),
+            'skills': skills,
+            'tool_config': {name: available[name].configuration for name in skills},
+            'persona': self._persona,
+        }
 
-        commands = []
-        for tool in operations:
-            module, handler = tool['handler'].split(':')
-            commands.append((tool['name'].split('.', 1)[1], tool['description'], tool['input_schema'],
-                             (f'emuvista_tools_{name}.{module}', handler)))
-        node.setFile(script_path, Template(DshSkillTemplates['script']).substitute(
-            python=ROOT + '/venv/bin/python', root=repr(ROOT), config=repr(CONFIG), service=name,
-            operations=repr(commands), prefix=repr(name + '.')))
-        node.addBuildCommandAtEnd(shlex.join(['chmod', '755', script_path]))
-
-        if guide.is_file():
-            skill = guide.read_text(encoding='utf-8').rstrip()
-            node.addBuildCommandAtEnd(shlex.join(['cp', '-an', f'{installed_source}/{skill_name}/.', skill_dir]))
-        else:
-            description = 'Use the ' + name + ' service. Operations: ' + ', '.join(row[0] for row in commands)
-            metadata = yaml.safe_dump({'name': skill_name, 'description': description[:1024]}, sort_keys=False)
-            skill = '---\n' + metadata + '---'
-        skill += DshSkillTemplates['usage'].format(name=name)
-        skill += '\n'.join(f'- `{operation}` — {description}' for operation, description, _, _ in commands)
-        node.setFile(f'{skill_dir}/SKILL.md', skill + '\n')
-
-        if source.is_dir():
-            for entry in sorted(source.iterdir()):
-                if entry.name == skill_name:
-                    continue
-                if (entry / 'SKILL.md').is_file() or (entry.is_file() and entry.suffix == '.md'):
-                    node.addBuildCommandAtEnd(shlex.join(['ln', '-s', f'{installed_source}/{entry.name}',
-                                                          f'{skills}/{name}_{entry.name}']))
+    def _installSkills(self, node, config):
+        """Copy service-authored Skills and their libraries into the device."""
+        python = ROOT + '/venv/bin/python'
+        node.addSoftware('python3 python3-venv ca-certificates')
+        node.addBuildCommand('python3 -m venv ' + ROOT + '/venv')
+        node.addBuildCommand('install -d -m 700 ' + DATA)
+        node.addBuildCommand(shlex.join([python, '-c',
+            'from pathlib import Path; from site import getsitepackages; '
+            f'Path(getsitepackages()[0], "emuvista.pth").write_text({ROOT!r} + "\\n")']))
+        for path in (Path(__file__).parent / 'tools/clients').glob('*.py'):
+            node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
+        requirements = []
+        npm_requirements = []
+        for name in config['skills']:
+            package = self._packages[name]
+            requirements.extend(package.requirements)
+            if package.software:
+                node.addSoftware(' '.join(package.software))
+            receiver = package.notifications or {}
+            npm_requirements.extend(receiver.get('npm_requirements', ()))
+            for path, relative in package.files():
+                if relative.parts[:2] == ('skills', name):
+                    target = f'{ROOT}/.agents/{relative.as_posix()}'
+                    node.importFile(str(path), target)
+                    if relative.parts[2] == 'scripts':
+                        node.addBuildCommandAtEnd(shlex.join(['chmod', '755', target]))
+                elif relative.name == receiver.get('entrypoint'):
+                    node.importFile(str(path), f'{ROOT}/packages/{name}/{relative.as_posix()}')
+                elif relative.suffix == '.py' and relative.parts[0] != 'skills' and relative.name != 'handlers.py':
+                    node.importFile(str(path), f'{ROOT}/emuvista_tools_{name}/{relative.as_posix()}')
+        if requirements:
+            node.addBuildCommand(python + ' -m pip install ' + shlex.join(dict.fromkeys(requirements)))
+        if npm_requirements:
+            node.addBuildCommand('npm install --global ' + shlex.join(dict.fromkeys(npm_requirements)))
+        node.addBuildCommandAtEnd('chmod -R go-w ' + ROOT + ' /etc/emuvista-agent')
+        node.addBuildCommandAtEnd('chmod 600 ' + CONFIG)
+        node.setLabel('org.emuvista.agent.id', self._persona['id'])
+        node.setLabel('org.emuvista.agent.state-directory', DATA)

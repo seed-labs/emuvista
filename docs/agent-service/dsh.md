@@ -55,16 +55,16 @@ whether to investigate or act.
 Service containers retain their own business logs. The resident records SDK
 delivery receipts and session activity in `agent.log` for Monitor.
 
-DSH discovers one Skill for each service tool package available to the resident.
-The Skill lists independent operations and shows how to run its script with
-DSH's Bash tool. The script validates the JSON arguments against the selected
-command's schema, invokes its service handler, and writes the result and Monitor
-events. The installed Python files include the service tool packages and shared
-client utilities. LangChain installs its application support separately. A
-service can add usage notes in `tools/skills/<package-name>/SKILL.md`.
+Each service contributes a complete Skill directory under
+`tools/skills/<package-name>/`. The installer copies that directory into the
+device. DSH reads the Skill when the resident chooses to use it, then uses Bash
+to run the documented command. Scripts call their service's API or protocol and
+report arguments and results to Monitor with credentials redacted.
 
-For example, from the `shop` Skill directory, `scripts/shop.py catalog` lists
-products and `scripts/shop.py pay --help` describes the payment arguments.
+For example, `scripts/shop.py orders --args -` reads a JSON object with the
+shop login from stdin. The resident obtains these credentials from its persona
+or session memory and chooses when to invoke the command. The Skill explains
+separate commands for browsing, ordering and paying.
 
 ## Follow a resident during an E99 run
 

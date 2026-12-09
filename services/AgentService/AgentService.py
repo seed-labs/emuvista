@@ -44,7 +44,9 @@ class AgentService(Service):
             raise TypeError('expected ToolPackage or tool package export')
         if package.name in self._packages:
             existing = self._packages[package.name]
-            if (existing.source != package.source or existing.manifest != package.manifest
+            if (existing.source != package.source
+                    or ((existing._manifest is not None or package._manifest is not None)
+                        and existing.manifest != package.manifest)
                     or existing.requirements != package.requirements or existing.software != package.software
                     or existing.notifications != package.notifications):
                 raise ValueError('conflicting tool package: ' + package.name)

@@ -5,7 +5,7 @@ from pathlib import Path
 import shlex
 
 from ..AgentServer import AgentServer
-from ..AgentTemplates import DATA, ENV_FILE, LOG, ROOT, PersonaTemplates
+from ..AgentTemplates import CONFIG, DATA, ENV_FILE, LOG, ROOT, PersonaTemplates
 
 
 class LangChainAgentServer(AgentServer):
@@ -14,7 +14,7 @@ class LangChainAgentServer(AgentServer):
 
     def install(self, node):
         config = self._configuration()
-        self._installToolPackages(node, config, ('python-dotenv>=1,<2', *self._python_requirements))
+        self._installToolPackages(node, config)
         directory = Path(__file__).parent
         for path in (directory / 'runtime').glob('*.py'):
             node.importFile(str(path), ROOT + '/emuvista_agent/' + path.name)
@@ -45,3 +45,53 @@ class LangChainAgentServer(AgentServer):
         node.appendStartCommand(shlex.join([*command_prefix, *command]) +
                                 f' > {LOG} 2>&1', fork=True)
         self._installed = True
+
+    def _configuration(self):
+        self._editable()
+        if 'id' not in self._persona:
+            raise ValueError('setPersona with a stable person id before rendering')
+
+        # Select the resident's callable tools.
+        names = {tool['name'] for package in self._packages.values() for tool in package.manifest}
+        selected = sorted(names) if self._tools is None else self._tools
+        if not set(selected) <= names:
+            raise ValueError('tools are not installed: ' + str(sorted(set(selected) - names)))
+        return {
+            'identity': self._persona['id'],
+            'root': ROOT,
+            'clock': self._clock.getURL(),
+            'packages': list(self._packages),
+            'allowed_tools': selected,
+            'tool_config': {name: package.configuration for name, package in self._packages.items()},
+            'persona': self._persona,
+        }
+
+    def _installToolPackages(self, node, config):
+        """Stage installed service tools and their client libraries."""
+        node.addSoftware('python3 python3-venv ca-certificates')
+        node.addBuildCommand('python3 -m venv ' + ROOT + '/venv')
+        node.addBuildCommand('install -d -m 700 ' + DATA)
+        for path in (Path(__file__).parents[1] / 'tools/clients').glob('*.py'):
+            node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
+
+        # Copy service tools and resolve their Python dependencies together.
+        requirements = ['jsonschema>=4.23,<5', 'python-dotenv>=1,<2', *self._python_requirements]
+        for name in config['packages']:
+            package = self._packages[name]
+            if package.software:
+                node.addSoftware(' '.join(package.software))
+            requirements.extend(package.requirements)
+            for path, relative in package.files():
+                if relative.as_posix() != 'tools.json':
+                    node.importFile(str(path), ROOT + '/packages/' +
+                                    package.name + '/' + relative.as_posix())
+            node.setFile(ROOT + '/packages/' + package.name + '/tools.json',
+                         json.dumps(package.manifest, indent=2) + '\n')
+        node.addBuildCommand(ROOT + '/venv/bin/python -m pip install ' +
+                             shlex.join(dict.fromkeys(requirements)))
+
+        # Set permissions and labels for the installed application.
+        node.addBuildCommandAtEnd('chmod -R go-w ' + ROOT + ' /etc/emuvista-agent')
+        node.addBuildCommandAtEnd('chmod 600 ' + CONFIG)
+        node.setLabel('org.emuvista.agent.id', self._persona['id'])
+        node.setLabel('org.emuvista.agent.state-directory', DATA)

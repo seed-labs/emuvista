@@ -16,10 +16,17 @@ class ToolPackage:
         self.software = tuple(software)
         self.configuration = json.loads(json.dumps(configuration or {}, allow_nan=False))
         self.notifications = notifications
-        self.manifest = json.loads((self.source / 'tools.json').read_text())
+        self._manifest = None
+
+    @property
+    def manifest(self):
+        """Load the LangChain tool definitions when that framework needs them."""
+        if self._manifest is not None:
+            return self._manifest
+        manifest = json.loads((self.source / 'tools.json').read_text())
         names = set()
-        for tool in self.manifest:
-            if (not re.fullmatch(re.escape(name) + r'\.[a-z][a-z0-9_]*', tool['name'])
+        for tool in manifest:
+            if (not re.fullmatch(re.escape(self.name) + r'\.[a-z][a-z0-9_]*', tool['name'])
                     or tool['name'] in names
                     or not re.fullmatch(r'[a-zA-Z_]\w*:[a-zA-Z_]\w*', tool['handler'])):
                 raise ValueError('invalid or duplicate tool name or handler')
@@ -28,6 +35,12 @@ class ToolPackage:
             names.add(tool['name'])
         if not names:
             raise ValueError('tool package must define tools')
+        self._manifest = manifest
+        return manifest
+
+    @manifest.setter
+    def manifest(self, manifest):
+        self._manifest = manifest
 
     def files(self):
         for path in sorted(self.source.rglob('*')):
@@ -35,5 +48,5 @@ class ToolPackage:
                 continue
             if path.is_symlink():
                 raise ValueError('tool source must not contain symlinks')
-            if path.is_file() and not any(p in {'__pycache__', '.git', '.venv'} for p in path.relative_to(self.source).parts):
+            if path.is_file():
                 yield path, path.relative_to(self.source)

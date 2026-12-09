@@ -88,7 +88,7 @@ def public_profile(configuration):
     persona = configuration.get('persona', {})
     return {'name': configuration['identity'],
             'display_name': persona.get('name', configuration['identity']),
-            'tools': configuration.get('allowed_tools', []),
+            'tools': configuration.get('skills', configuration.get('allowed_tools', [])),
             'description': persona.get('background', persona.get('task', '')),
             'mode': persona.get('mode', 'legacy'),
             'framework': configuration.get('framework', {}).get('name', 'langchain'),

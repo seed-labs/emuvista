@@ -155,10 +155,10 @@ remain owner tools. AgentService itself does not know about shops or start them.
 When the container starts, the framework's `build_system_prompt` reads these
 members to render the personal profile, account types, initial knowledge and
 asset descriptions. It adds default instructions for continuous autonomous life.
-Account credentials and asset `content` payloads are excluded. Tool descriptions
-explain service-specific business workflows; framework code contains no bank or
-payment endpoint configuration. Storing a member does not automatically expose
-it to the model: only prompt sections and tool observations do so.
+DSH includes the resident’s simulated application logins so the resident can pass them
+explicitly to scripts. LangChain supplies them in the tool execution context. Product
+delivery payloads stay in the applications. Tool documentation describes business
+operations and the inputs they accept.
 
 ```mermaid
 flowchart LR
@@ -166,7 +166,7 @@ flowchart LR
     Access[Personal account credentials] --> Tools[Tool authentication and protocol calls]
     Bundles["Configured Bundles<br/>Service addresses and routing maps"] --> Config["tool_config<br/>Separate from persona"]
     Config --> Tools
-    Access --> Overview[Available account types]
+    Access --> Overview[DSH application logins or LangChain account types]
     Overview --> Initial
     Knowledge[Initial knowledge] --> Initial
     Assets[Owned assets] --> Description[Asset descriptions]
@@ -266,7 +266,7 @@ people does not change their ID or their saved-memory directory.
 | --- | --- | --- |
 | `agentservice.createagent(config, framework='langchain')` | Create one person's Agent from structured metadata. | A framework-specific Agent server with an assigned `vnode` and all registered tools by default. |
 | `setPersona(persona)` | Assign this person's information and personal accounts. | Descriptive fields for the framework profile, and private credentials for tool handlers. Service connections are supplied separately by tool packages. |
-| `setTools(tools)` | Specify which tools from the available catalog this Agent can use. | The callable tool set exposed to the framework. The current default is all available tools. |
+| `setTools(tools)` | Select Skill names for DSH or individual action names for LangChain. | All available Skills or actions are selected by default. |
 
 `framework` selects a supported server class at creation time.
 Examples do not supply a runtime adapter directory. The caller does not choose checkpoint paths, thread identifiers,
@@ -468,51 +468,27 @@ cannot substitute for transaction records.
 
 ## Infrastructure tools and observation
 
-Each infrastructure maintainer provides a deployable Service/Bundle and a tool
-package alongside it:
+Each infrastructure maintainer provides a deployable Service or Bundle and its
+application tools alongside it. DSH installs the complete Skill directory and
+uses Bash to run its commands. LangChain keeps its action definitions and Python
+entrypoints. Both can use the same protocol code.
 
 ```text
-services/<Service>/              bundles/<Bundle>/
-|-- ... deployment              |-- ... deployment
-`-- tools/                      `-- tools/
-    |-- tools.json                  |-- tools.json
-    |-- handlers.py                 |-- handlers.py
-    `-- ... protocol helpers        `-- ... protocol helpers
+tools/
+|-- skills/<name>/
+|   |-- SKILL.md
+|   `-- scripts/
+|-- tools.json        # LangChain action definitions
+`-- handlers.py       # LangChain entrypoints
 ```
 
-`getAgentTools()` on a configured Bundle exports the package source and a
-`configuration` map keyed by instance name. Tool metadata describes operation names,
-arguments, descriptions and handlers. Dependencies belong to the package. The
-Agent creation collects these exports into the available-tool catalog.
-AgentService uses that catalog, with all tools available by default; `setTools`
-is the capability-selection entrypoint. The framework deployment module prepares
-the framework's callable tool representation. Tool references are not stored as
-part of a person's identity or credentials. Exports of the same package share
-code and merge named instance settings; for example, South Bank and North Bank
-use the same bank tool code with different addresses. AgentServer writes these
-settings into the separate top-level `tool_config` field in its runtime configuration.
-
-A handler remains independent of the framework. It combines personal credentials
-with service-owned configuration. Provider selection and protocol details stay
-inside the tool implementation:
-
-```python
-def email_inbox(arguments, context):
-    account = context.accounts["email"]
-    providers = context.tool_config["email"]
-    provider = select_by_domain(providers, account["email"])
-    return read_mail_over_imap({**provider, **account}, arguments)
-```
-
-The framework sees tool schemas and sanitized business results. It does not need
-the Bundle address map, API ports or wallet routing IDs in its prompt. Tools
-resolve those details when called. `world.catalog` exposes business names and
-contacts, while `world.probe` resolves connection settings internally.
-
-The local tool runtime checks input and dispatches the call. Protocol handlers
-perform real SMTP/IMAP/HTTP/DNS operations inside the Agent container. Application
-maintainers do not need to import LangChain, generate personas or implement memory.
-The selected framework integration handles framework-specific tool wrappers.
+A configured service exports its source and named connection settings through
+`getAgentTools()`. Two bank instances share a Skill and retain their own
+addresses. The tool resolves service endpoints from the device configuration.
+A DSH resident chooses an operation using the Skill's instructions and passes
+its business arguments and credentials. Each script makes the request from that
+resident's container and writes observations. LangChain uses its existing action
+dispatcher and personal execution context.
 
 Framework hooks and tool execution emit observable events with tool names,
 business parameters, results, errors and timing. Authentication values are
@@ -551,7 +527,7 @@ own application and uses `AgentServer` to stage the service tool packages.
 LangChain uses native checkpointed graph state. The DSH node build installs the
 pinned SDK and its matching CLI. The official SDK Profile provides the agent loop,
 JSONL session persistence, Skills and Bash execution. Service Skills describe
-operations, and their scripts call the shared Python handlers. E99 defaults
+operations, and their scripts call services directly. E99 defaults
 to DeepSeek Harness and exposes the choice
 through `--framework`. The [DSH guide](dsh.md)
 traces the installation and resident application.
