@@ -10,9 +10,10 @@ import uuid
 
 
 class JsonEvents:
-    def __init__(self, identity, configuration):
+    def __init__(self, identity, configuration, *, run_id=None, log_path=None):
         self.identity = identity
-        self.run_id = uuid.uuid4().hex
+        self.run_id = run_id or uuid.uuid4().hex
+        self.log_path = log_path
         self.sequence = 0
         self.lock = threading.Lock()
         self.secrets = {os.environ.get('LLM_API_KEY', '')}
@@ -58,7 +59,12 @@ class JsonEvents:
             payload.update(agent=self.identity, event=event, run_id=self.run_id,
                            sequence=self.sequence,
                            timestamp=datetime.now(timezone.utc).isoformat(timespec='milliseconds'))
-            print(json.dumps(payload, allow_nan=False), flush=True)
+            line = json.dumps(payload, allow_nan=False)
+            if self.log_path is None:
+                print(line, flush=True)
+            else:
+                with open(self.log_path, 'ab', buffering=0) as output:
+                    output.write((line + '\n').encode())
 
 
 def result_summary(value):

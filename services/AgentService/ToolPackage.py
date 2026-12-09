@@ -6,7 +6,8 @@ from pathlib import Path
 
 
 class ToolPackage:
-    def __init__(self, name, source, *, requirements=(), software=(), configuration=None):
+    def __init__(self, name, source, *, requirements=(), software=(), configuration=None,
+                 notifications=None):
         if not re.fullmatch(r'[a-z][a-z0-9_]*', name):
             raise ValueError('invalid tool package name')
         self.name = name
@@ -14,6 +15,7 @@ class ToolPackage:
         self.requirements = tuple(requirements)
         self.software = tuple(software)
         self.configuration = json.loads(json.dumps(configuration or {}, allow_nan=False))
+        self.notifications = notifications
         self.manifest = json.loads((self.source / 'tools.json').read_text())
         names = set()
         for tool in self.manifest:

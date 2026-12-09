@@ -15,14 +15,13 @@ imports H99's `createworld`, and calls
 handwritten JSON input. Examples below illustrate responsibilities and omit some concrete
 arguments; they are not separate command-line tools.
 
-The normal entrypoint is `agent = agentservice.createagent(config)`, with one
-person's structured configuration. It returns an Agent configuration object,
-assigns its virtual node name, and defaults to LangChain and all registered tools.
-It does not start a framework or contact a model. Existing optional setters remain:
+The normal entrypoint is `agent = agentservice.createagent(config, framework='langchain')`,
+with one person's structured configuration. It creates the corresponding
+`AgentServer` subclass, assigns its virtual node name, and grants all registered
+tools by default. Optional setters apply before rendering.
 
 - `setPersona(persona)`
 - `setTools(tools)`
-- `setFramework(framework)`
 
 Other settings use defaults within the framework integration or existing experiment
 configuration. Additional Agent APIs should be introduced only when a concrete
@@ -265,12 +264,11 @@ people does not change their ID or their saved-memory directory.
 
 | API | Meaning | What it prepares |
 | --- | --- | --- |
-| `agentservice.createagent(config)` | Create one person's Agent from structured metadata. | An Agent object with an assigned `vnode`, default framework and all registered tools. |
+| `agentservice.createagent(config, framework='langchain')` | Create one person's Agent from structured metadata. | A framework-specific Agent server with an assigned `vnode` and all registered tools by default. |
 | `setPersona(persona)` | Assign this person's information and personal accounts. | Descriptive fields for the framework profile, and private credentials for tool handlers. Service connections are supplied separately by tool packages. |
 | `setTools(tools)` | Specify which tools from the available catalog this Agent can use. | The callable tool set exposed to the framework. The current default is all available tools. |
-| `setFramework(framework)` | Select the framework integration used to generate and start this Agent. | Framework dependency, configuration, native memory and application-entrypoint defaults. |
 
-`setFramework("langchain")` selects a supported integration by name.
+`framework` selects a supported server class at creation time.
 Examples do not supply a runtime adapter directory. The caller does not choose checkpoint paths, thread identifiers,
 dependency versions or lifecycle settings in ordinary examples.
 
@@ -296,19 +294,18 @@ memory; the world supplies infrastructure and the available tool catalog.
 
 ## Deployment through configure / install
 
-Framework adaptation belongs to the Service deployment lifecycle. AgentService
-selects an internal framework deployment module during configure/install. This
-module translates persona, available tools and defaults into files and commands
-for the selected framework.
+AgentService selects the server subclass when creating the Agent. During SEED
+rendering, that subclass installs the common environment first, then adds its
+framework-specific files and startup configuration.
 
 ```mermaid
 flowchart TB
     Settings["Agent settings<br/>Persona, tools, framework"] --> Configure["AgentService configure<br/>Resolve host and validate settings"]
-    Configure --> Install["AgentServer.install on the host"]
-    Install --> Framework["Selected framework deployment module<br/>Deployment-time Python code"]
-    Framework --> Dependencies["Build instructions<br/>Framework and tool dependencies"]
-    Framework --> Files["Generated files<br/>Native configuration, tools and application entrypoint"]
-    Framework --> Command["Node startup command"]
+    Configure --> Install["Selected server's install"]
+    Install --> Shared["super().install<br/>Shared environment, tools, and resident configuration"]
+    Shared --> Dependencies["Shared build instructions"]
+    Shared --> Files["Framework application and native configuration"]
+    Files --> Command["Node startup command"]
     Dependencies --> Image["Compiler output and Docker image"]
     Files --> Image
     Command --> Image
@@ -319,35 +316,19 @@ Conceptually, installation performs:
 
 ```python
 def install(self, node):
-    framework = select_framework_deployment(self.framework)
-    tools = select_tools(self.available_tools, self.tools)  # Default: all.
-    install_common_tool_runtime(node, tools)
-    framework.install(
-        node,
-        identity=self.identity,
-        persona=self.persona,
-        tools=tools,
-    )
+    config, command_prefix = super().install(node)
+    config['framework'] = ...  # Add the concrete runtime's settings.
+    node.setFile(CONFIG, json.dumps(config))
+    command = config['framework']['command']
+    node.appendStartCommand(shlex.join([*command_prefix, *command]), fork=True)
 ```
 
-The framework-specific deployment module uses existing node operations:
-
-```python
-def install(node, identity, persona, tools):
-    node.addBuildCommand(framework_dependency_installation())
-    node.setFile(configuration_path, generate_configuration(identity, persona))
-    node.setFile(entrypoint_path, generate_framework_application(tools))
-    node.appendStartCommand(framework_start_command())
-```
-
-These helpers illustrate responsibilities, not additional public Agent APIs.
-The module declares required packages and writable data locations using internal
-defaults. It does not import an instantiated framework on the deployment host or
-open an Agent's live memory database during compilation.
-
-There is no separate runtime Adapter layer between AgentService and the framework.
-There is also no new Docker compiler extension. The selected module is deployment
-code called from configure/install, using the existing SEED node APIs.
+Each subclass uses the SEED node APIs to stage its application, then derives
+the native session or thread ID and model-facing tool aliases from the shared
+resident configuration. Each subclass writes the completed config and
+registers its own command with the shared user and environment. At container
+startup, the application registers its tools and opens or resumes its native
+state.
 
 A framework with a native executable can be started with its normal command and
 generated configuration. A library such as the currently used LangChain integration
@@ -408,13 +389,11 @@ AgentService resolves its internal address, generates the HTTP server and health
 check, and gives each Agent a clock client. The clock container is infrastructure;
 `start.py` waits for it to become healthy before starting Agents.
 
-The selected framework integration reads `context.clock.now()` over the simulated
-network before each model decision, including decisions after tool results. In the
-LangChain integration, model-call middleware adds the current time as a world
-observation in the system message for that request. The wake node updates the
-cycle and its start time in graph state. Conversation history records exchanges
-and tool results. The shared server follows real host time in UTC, and rest
-deadlines use the same source.
+The selected framework reads the clock over the simulated network before each
+model decision, including decisions after tool results. LangChain adds the time
+through model-call middleware. DeepSeek Harness adds it during native system
+prompt assembly. Conversation history records exchanges and tool results.
+The shared server follows host time in UTC, and rest deadlines use the same source.
 
 ```text
 Read ClockServer → Model decision → Chosen tools or rest → Next decision
@@ -566,12 +545,16 @@ Each generated Agent configuration contains its complete personal metadata.
 Every resident receives the same registered tools. Loan tools are not implemented;
 memory is provided by the framework rather than custom remember/recall tools.
 
-Framework deployment code lives under `services/AgentService/frameworks/`. It
-stages the application through `node.setFile`, declares dependencies and generates
-the startup command. Adding a framework means adding its deployment module and
-registering its name, not changing infrastructure tool implementations. The
-LangChain application uses native checkpointed graph state, including the next
-wake time. Legacy `Experience` and personal-memory JSON writers are removed.
+`DshAgentServer` and `LangChainAgentServer` each have a package under `services/AgentService/`.
+`AgentService.createagent` selects the server class. Each subclass calls
+`AgentServer.install` for the shared runtime before adding its own setup.
+LangChain uses native checkpointed graph state. The DSH node build installs the
+pinned SDK and its matching CLI. The official SDK Profile provides the agent loop,
+JSONL session persistence, Skills and the MCP tool client. Workflow Skills provide
+guidance, and the MCP client loads the shared Python tools over stdio. E99 defaults
+to DeepSeek Harness and exposes the choice
+through `--framework`. The [DSH guide](../../services/AgentService/DshAgentServer/README.md)
+traces the installation and resident application.
 
 With `--state`, existing legacy JSON memory is retained but not imported into
 framework checkpoints; the new conversation starts without that old history.
@@ -580,6 +563,6 @@ Application databases and mail remain governed by their existing saved-state set
 Implementation references: [AgentService](../../services/AgentService/AgentService.py),
 [AgentServer](../../services/AgentService/AgentServer.py),
 [E99 assembly](../../experiments/E99_virtual_world_with_agents/virtual_world_with_agents.py),
-[framework deployment](../../services/AgentService/frameworks/langchain/__init__.py),
-[generated framework application](../../services/AgentService/frameworks/langchain/application.py)
+[LangChain deployment](../../services/AgentService/LangChainAgentServer/LangChainAgentServer.py),
+[generated framework application](../../services/AgentService/LangChainAgentServer/application.py)
 and [observer](../../experiments/E99_virtual_world_with_agents/monitor.py).

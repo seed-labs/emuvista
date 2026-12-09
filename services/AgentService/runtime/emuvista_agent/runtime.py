@@ -2,8 +2,6 @@
 
 import importlib
 import json
-import math
-import os
 from pathlib import Path
 import re
 import sys
@@ -22,46 +20,8 @@ class ToolOutcomeError(RuntimeError):
         self.result = {'outcome': outcome, 'reason': reason, 'retryable': retryable, **details}
 
 
-def validate(value, schema):
-    supported = {'type', 'properties', 'required', 'additionalProperties', 'items',
-                 'description', 'enum', 'minimum', 'maximum', 'minLength', 'maxLength'}
-    if set(schema) - supported:
-        raise ValueError('unsupported tool schema keywords')
-    kind = schema.get('type')
-    matches = {'object': isinstance(value, dict), 'array': isinstance(value, list),
-               'string': isinstance(value, str), 'integer': type(value) is int,
-               'number': type(value) in (int, float), 'boolean': type(value) is bool,
-               'null': value is None}
-    if kind not in matches or not matches[kind]:
-        raise ValueError('expected argument type ' + str(kind))
-    if 'enum' in schema and value not in schema['enum']:
-        raise ValueError('argument is outside its allowed values')
-    if kind == 'object':
-        props = schema.get('properties', {})
-        if set(schema.get('required', [])) - set(value):
-            raise ValueError('required argument is missing')
-        if not schema.get('additionalProperties', False) and set(value) - set(props):
-            raise ValueError('unknown argument')
-        for key, item in value.items():
-            if key in props:
-                validate(item, props[key])
-    if kind == 'array':
-        for item in value:
-            validate(item, schema['items'])
-    if kind in ('number', 'integer'):
-        if type(value) is float and not math.isfinite(value):
-            raise ValueError('number must be finite')
-        if value < schema.get('minimum', value) or value > schema.get('maximum', value):
-            raise ValueError('number is outside its allowed range')
-    if kind == 'string':
-        if len(value) < schema.get('minLength', 0) or len(value) > schema.get('maxLength', len(value)):
-            raise ValueError('string length is outside its allowed range')
-
-
 class AgentContext:
     def __init__(self, config):
-        if os.getuid() != config['uid']:
-            raise PermissionError('run as the configured agent user')
         self.identity = config['identity']
         self.config = config
         self.persona = config['persona']
@@ -87,10 +47,13 @@ class AgentContext:
 
 class ToolRegistry:
     def __init__(self, context):
+        from jsonschema import Draft202012Validator
+
         self.context = context
         self.allowed = frozenset(context.config['allowed_tools'])
         self.definitions = {}
         self.paths = {}
+        self.validators = {}
         for package in context.config['packages']:
             if not re.fullmatch(r'[a-z][a-z0-9_]*', package):
                 raise ValueError('invalid tool package')
@@ -101,6 +64,7 @@ class ToolRegistry:
                     raise ValueError('duplicate or invalid tool definition')
                 self.definitions[name] = definition
                 self.paths[name] = (package, path)
+                self.validators[name] = Draft202012Validator(definition['input_schema'])
         if self.allowed - set(self.definitions):
             raise ValueError('policy grants tools that are not installed')
 
@@ -135,11 +99,17 @@ class ToolRegistry:
         return result
 
     def _invoke(self, name, arguments):
-        # Check before importing or executing any handler, including direct CLI calls.
+        from jsonschema import ValidationError
+
+        # Check before importing or executing any handler, including nested calls.
         if name not in self.allowed:
             raise PermissionError('tool is not authorized: ' + name)
         definition = self.definitions[name]
-        validate(arguments, definition['input_schema'])
+        try:
+            self.validators[name].validate(arguments)
+        except ValidationError as error:
+            field = '.'.join(map(str, error.absolute_path)) or 'arguments'
+            raise ValueError(f'Invalid {field} ({error.validator})') from None
         package, path = self.paths[name]
         namespace = 'emuvista_tools_' + package
         if namespace not in sys.modules:

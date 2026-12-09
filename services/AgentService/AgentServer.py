@@ -4,14 +4,16 @@ import json
 import shlex
 from pathlib import Path
 from seedemu.core import Server
-from .frameworks import get_framework
 
 ROOT = '/opt/emuvista-agent'
 CONFIG = '/etc/emuvista-agent/config.json'
-DATA = '/home/emuvista-agent/state'
+DATA = '/var/lib/emuvista-agent/state'
+LOG = str(Path(DATA).with_name('agent.log'))
 
 
 class AgentServer(Server):
+    """Common SEED node setup for residents using service-owned tools."""
+
     def __init__(self, packages, clock, environment_file=None):
         super().__init__()
         self._packages = packages
@@ -19,7 +21,6 @@ class AgentServer(Server):
         self._persona = {}
         self.vnode = None
         self._tools = None
-        self._framework = 'langchain'
         self._environment_file = environment_file
         self._installed = False
         self.appendClassName('AgentService')
@@ -48,28 +49,27 @@ class AgentServer(Server):
         self._tools = list(dict.fromkeys(tools))
         return self
 
-    def setFramework(self, framework):
-        self._editable()
-        get_framework(framework)
-        self._framework = framework
-        return self
-
-    def install(self, node):
+    def install(self, node, *, python_requirements=()):
+        """Prepare the shared environment for a resident."""
         self._editable()
         if 'id' not in self._persona:
             raise ValueError('setPersona with a stable person id before rendering')
+
+        # Select the resident's callable tools.
         names = {tool['name'] for package in self._packages.values() for tool in package.manifest}
         selected = sorted(names) if self._tools is None else self._tools
         if not set(selected) <= names:
             raise ValueError('tools are not installed: ' + str(sorted(set(selected) - names)))
+
+        # Prepare the state directory and shared Python tool runtime.
         node.addSoftware('python3 python3-venv ca-certificates')
         node.addBuildCommand('python3 -m venv ' + ROOT + '/venv')
-        node.addBuildCommand(
-            'useradd --uid 10001 --create-home --shell /usr/sbin/nologin emuvista-agent')
-        node.addBuildCommand('install -d -m 700 -o 10001 -g 10001 ' + DATA)
+        node.addBuildCommand('install -d -m 700 ' + DATA)
         for path in (Path(__file__).parent / 'runtime/emuvista_agent').glob('*.py'):
             node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
-        requirements = []
+
+        # Copy service tools and resolve their Python dependencies together.
+        requirements = ['jsonschema>=4.23,<5', 'python-dotenv>=1,<2']
         for package in self._packages.values():
             if package.software:
                 node.addSoftware(' '.join(package.software))
@@ -80,38 +80,38 @@ class AgentServer(Server):
                                     package.name + '/' + relative.as_posix())
             node.setFile(ROOT + '/packages/' + package.name + '/tools.json',
                          json.dumps(package.manifest, indent=2) + '\n')
-        framework = get_framework(self._framework)
-        requirements.extend(framework.REQUIREMENTS)
-        if requirements:
-            node.addBuildCommand(ROOT + '/venv/bin/python -m pip install ' +
-                                 shlex.join(dict.fromkeys(requirements)))
-        deployment = framework.install(node, ROOT, DATA)
-        config = {'identity': self._persona['id'], 'uid': 10001, 'root': ROOT,
-                  'clock': self._clock.getURL(),
-                  'packages': list(self._packages), 'allowed_tools': selected,
-                  'tool_config': {name: package.configuration for name, package in self._packages.items()},
-                  'persona': self._persona, 'framework': deployment}
-        node.setFile(CONFIG, json.dumps(config, indent=2, allow_nan=False) + '\n')
-        node.setFile('/usr/local/bin/agentctl', '#!/bin/sh\nexport PYTHONPATH=' + ROOT + '\n'
-                     'export PYTHONDONTWRITEBYTECODE=1\nexec ' + ROOT + '/venv/bin/python -m emuvista_agent "$@"\n')
-        node.addBuildCommandAtEnd('chmod 755 /usr/local/bin/agentctl')
+        requirements.extend(python_requirements)
+        node.addBuildCommand(ROOT + '/venv/bin/python -m pip install ' +
+                             shlex.join(dict.fromkeys(requirements)))
+
+        # Set permissions and labels for the installed application.
         node.addBuildCommandAtEnd('chmod -R go-w ' + ROOT + ' /etc/emuvista-agent')
-        node.addBuildCommandAtEnd('chmod 640 ' + CONFIG + ' && chown 0:10001 ' + CONFIG)
+        node.addBuildCommandAtEnd('chmod 600 ' + CONFIG)
         node.setLabel('org.emuvista.agent.id', self._persona['id'])
         node.setLabel('org.emuvista.agent.state-directory', DATA)
+
+        # Set the Python environment for the subclass's start command.
         environment = {'PYTHONPATH': ROOT, 'PYTHONDONTWRITEBYTECODE': '1',
                        'VIRTUAL_ENV': ROOT + '/venv',
-                       'PATH': ROOT + '/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
-                       'HOME': '/home/emuvista-agent'}
-        command = ['runuser', '-u', 'emuvista-agent', '--', 'env',
-                   *(key + '=' + value for key, value in environment.items()),
-                   ROOT + '/venv/bin/python', '-u', deployment['entrypoint']]
+                       'PATH': ROOT + '/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'}
+        command_prefix = ['env', *(key + '=' + value for key, value in environment.items())]
         if self._environment_file:
             target = '/run/emuvista-agent.env'
             node.addSharedFolder(target, str(self._environment_file), read_only=True,
                                  bind={'create_host_path': False})
-            command = ['python3', ROOT + '/emuvista_agent/launch.py', target,
-                       json.dumps(['LLM_', 'AGENT_']), *command]
-        node.appendStartCommand(shlex.join(command) +
-                                ' > /home/emuvista-agent/agent.log 2>&1', fork=True)
-        self._installed = True
+            command_prefix = ['python3', ROOT + '/emuvista_agent/launch.py', target,
+                              json.dumps(['LLM_', 'AGENT_']), *command_prefix]
+
+        config = {
+            'identity': self._persona['id'],
+            'root': ROOT,
+            'clock': self._clock.getURL(),
+            'packages': list(self._packages),
+            'allowed_tools': selected,
+            'tool_config': {name: package.configuration for name, package in self._packages.items()},
+            'persona': self._persona,
+        }
+        return config, command_prefix
+
+    def _writeConfig(self, node, config):
+        node.setFile(CONFIG, json.dumps(config, indent=2, allow_nan=False) + '\n')
