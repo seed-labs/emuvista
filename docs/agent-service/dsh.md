@@ -11,15 +11,16 @@ for how the CLI loads profiles and plugins.
 
 | Step | Entry point | What happens |
 | --- | --- | --- |
-| Select | [E99 topology](../../../experiments/E99_virtual_world_with_agents/virtual_world_with_agents.py) | `--framework dsh` selects DSH. E99 creates a `DshAgentServer` with `agents.createagent(person, framework='dsh')` and binds its virtual node to a host. |
-| Install | [DshAgentServer.install](DshAgentServer.py) | Uses the official Node.js base image, installs the SDK, and stages the resident configuration and tool files. |
-| Build and start | [E99 startup](../../../experiments/E99_virtual_world_with_agents/start.py) | Compose builds the node images. The startup script waits for infrastructure and then starts the agent containers. The node reads the mounted `.env` and launches the resident as `node`. |
-| Run | [DSH resident launcher](DshAgentServer.py#L36) | The official SDK starts the `sdk` Profile with `dsh.yml`, then opens or resumes the resident's session. |
+| Select | [E99 topology](../../experiments/E99_virtual_world_with_agents/virtual_world_with_agents.py) | `--framework dsh` selects DSH. E99 creates a `DshAgentServer` with `agents.createagent(person, framework='dsh')` and binds its virtual node to a host. |
+| Install | [DshAgentServer](../../services/AgentService/AgentServer.py) | Uses the official Node.js base image, installs the SDK, and stages the resident configuration and service Skills. |
+| Build and start | [E99 startup](../../experiments/E99_virtual_world_with_agents/start.py) | Compose builds the node images. The startup script waits for infrastructure and then starts the agent containers. The node reads the mounted `.env` and launches the resident as `node`. |
+| Run | [DSH resident launcher template](../../services/AgentService/AgentTemplates/DshTemplates.py) | The official SDK starts the `sdk` Profile with `dsh.yml`, then opens or resumes the resident's session. |
 
 `DshAgentServer.install()` renders the persona and model connection into
 `dsh.yml`. `LLM_PROVIDER` selects a DSH catalog provider. Set `LLM_BASE_URL`
 and `LLM_MODEL` for a custom Chat Completions endpoint. The launcher reads
-`LLM_API_KEY` at startup. See [E99 model settings](../../../experiments/E99_virtual_world_with_agents/README.md#model-connection).
+the read-only mounted `.env` at startup using Node's dotenv parser. See
+[E99 model settings](../../experiments/E99_virtual_world_with_agents/README.md#model-connection).
 
 ## Inside the container
 
@@ -54,15 +55,20 @@ whether to investigate or act.
 Service containers retain their own business logs. The resident records SDK
 delivery receipts and session activity in `agent.log` for Monitor.
 
-DSH discovers the resident's service operations through its official MCP client.
-The client launches `service_tools.py` over stdio in the resident container and
-loads tool schemas on demand. The adapter uses the official MCP Python SDK and
-calls the same service handlers used by LangChain. Calls are recorded for Monitor.
-Tool packages can add workflow Skills under `tools/skills/<name>/SKILL.md`.
+DSH discovers one Skill for each service tool package available to the resident.
+The Skill lists independent operations and shows how to run its script with
+DSH's Bash tool. The script validates the JSON arguments against the selected
+command's schema, invokes its service handler, and writes the result and Monitor
+events. The installed Python files include the service tool packages and shared
+client utilities. LangChain installs its application support separately. A
+service can add usage notes in `tools/skills/<package-name>/SKILL.md`.
+
+For example, from the `shop` Skill directory, `scripts/shop.py catalog` lists
+products and `scripts/shop.py pay --help` describes the payment arguments.
 
 ## Follow a resident during an E99 run
 
-Start the world using the [E99 guide](../../../experiments/E99_virtual_world_with_agents/README.md).
+Start the world using the [E99 guide](../../experiments/E99_virtual_world_with_agents/README.md).
 From the E99 directory, open the observer:
 
 ```sh

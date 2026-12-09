@@ -4,7 +4,8 @@ from pathlib import Path
 import re
 from seedemu.core import Service
 from .ClockServer import ClockServer
-from .DshAgentServer import DSH_DOCKER_IMAGES, DshAgentServer
+from .AgentServer import DshAgentServer
+from .AgentTemplates import DSH_DOCKER_IMAGES
 from .LangChainAgentServer import LangChainAgentServer
 from .ToolPackage import ToolPackage
 

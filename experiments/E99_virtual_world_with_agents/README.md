@@ -48,7 +48,7 @@ Omit the topology and service flags for the full world. Build the generated
 Compose images and run `python3 start.py` as above. The observer shows the
 framework name and the same tool events for either selection. With `--state`,
 DSH keeps its native sessions alongside the LangChain checkpoints.
-See the [DSH guide](../../services/AgentService/DshAgentServer/README.md) for
+See the [DSH guide](../../docs/agent-service/dsh.md) for
 the deployment chain and commands to inspect a running resident.
 
 ### Model connection
@@ -197,8 +197,8 @@ current session. The resident stays idle between notifications and reminders.
 Reminders use the container clock, which currently runs in sync with ClockServer.
 The simulation clock is included in each decision's system prompt.
 
-DeepSeek Harness loads workflow Skills and calls service tools through its built-in
-MCP client over stdio. LangChain uses `life.rest` and SQLite checkpoints.
+DeepSeek Harness loads service Skills and runs their scripts with its Bash tool.
+LangChain calls the same Python handlers and uses `life.rest` and SQLite checkpoints.
 
 DSH sessions live in `/var/lib/emuvista-agent/state/dsh/sessions`. LangGraph
 checkpoints live in `/var/lib/emuvista-agent/state/langgraph.sqlite`. Memory survives

@@ -1,4 +1,4 @@
-"""Local tool discovery, argument validation and per-agent authorization."""
+"""LangChain tool discovery, argument validation and per-agent authorization."""
 
 import importlib
 import json
@@ -10,14 +10,7 @@ import types
 import uuid
 from .events import result_summary
 from .clock import ClockClient
-
-
-class ToolOutcomeError(RuntimeError):
-    """A tool could not confirm success and can explain the next step."""
-
-    def __init__(self, outcome, reason, *, retryable, **details):
-        super().__init__(reason)
-        self.result = {'outcome': outcome, 'reason': reason, 'retryable': retryable, **details}
+from .outcome import ToolOutcomeError
 
 
 class AgentContext:

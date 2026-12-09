@@ -1,4 +1,4 @@
-"""Internal workflow client for AgentService's shared ClockServer."""
+"""LangGraph's workflow client for AgentService's shared ClockServer."""
 
 from datetime import datetime
 

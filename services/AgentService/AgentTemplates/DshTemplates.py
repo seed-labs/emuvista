@@ -1,43 +1,33 @@
-"""Generate the DeepSeek Harness configuration for one resident."""
+"""Files installed in DeepSeek Harness containers and their Skill directories."""
 
-from hashlib import sha256
-import json
-import os
-from pathlib import Path
-import shlex
-from string import Template
-from textwrap import indent
 from typing import Dict
 
-import yaml
-
-from seedemu.compiler import DockerImage, Platform
-from seedemu.core import BaseSystem, SystemProfile
-
-from ..AgentServer import AgentServer, CONFIG, DATA, LOG, ROOT
-from ..runtime.emuvista_agent.events import JsonEvents
-from ..runtime.emuvista_agent.launch import read_environment
-from ..runtime.emuvista_agent.resident import build_system_prompt
-
-DSH_VERSION = '0.2.3-alpha.4'
-DSH_INSTALL_COMMAND = (
-    'npm install --global '
-    '--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,@google/genai,protobufjs '
-    f'@deepseek-ai/dsh-sdk-client@{DSH_VERSION}'
+DSH_RESIDENT_INSTRUCTIONS = (
+    '\n\nOpen the matching service Skill to learn its operations and run its scripts with Bash. '
+    'Device notifications report observations from your apps. '
+    'You may create, change, and cancel your own reminders as the device owner. '
+    'Use schedule_create with target this_session to set a reminder for yourself. '
+    'When you have nothing else to do, you can finish this activity and wait. '
+    'Your home directory is your device workspace. '
+    'Use Bash for local commands and sudo for device administration.'
 )
-DSH_PROFILE = SystemProfile('emuvista-dsh', subset=BaseSystem.DEFAULT)
-DSH_DOCKER_IMAGES = {
-    platform: {DSH_PROFILE: DockerImage('node:24.22.3-bookworm-slim', [])}
-    for platform in Platform
-}
 
 DshAgentFileTemplates: Dict[str, str] = {}
+DshSkillTemplates: Dict[str, str] = {}
 
 DshAgentFileTemplates['main.mjs'] = r'''import { randomUUID } from 'node:crypto';
 import { addAbortListener } from 'node:events';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseEnv } from 'node:util';
+
+if (import.meta.main) {
+    // SeedEmu opens the mounted environment file before switching to the resident.
+    for (const [name, value] of Object.entries(parseEnv(readFileSync(0, 'utf8')))) {
+        if (/^(LLM_|AGENT_)/.test(name)) process.env[name] = value;
+    }
+}
 
 export const config = JSON.parse(readFileSync('/etc/emuvista-agent/config.json', 'utf8'));
 const runId = process.env.EMUVISTA_RUN_ID ?? randomUUID();
@@ -111,14 +101,19 @@ async function main() {
 }
 
 // Configure the DSH child before its SDK starts accepting inputs.
-export const inject = ['tools', 'permissionPresets'];
+export const inject = ['tools', 'permissionPresets', 'shellEnv'];
 
 export function apply(ctx) {
+    ctx.shellEnv.register({
+        name: 'emuvista-observation',
+        variables: {DSH_EMUVISTA_RUN_ID: {description: 'Current EmuVista observation run.'}},
+        resolve: () => ({DSH_EMUVISTA_RUN_ID: runId}),
+    });
     ctx.on('agent/created', ({agent}) => {
         // Resumed sessions may still carry the old workspace-write preset.
         ctx.permissionPresets.set(agent.session, 'danger-full-access');
         agent.ctx.tools.restrict({allow: ['skill', 'bash', 'schedule_create', 'schedule_list',
-            'schedule_view', 'schedule_edit', 'mcp__emuvista__load_tools']});
+            'schedule_view', 'schedule_edit']});
     });
 }
 
@@ -233,145 +228,106 @@ ${model_config}
     maxParallelToolCalls: 1
 
 - insert:
-    - id: emuvista-tools
-      name: '@deepseek-ai/dsh-mcp-client'
-      config:
-        serverName: emuvista
-        transport: stdio
-        command: ${tool_python}
-        args: [${tool_server}]
-        env:
-          PYTHONPATH: ${root}
-          PYTHONDONTWRITEBYTECODE: '1'
-          EMUVISTA_RUN_ID: !!js process.env.EMUVISTA_RUN_ID
-        toolLoading: on-demand
-        failOnStartupError: true
     - id: emuvista-main
       name: ./main.mjs
     - id: emuvista-clock
       name: ./clock.mjs
 '''
 
+DshSkillTemplates['script'] = r'''#!${python} -I
+import argparse
+from contextlib import redirect_stdout
+from datetime import datetime, timezone
+from importlib import import_module
+import json
+import os
+from pathlib import Path
+import sys
+import time
+from types import SimpleNamespace
+from uuid import uuid4
 
-class DshAgentServer(AgentServer):
-    def __init__(self, packages, clock, environment_file=None):
-        super().__init__(packages, clock, environment_file)
-        self.setBaseSystem(DSH_PROFILE)
+from jsonschema import Draft202012Validator, ValidationError
 
-    def install(self, node):
-        # Let DSH resolve catalog models. Describe the route only for a custom endpoint.
-        model_settings = (read_environment(self._environment_file, ('LLM_',))
-                          if self._environment_file else os.environ)
-        model = model_settings.get('LLM_MODEL')
-        base_url = model_settings.get('LLM_BASE_URL')
-        provider = model_settings.get('LLM_PROVIDER') or ('emuvista' if base_url else 'openai')
-        if not model and provider != 'deepseek-official':
-            raise ValueError('Set LLM_MODEL before compiling a DSH agent')
-        route = {'apiKeyEnv': 'LLM_API_KEY'}
-        if base_url:
-            route['baseURL'] = base_url
-        if provider == 'emuvista':
-            if not base_url:
-                raise ValueError('Set LLM_BASE_URL for a custom DSH model endpoint')
-            route.update(api='openai-completions', models=[{'id': model}])
-        if provider == 'deepseek-official':
-            model_plugin, model_config = 'llm-deepseek', route
-        else:
-            model_plugin, model_config = 'llm-pi-ai', {'providers': {provider: route}}
-        config, command_prefix = super().install(node, python_requirements=('mcp==1.26.0',))
+sys.path.insert(0, ${root})
+from emuvista_agent.outcome import ToolOutcomeError
+from emuvista_agent.redaction import Redactor
 
-        # SeedEmu starts the device as root. Residents use the image's node account.
-        node.addSoftware('procps sudo')
-        sudoers = '/etc/sudoers.d/emuvista-resident'
-        node.setFile(sudoers, 'node ALL=(ALL:ALL) NOPASSWD: ALL\n')
-        node.addBuildCommandAtEnd(f'chmod 0440 {sudoers}')
 
-        # The SDK brings its matching dsh launcher and runtime packages.
-        node.addBuildCommand(DSH_INSTALL_COMMAND)
+def call(args, arguments, context):
+    try:
+        Draft202012Validator(args.schema).validate(arguments)
+    except ValidationError as error:
+        field = '.'.join(map(str, error.absolute_path)) or 'arguments'
+        raise ValueError(f'Invalid {field} ({error.validator})') from None
+    module, handler = args.handler
+    with redirect_stdout(sys.stderr):
+        return getattr(import_module(module), handler)(arguments, context)
 
-        # Render the DSH configuration and SDK model selection into the image.
-        directory = ROOT + '/framework'
-        entrypoint = directory + '/main.mjs'
-        tool_server = directory + '/service_tools.py'
-        node.importFile(str(Path(__file__).with_name('service_tools.py')), tool_server)
-        state_directory = DATA + '/dsh'
-        state_parent = Path(LOG).parent
-        node.addBuildCommandAtEnd(f'chown node:node {state_parent} {CONFIG}')
-        observer = JsonEvents(config['identity'], config)
-        model_key = model_settings.get('LLM_API_KEY')
-        if model_key:
-            observer.secrets.add(model_key)
-        prompt = build_system_prompt(config['persona'], observer.clean,
-                                     encode_template_braces=True).rstrip('\n')
-        prompt += ('\n\nUse on-demand tools to interact with services. '
-                   'Use Skills for guidance on workflows. '
-                   'Device notifications report observations from your apps. '
-                   'You may create, change, and cancel your own reminders as the device owner. '
-                   'Use schedule_create with target this_session to set a reminder for yourself. '
-                   'When you have nothing else to do, you can finish this activity and wait. '
-                   'Your home directory is your device workspace. '
-                   'Use Bash for local commands and sudo for device administration.')
-        scalar = yaml.safe_dump(prompt, allow_unicode=True, default_style='|').rstrip('\n')
-        first_line, newline, body = scalar.partition('\n')
-        template_values = {
-            'persona_prefix': first_line + newline + indent(body, '    '),
-            'model_plugin': model_plugin,
-            'model_config': indent(yaml.safe_dump(model_config, sort_keys=False).rstrip(), '    '),
-            'llm_provider': json.dumps(provider),
-            'llm_model': json.dumps(model) if model else 'undefined',
-            'tool_python': json.dumps(ROOT + '/venv/bin/python'),
-            'tool_server': json.dumps(tool_server),
-            'root': json.dumps(ROOT),
-        }
-        for filename, contents in DshAgentFileTemplates.items():
-            node.setFile(directory + '/' + filename, Template(contents).substitute(template_values))
-        node.addBuildCommandAtEnd(
-            'ln -s /usr/local/lib/node_modules ' + ROOT + '/node_modules')
 
-        # Stage service Skills and notification receivers available to this resident.
-        agents_home = ROOT + '/.agents'
-        skills = agents_home + '/skills'
-        config['allowed_tools'] = [name for name in config['allowed_tools'] if name != 'life.rest']
-        allowed = set(config['allowed_tools'])
-        notifications = {}
-        npm_requirements = []
-        node.addBuildCommandAtEnd(shlex.join(['mkdir', '-p', skills]))
-        for name, package in self._packages.items():
-            notification = package.notifications
-            if notification and notification['requires_tool'] in allowed:
-                notifications[name] = notification['entrypoint']
-                npm_requirements.extend(notification.get('npm_requirements', ()))
-            source = package.source / 'skills'
-            if not source.is_dir() or not any(tool['name'] in allowed for tool in package.manifest):
-                continue
-            for entry in sorted(source.iterdir()):
-                if (entry / 'SKILL.md').is_file() or (entry.is_file() and entry.suffix == '.md'):
-                    target = ROOT + '/packages/' + name + '/skills/' + entry.name
-                    link = skills + '/' + name + '_' + entry.name
-                    node.addBuildCommandAtEnd(shlex.join(['ln', '-s', target, link]))
-        if npm_requirements:
-            node.addBuildCommand('npm install --global ' + shlex.join(dict.fromkeys(npm_requirements)))
+def main():
+    parser = argparse.ArgumentParser(description='Run ${service} operations as the current resident.')
+    commands = parser.add_subparsers(dest='operation', required=True)
+    for name, description, schema, handler in ${operations}:
+        command = commands.add_parser(name, help=description, description=description,
+                                      epilog='Arguments JSON schema:\n' + json.dumps(schema, indent=2),
+                                      formatter_class=argparse.RawDescriptionHelpFormatter)
+        command.add_argument('--args', default='{}', metavar='JSON',
+                             help='JSON arguments. Use - to read JSON from standard input.')
+        command.set_defaults(schema=schema, handler=handler)
+    args = parser.parse_args()
+    config = json.loads(Path(${config}).read_text())
+    persona = config['persona']
+    context = SimpleNamespace(config=config, identity=config['identity'], persona=persona,
+                              name=persona.get('name', persona['id']), id=persona['id'],
+                              background=persona.get('background', ''),
+                              accounts=persona.get('accounts', {}), knowledge=persona.get('knowledge', {}),
+                              possessions=persona.get('possessions', {}), tool_config=config['tool_config'])
+    redact = Redactor(config).clean
+    run_id = os.environ.get('DSH_EMUVISTA_RUN_ID')
+    call_id = uuid4().hex
+    started = time.monotonic()
 
-        # Keep the native DSH session identity stable across container rebuilds.
-        session_id = 'resident-' + sha256(config['identity'].encode('utf-8')).hexdigest()
-        command = ['/usr/local/bin/node', entrypoint]
-        config['framework'] = {
-            'name': 'dsh',
-            'entrypoint': entrypoint,
-            'state_directory': state_directory,
-            'session_id': session_id,
-            'log_path': LOG,
-            'notifications': notifications,
-        }
-        self._writeConfig(node, config)
-        shell = 'cd "$HOME" && exec ' + shlex.join(command) + f' >> {LOG} 2>&1'
-        launch = shlex.join([
-            *command_prefix, 'DSH_AGENTS_HOME=' + agents_home,
-            'DSH_PERMISSION_MODE=danger-full-access', 'runuser', '-u', 'node', '--', 'sh', '-c', shell,
-        ])
-        # Saved DSH sessions can be bind-mounted from an earlier root-run image.
-        node.appendStartCommand(f'install -d -m 700 -o node -g node {state_directory}'
-                                f' && chown node:node {DATA}'
-                                f' && chown -hR node:node {state_directory}'
-                                f' && {launch}', fork=True)
-        self._installed = True
+    def record(event, **fields):
+        if run_id:
+            entry = dict(redact(fields), event=event, agent=context.identity, run_id=run_id,
+                         call_id=call_id, tool=${prefix} + args.operation, source='agent',
+                         detail_version=2, timestamp=datetime.now(timezone.utc).isoformat(timespec='milliseconds'))
+            with open(config['framework']['log_path'], 'ab', buffering=0) as log:
+                log.write((json.dumps(entry, allow_nan=False) + '\n').encode())
+
+    arguments = None
+    try:
+        arguments = json.load(sys.stdin) if args.args == '-' else json.loads(args.args)
+        record('tool_started', arguments=arguments)
+        result = call(args, arguments, context)
+    except ToolOutcomeError as error:
+        result = error.result
+        detail = str(error)
+        status = 'denied' if result['outcome'] == 'rejected' else 'error'
+    except Exception as error:
+        detail = str(error)
+        result = {'error': detail}
+        status = 'denied' if isinstance(error, PermissionError) else 'error'
+    else:
+        status = 'success'
+    duration = round((time.monotonic() - started) * 1000)
+    if status == 'success':
+        record('tool_finished', status=status, result=result, duration_ms=duration)
+    else:
+        record('tool_failed', status=status, arguments=arguments,
+               error=detail, result=result, duration_ms=duration)
+    print(json.dumps(redact(result), ensure_ascii=False, allow_nan=False))
+    return int(status != 'success')
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
+'''
+
+DshSkillTemplates['usage'] = (
+    '\n\n## Commands\n\nRun `scripts/{name}.py` from this Skill directory using Bash. '
+    'Run `scripts/{name}.py COMMAND --help` for the JSON argument schema. '
+    'Pass arguments with `--args` or use `--args -` to read JSON from standard input. '
+    'Each command returns its result as JSON.\n\n'
+)

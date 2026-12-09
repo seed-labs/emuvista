@@ -1,4 +1,4 @@
-"""Read runtime environment from a bind-mounted file before dropping privileges."""
+"""Load the mounted environment before launching the LangGraph application."""
 import json
 import os
 import sys

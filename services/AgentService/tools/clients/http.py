@@ -1,4 +1,4 @@
-"""HTTP helpers shared by service-owned tools."""
+"""HTTP client helpers shared by service-owned tools."""
 import base64
 from http.cookiejar import CookieJar
 import json

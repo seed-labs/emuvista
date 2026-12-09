@@ -35,9 +35,9 @@ Runtime memory and events use that person ID. The lower-level
 their own virtual node name. Configure before render. Normal SEED binding
 gives each Agent its own container.
 
-Each server subclass calls `AgentServer.install()` to prepare the shared
-environment and service tools. It then adds its application, tool aliases,
-native session or thread ID, and startup command.
+Each server subclass installs its framework and reuses the service tool
+packaging code in `AgentServer`. The subclass configures how residents invoke
+those tools, where the framework stores sessions, and how the process starts.
 
 The LangChain application uses a native LangGraph resident graph, a LangChain
 conversation subgraph, SQLite checkpoints, summarization and per-activity model
@@ -46,11 +46,13 @@ continuation. There is no external loop issuing new tasks. Runtime memory defaul
 to `/var/lib/emuvista-agent/state/langgraph.sqlite`; E99's `--state` preserves it.
 
 The DSH application installs the pinned DeepSeek Harness package during the node
-build and uses its native agent loop, Skills, MCP client and JSONL sessions. The
-MCP client discovers the selected Python service operations over local stdio.
-Service Skills describe workflows and DSH loads tool definitions on demand.
+build and uses its native agent loop, Skills, Bash tool and JSONL sessions. Each
+service Skill describes the permitted operations and provides a script that calls
+the same Python handlers as LangChain. The script selects its handler from the
+subcommand definitions, reads the resident's local credentials, and writes its
+own JSON observations for Monitor.
 An OpenAI-compatible streaming endpoint lets both frameworks use the
-same `.env` values. See the [DSH deployment and runtime guide](DshAgentServer/README.md)
+same `.env` values. See the [DSH deployment and runtime guide](../../docs/agent-service/dsh.md)
 for the path from framework selection to startup and how to follow a running resident.
 
 AgentService owns one native `ClockServer`, available as `agents.clock`. Bind its

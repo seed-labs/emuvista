@@ -257,7 +257,7 @@ emu.compile(createcompiler(bundles), "output", override=True)
 assigned SEED virtual node name. That deployment name is independent of `person["id"]`.
 The configuration supplies the stable person ID used by runtime memory and events, and the display name used
 in the interface. Later, normal SEED binding resolves the virtual node and
-`AgentServer.install` prepares its container. Renaming a person or reordering
+The selected server's `install` method prepares its container. Renaming a person or reordering
 people does not change their ID or their saved-memory directory.
 
 ## Agent creation and optional settings
@@ -545,15 +545,15 @@ Each generated Agent configuration contains its complete personal metadata.
 Every resident receives the same registered tools. Loan tools are not implemented;
 memory is provided by the framework rather than custom remember/recall tools.
 
-`DshAgentServer` and `LangChainAgentServer` each have a package under `services/AgentService/`.
-`AgentService.createagent` selects the server class. Each subclass calls
-`AgentServer.install` for the shared runtime before adding its own setup.
+`DshAgentServer` and `LangChainAgentServer` are implemented under `services/AgentService/`.
+`AgentService.createagent` selects the server class. Each subclass installs its
+own application and uses `AgentServer` to stage the service tool packages.
 LangChain uses native checkpointed graph state. The DSH node build installs the
 pinned SDK and its matching CLI. The official SDK Profile provides the agent loop,
-JSONL session persistence, Skills and the MCP tool client. Workflow Skills provide
-guidance, and the MCP client loads the shared Python tools over stdio. E99 defaults
+JSONL session persistence, Skills and Bash execution. Service Skills describe
+operations, and their scripts call the shared Python handlers. E99 defaults
 to DeepSeek Harness and exposes the choice
-through `--framework`. The [DSH guide](../../services/AgentService/DshAgentServer/README.md)
+through `--framework`. The [DSH guide](dsh.md)
 traces the installation and resident application.
 
 With `--state`, existing legacy JSON memory is retained but not imported into

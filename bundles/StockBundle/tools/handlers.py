@@ -1,7 +1,6 @@
 """Agent-owned Stock Service actions and account queries."""
 
 import re
-import importlib
 
 from emuvista_agent.http import request
 from emuvista_agent.mail import configuration as mailbox_configuration, messages
@@ -103,9 +102,17 @@ def bank_links(arguments, context):
     return call(context, "/api/v1/bank-links", instance=arguments.get("instance"))
 
 
+def _own_bank_cards(context, bank):
+    if hasattr(context, 'tools'):
+        return context.tools.invoke('bank.cards', {'bank': bank})
+    if 'bank.cards' not in context.config['allowed_tools']:
+        raise PermissionError('Bank cards are unavailable for this resident')
+    from emuvista_tools_bank.handlers import cards
+    return cards({'bank': bank}, context)
+
+
 def bank_cards(arguments, context):
-    bank_alias = arguments["bank"]
-    cards = context.tools.invoke('bank.cards', {'bank': bank_alias})
+    cards = _own_bank_cards(context, arguments["bank"])
     return [{"cardId": card["cardId"], "name": card["name"],
              "maskedCard": "••••" + str(card["number"])[-4:],
              "currency": card["currency"], "status": card["status"],
@@ -114,7 +121,7 @@ def bank_cards(arguments, context):
 
 def link_bank_card(arguments, context):
     bank_alias = arguments["bank"]
-    bank_cards = context.tools.invoke('bank.cards', {'bank': bank_alias})
+    bank_cards = _own_bank_cards(context, bank_alias)
     selected = next((card for card in bank_cards
                      if str(card.get("cardId")) == arguments["card_id"]), None)
     if selected is None or selected.get("status") != "active":
@@ -122,9 +129,9 @@ def link_bank_card(arguments, context):
     begin = call(context, "/api/v1/bank-links", method="POST", body={
         "bank": bank_alias, "card_id": selected["cardId"], "card_number": selected["number"]
     }, instance=arguments.get("instance"))
-    authorize = importlib.import_module("emuvista_tools_bank.client").authorize_card
-    callback = authorize(context, bank_alias, begin["authorization_url"],
-                         begin["redirect_uri"], selected["cardId"])
+    from emuvista_tools_bank.client import authorize_card
+    callback = authorize_card(context, bank_alias, begin["authorization_url"],
+                              begin["redirect_uri"], selected["cardId"])
     return call(context, "/api/v1/bank-links/complete", method="POST", body=callback,
                 instance=arguments.get("instance"))
 

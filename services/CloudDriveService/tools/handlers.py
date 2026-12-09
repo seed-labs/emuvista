@@ -11,7 +11,7 @@ from urllib.parse import quote, urlencode
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from emuvista_agent.http import ServiceHTTPError, basic
-from emuvista_agent.runtime import ToolOutcomeError
+from emuvista_agent.outcome import ToolOutcomeError
 
 
 MAX_TRANSFER_BYTES = 256 * 1024

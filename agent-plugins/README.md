@@ -10,4 +10,4 @@ This directory contains reusable DeepSeek Harness (DSH) plugin sources for futur
 | `soul` | Maintain resident profiles, memories, reflections, and intentions. Schedule rest and wake times. |
 
 E99 uses the AgentService resident application, with installed services'
-Python `ToolPackage` exports and shared resident tools. [DSH resident guide](../services/AgentService/DshAgentServer/README.md)
+Python `ToolPackage` exports and shared resident tools. [DSH resident guide](../docs/agent-service/dsh.md)

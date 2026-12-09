@@ -9,12 +9,23 @@ def link_card(arguments, context):
     number = re.sub(r'[ -]', '', arguments['cardNumber'])
     if not re.fullmatch(r'[0-9]{16,19}', number):
         raise ValueError('A full card number is required')
-    # Calling the provider tools initializes their installed package namespaces.
-    # Protocol clients are imported from those copied packages, never the repository.
-    providers = context.tools.invoke('payment.banks', {}, source='card_link')['banks']
+    tools = getattr(context, 'tools', None)
+    if tools is None:
+        if 'payment.banks' not in context.config['allowed_tools']:
+            raise PermissionError('Payment is unavailable for this resident')
+        from emuvista_tools_payment.client import bank_request
+        providers = bank_request(context, '/providers')['banks']
+    else:
+        providers = tools.invoke('payment.banks', {}, source='card_link')['banks']
     if bank not in {provider['id'] for provider in providers}:
         raise ValueError('Bank is not offered by the payment service')
-    own_cards = context.tools.invoke('bank.cards', {'bank': bank}, source='card_link')
+    if tools is None:
+        if 'bank.cards' not in context.config['allowed_tools']:
+            raise PermissionError('Bank cards are unavailable for this resident')
+        from emuvista_tools_bank.handlers import cards
+        own_cards = cards({'bank': bank}, context)
+    else:
+        own_cards = tools.invoke('bank.cards', {'bank': bank}, source='card_link')
     selected = next((card for card in own_cards if card['number'] == number), None)
     if selected is None:
         raise ValueError('Card does not belong to this agent at the selected bank')

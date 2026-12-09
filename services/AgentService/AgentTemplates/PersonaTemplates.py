@@ -1,4 +1,4 @@
-"""Resident defaults and public prompt data shared by framework integrations."""
+"""Resident defaults and public prompt data for framework configuration."""
 
 import json
 import math

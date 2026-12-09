@@ -8,7 +8,7 @@ import uuid
 from urllib.parse import urlencode
 
 import websocket
-from emuvista_agent.runtime import ToolOutcomeError
+from emuvista_agent.outcome import ToolOutcomeError
 
 
 USER_ID = re.compile(r'usr[A-Za-z0-9_-]+')

@@ -1,6 +1,6 @@
 """Marketplace tools authenticate as the resident, never as the shop administrator."""
 from emuvista_agent.http import ServiceHTTPError, basic, request
-from emuvista_agent.runtime import ToolOutcomeError
+from emuvista_agent.outcome import ToolOutcomeError
 
 
 PAYMENT_ERRORS = {
@@ -59,7 +59,10 @@ def checkout(arguments, context):
 
 def pay(arguments, context):
     order_id = arguments['order']
-    context.tools.invoke('payment.banks', {}, source='checkout')
+    if hasattr(context, 'tools'):
+        context.tools.invoke('payment.banks', {}, source='checkout')
+    elif 'payment.banks' not in context.config['allowed_tools']:
+        raise PermissionError('Payment is unavailable for this resident')
     from emuvista_tools_payment.client import connection
     checkout = shop_request(context, f'/orders/{order_id}/checkout', {})
     if checkout.get('status') == 'paid':

@@ -1,6 +1,10 @@
-"""Serve host time in UTC to AgentService's agents."""
+"""HTTP clock server files."""
 
-from datetime import datetime, timezone
+from typing import Dict
+
+ClockFileTemplates: Dict[str, str] = {}
+
+ClockFileTemplates['server.py'] = '''from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 
@@ -20,3 +24,4 @@ class ClockHandler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     ThreadingHTTPServer(('0.0.0.0', 8080), ClockHandler).serve_forever()
+'''
