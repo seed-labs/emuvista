@@ -322,7 +322,8 @@ function renderMail(call) {
 function renderDetails() {
   const agent=state.agents.find(agent=>agent.name===selectedAgent); if (!agent) return;
   $('detail-name').textContent=title(agent.name); const status=badge(agent.status); status.id='detail-status'; $('detail-status').replaceWith(status);
-  $('detail-meta').textContent=['Person '+agent.name,agent.address||'Address not available',agent.run_id?'Run '+agent.run_id.slice(0,12):agent.events.length?'Legacy logs':'No run recorded',agent.last_update?'Last event '+clock(agent.last_update):'No timestamped event'].join(' · ');
+  const framework = {dsh:'DeepSeek Harness',langchain:'LangChain'}[agent.framework] || agent.framework;
+  $('detail-meta').textContent=[framework, 'Person '+agent.name,agent.address||'Address not available',agent.run_id?'Run '+agent.run_id.slice(0,12):agent.events.length?'Legacy logs':'No run recorded',agent.last_update?'Last event '+clock(agent.last_update):'No timestamped event'].filter(Boolean).join(' · ');
   $('detail-background').textContent=agent.description||agent.task||'No resident background configured.';
   $('detail-intention').textContent=agent.intention||'Intentions are retained in the framework conversation.';
   $('detail-rest').textContent=agent.wake_at ? (agent.rest_reason||'Resting')+' · next wake '+clock(agent.wake_at) : agent.mode==='resident' ? 'Chooses what to do and when to return.' : 'Earlier task-based image.';
@@ -333,6 +334,10 @@ function renderDetails() {
   $('events').replaceChildren(...events.map(event=>{
     const item=node('div','event'); const kind=event.event||event.status||(event.error?'error':'message');
     let label=kind.replaceAll('_',' '); if(event.cycle)label+=' · moment '+event.cycle; else if(event.round)label+=' · round '+event.round; if(event.services?.length)label+=' · '+event.services.join(', '); if(event.seconds!==undefined)label+=' · '+event.seconds+' s';
+    if ((kind === 'device_notification' || kind === 'notification_failed') && event.source) {
+      label += ' · ' + (event.instance || event.source);
+      if (event.type) label += ' · ' + event.type.replaceAll('_', ' ');
+    }
     item.append(node('div','event-label',label),node('div','event-time',clock(event.timestamp))); return item;
   }));
   if (!events.length) $('events').append(node('p','task','Execution events will appear here.'));

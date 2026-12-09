@@ -22,7 +22,8 @@ from urllib.parse import urlencode, urlsplit
 HERE = Path(__file__).resolve().parent
 PROJECT_DIR_LABEL = 'com.docker.compose.project.working_dir'
 SERVICE_LABEL = 'com.docker.compose.service'
-AGENT_ID_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.id'
+AGENT_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.'
+AGENT_ID_LABEL = AGENT_LABEL + 'id'
 CGROUP_ROOT = Path('/sys/fs/cgroup')
 DOCKER_CGROUP = re.compile(r'docker-([a-f0-9]{64})\.scope|([a-f0-9]{64})')
 
@@ -90,6 +91,7 @@ def public_profile(configuration):
             'tools': configuration.get('allowed_tools', []),
             'description': persona.get('background', persona.get('task', '')),
             'mode': persona.get('mode', 'legacy'),
+            'framework': configuration.get('framework', {}).get('name', 'langchain'),
             'providers': [{'namespace': namespace, 'id': identity,
                            'name': settings.get('name', identity)}
                           for namespace, providers in configuration.get('tool_config', {}).items()
@@ -101,8 +103,8 @@ def public_profile(configuration):
 COLLECT = ('import json, math, re\n' + inspect.getsource(scrub)
            + inspect.getsource(paid_orders) + inspect.getsource(public_profile)) + r'''
 
-import fcntl, glob, json, pathlib, socket, struct
-p = pathlib.Path('/home/emuvista-agent/agent.log')
+import fcntl, glob, json, pathlib, socket, struct, sys
+p = pathlib.Path(sys.argv[1]).with_name('agent.log')
 text = ''
 modified = None
 if p.is_file():
@@ -113,11 +115,20 @@ if p.is_file():
         if offset:
             f.readline()
         text = f.read(2097152).decode(errors='replace')
+configuration = {}
+profile = {}
+try:
+    configuration = json.loads(pathlib.Path('/etc/emuvista-agent/config.json').read_text())
+    profile = public_profile(configuration)
+except (OSError, ValueError, KeyError):
+    pass
+entrypoint = configuration.get('framework', {}).get(
+    'entrypoint', '/opt/emuvista-agent/framework/main.py').encode()
 running = False
 for path in glob.glob('/proc/[0-9]*/cmdline'):
     try:
         parts = pathlib.Path(path).read_bytes().split(b'\0')
-        if any(part.endswith(b'/framework/main.py') for part in parts):
+        if entrypoint in parts:
             running = True
             break
     except (OSError, PermissionError):
@@ -133,13 +144,6 @@ for _, interface in socket.if_nameindex():
         break
     except OSError:
         pass
-configuration = {}
-profile = {}
-try:
-    configuration = json.loads(pathlib.Path('/etc/emuvista-agent/config.json').read_text())
-    profile = public_profile(configuration)
-except (OSError, ValueError, KeyError):
-    pass
 secrets = set()
 
 
@@ -405,8 +409,9 @@ class Observer:
                 if container.get('State') != 'running':
                     return summarize(agent, container, self.observations.get(agent['service']))
                 try:
-                    raw = self.docker('exec', '--user', 'emuvista-agent', container['Id'],
-                                      'python3', '-c', COLLECT)
+                    state_directory = container['Labels'][AGENT_LABEL + 'state-directory']
+                    raw = self.docker('exec', container['Id'],
+                                      'python3', '-c', COLLECT, state_directory)
                     observation = json.loads(raw)
                     self.observations[agent['service']] = observation
                     return summarize(agent, container, observation)

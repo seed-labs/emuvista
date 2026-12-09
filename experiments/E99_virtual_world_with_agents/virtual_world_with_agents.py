@@ -14,6 +14,7 @@ from seedemu.core import Action, Binding, Filter
 from examples.H99_virtual_world import add_world_arguments, createworld, createcompiler
 from services.AgentService import AgentService, ToolPackage
 from services.AgentService.AgentServer import ROOT as AGENT_ROOT
+from services.AgentService.AgentService import SERVER_TYPES
 
 HERE = Path(__file__).resolve().parent
 AGENT_ASN = 171
@@ -134,13 +135,13 @@ def main():
                         help='Directory of UUID.wiki outputs from the resident interview workflow')
     parser.add_argument('--state', type=Path,
                         help='Preserve application data and resident memory in this directory')
+    parser.add_argument('--framework', choices=SERVER_TYPES, default='dsh',
+                        help='Agent framework for each resident (default: %(default)s)')
     add_world_arguments(parser)
     args = parser.parse_args()
     if args.state and (args.state.resolve() == args.output.resolve()
                        or args.output.resolve() in args.state.resolve().parents):
         parser.error('state must be outside output')
-    if not (HERE / '.env').is_file():
-        parser.error('Missing .env. Copy .env.example to .env and configure the LLM settings.')
     emu, systems = createworld(args.state, topology=args.topology, services=args.services,
                                extra_asns=(AGENT_ASN,))
     people = createpeople(systems, personas=args.personas)
@@ -151,7 +152,7 @@ def main():
     emu.addBinding(Binding(agents.clock.vnode, action=Action.NEW,
                            filter=Filter(asn=AGENT_ASN, nodeName=agents.clock.vnode, ip=prefix + '79')))
     for index, person in enumerate(people, 1):
-        agent = agents.createagent(person)
+        agent = agents.createagent(person, framework=args.framework)
         node = network.createHost(agent.vnode).joinNetwork('net0', address=prefix + str(79 + index))
         if args.state:
             node.setLabel('org.emuvista.agent.state-root', str(args.state.resolve()))
