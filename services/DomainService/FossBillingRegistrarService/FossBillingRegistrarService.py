@@ -303,7 +303,8 @@ class FossBillingRegistrarServer(Server):
             'php8.5-mbstring php8.5-xml php8.5-zip php8.5-bcmath php8.5-gmp php8.5-imap'))
         node.addBuildCommand(
             "mkdir -p /var/www/fossbilling "
-            "&& curl --retry 3 --connect-timeout 30 -fsSL https://github.com/FOSSBilling/FOSSBilling/releases/download/"
+            "&& curl --retry 3 --retry-all-errors --connect-timeout 30 -fsSL "
+            "https://github.com/FOSSBilling/FOSSBilling/releases/download/"
             f"{FOSSBILLING_VERSION}/FOSSBilling-{FOSSBILLING_VERSION}.zip "
             "-o /tmp/fossbilling.zip "
             "&& unzip -q /tmp/fossbilling.zip -d /var/www/fossbilling "
