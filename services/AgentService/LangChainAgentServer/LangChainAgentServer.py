@@ -47,9 +47,6 @@ class LangChainAgentServer(AgentServer):
                                 f' > {LOG} 2>&1', fork=True)
 
     def _configuration(self):
-        if 'id' not in self._persona:
-            raise ValueError('setPersona with a stable person id before rendering')
-
         # Select the resident's callable tools.
         names = {tool['name'] for package in self._packages.values() for tool in package.manifest}
         selected = sorted(names) if self._tools is None else self._tools

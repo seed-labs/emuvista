@@ -267,7 +267,7 @@ configuration contains its personal metadata; the observer reads it inside the c
 directory, and assigns inventory to its owner by person UUID. Product definitions
 occur once in `market.json` and are passed to ShopService during account initialization; only the store name remains in the owner's Agent metadata. Other residents
 start without product knowledge and discover the catalog through tools.
-`agents.createagent(person)` copies that configuration into one Agent and assigns
+`agents.createagent(person)` stores that configuration in one Agent and assigns
 its virtual node name. Host creation and binding are explicit in the main flow.
 `prepare_tools` collects service-owned scripts and connection settings for the
 selected framework. DSH copies whole Skills. Its system prompt includes each

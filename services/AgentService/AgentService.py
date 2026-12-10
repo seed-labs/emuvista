@@ -79,7 +79,6 @@ class AgentService(Service):
         if vnode not in self._pending_targets:
             server = self._createServer(framework)
             server.vnode = vnode
-            server.setDisplayName('Agent ' + vnode)
             self._pending_targets[vnode] = server
         return self._pending_targets[vnode]
 
@@ -106,11 +105,18 @@ class AgentService(Service):
             self.clock.configure(node)
             self._nodes.add(key)
             return
-        if not server._persona:
-            raise ValueError('setPersona with a stable person id before rendering')
-        person_id = server._persona['id']
+        persona = server._persona
+        if not isinstance(persona, dict):
+            raise TypeError('persona must be a JSON object')
+        person_id = persona.get('id')
+        if not isinstance(person_id, str) or not person_id.strip():
+            raise ValueError('persona requires a stable, non-empty person id')
+        if not isinstance(persona.get('accounts', {}), dict):
+            raise TypeError('persona accounts must be an object')
         if person_id in self._person_ids:
             raise ValueError('duplicate person id: ' + person_id)
+        if not server.getDisplayName():
+            server.setDisplayName(persona.get('name') or 'Agent ' + person_id)
         self._nodes.add(key)
         self._person_ids.add(person_id)
 

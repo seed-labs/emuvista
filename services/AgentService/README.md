@@ -17,7 +17,7 @@ emu.addLayer(agents)
 emu.addBinding(Binding(agent.vnode, filter=Filter(asn=171, nodeName='host_0')))
 ```
 
-`createagent(config, framework='langchain')` copies one person's structured
+`createagent(config, framework='langchain')` stores one person's structured
 configuration and creates the corresponding `AgentServer` subclass. Use
 `framework='dsh'` for DeepSeek Harness. It assigns a free virtual node name (`agent_1`,
 `agent_2`, ...), available as `agent.vnode`; normal SEED binding chooses the host.
@@ -26,8 +26,10 @@ Creation does not run a model or create application accounts.
 The deployment object stores the complete personal metadata once in `_persona`;
 installation writes that metadata directly into the runtime configuration. Each framework uses the stored metadata to configure the resident. Optional setters include:
 
-- `setPersona(dict)`: personal information and private `accounts`, plus initial
-  `knowledge` and `possessions` when required by the example.
+- `setPersona(dict)`: store the given dictionary of personal information and private
+  `accounts`, plus initial `knowledge` and `possessions` when required by the example.
+  During configuration, AgentService validates the persona and sets the default
+  node display name from it.
 - `setTools(list)`: select whole Skills for DSH or individual action names for LangChain.
   E99 makes all available tools accessible to each resident.
 

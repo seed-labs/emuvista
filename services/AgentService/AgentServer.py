@@ -31,15 +31,7 @@ class AgentServer(Server):
         self._model_settings = os.environ if model_settings is None else model_settings
 
     def setPersona(self, persona):
-        if not isinstance(persona, dict):
-            raise TypeError('persona must be a JSON object')
-        value = json.loads(json.dumps(persona, allow_nan=False))
-        if not isinstance(value.get('id'), str) or not value['id'].strip():
-            raise ValueError('persona requires a stable, non-empty person id')
-        if not isinstance(value.get('accounts', {}), dict):
-            raise TypeError('persona accounts must be an object')
-        self._persona = value
-        self.setDisplayName(value.get('name') or 'Agent ' + value['id'])
+        self._persona = persona
         return self
 
     def setTools(self, tools):

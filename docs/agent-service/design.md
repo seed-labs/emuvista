@@ -139,7 +139,7 @@ The JSON inputs do not repeat the product catalog for every person.
 E99's `initialize_accounts` function lives in `virtual_world_with_agents.py` and
 declares application account metadata;
 tool configuration is collected separately from Bundle exports in `prepare_tools(bundles)`.
-`createagent(config)` copies one person's configuration into the deployment
+`createagent(config)` stores one person's configuration in the deployment
 object's `_persona` dictionary. Personal fields are stored there once; install
 writes that dictionary directly into the runtime configuration. `agent.vnode`
 identifies its deployment slot. The runtime context exposes personal members
