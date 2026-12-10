@@ -8,13 +8,12 @@ import shlex
 from string import Template
 from textwrap import indent
 
-from dotenv import dotenv_values
-from seedemu.core import Server
+from seedemu.core import Scope, ScopeTier, Server
 import yaml
 
 from .AgentTemplates import (
-    CONFIG, DATA, DSH_INSTALL_COMMAND, DSH_PROFILE, DSH_RESIDENT_INSTRUCTIONS, ENV_FILE, LOG, ROOT,
-    DshAgentFileTemplates, build_system_prompt,
+    CONFIG, DATA, DSH_INSTALL_COMMAND, DSH_PROFILE, DSH_RESIDENT_INSTRUCTIONS, LOG,
+    MODEL_API_KEY_OPTION, ROOT, DshAgentFileTemplates, build_system_prompt,
 )
 from .tools.clients.redaction import Redactor
 
@@ -22,14 +21,14 @@ from .tools.clients.redaction import Redactor
 class AgentServer(Server):
     """Common SEED node setup for residents using service-owned tools."""
 
-    def __init__(self, packages, clock, environment_file=None):
+    def __init__(self, packages, clock, model_settings=None):
         super().__init__()
         self._packages = packages
         self._clock = clock
         self._persona = {}
         self.vnode = None
         self._tools = None
-        self._environment_file = environment_file
+        self._model_settings = os.environ if model_settings is None else model_settings
 
     def setPersona(self, persona):
         if not isinstance(persona, dict):
@@ -49,26 +48,24 @@ class AgentServer(Server):
         self._tools = list(dict.fromkeys(tools))
         return self
 
-    def _mountEnvironment(self, node):
-        node.addSharedFolder(ENV_FILE, str(self._environment_file), read_only=True,
-                             bind={'create_host_path': False})
+    def install(self, node):
+        node.setOption(MODEL_API_KEY_OPTION, Scope(ScopeTier.Global))
 
     def _writeConfig(self, node, config):
         node.setFile(CONFIG, json.dumps(config, indent=2, allow_nan=False) + '\n')
 
 
 class DshAgentServer(AgentServer):
-    def __init__(self, packages, clock, environment_file=None):
-        super().__init__(packages, clock, environment_file)
+    def __init__(self, packages, clock, model_settings=None):
+        super().__init__(packages, clock, model_settings)
         self.setBaseSystem(DSH_PROFILE)
 
     def install(self, node):
+        super().install(node)
         # Let DSH resolve catalog models. Describe the route only for a custom endpoint.
-        model_settings = (dotenv_values(self._environment_file, interpolate=False)
-                          if self._environment_file else os.environ)
-        model = model_settings.get('LLM_MODEL')
-        base_url = model_settings.get('LLM_BASE_URL')
-        provider = model_settings.get('LLM_PROVIDER') or ('emuvista' if base_url else 'openai')
+        model = self._model_settings.get('LLM_MODEL')
+        base_url = self._model_settings.get('LLM_BASE_URL')
+        provider = self._model_settings.get('LLM_PROVIDER') or ('emuvista' if base_url else 'openai')
         if not model and provider != 'deepseek-official':
             raise ValueError('Set LLM_MODEL before compiling a DSH agent')
         route = {'apiKeyEnv': 'LLM_API_KEY'}
@@ -101,7 +98,7 @@ class DshAgentServer(AgentServer):
         state_parent = Path(LOG).parent
         node.addBuildCommandAtEnd(f'chown node:node {state_parent} {CONFIG}')
         redactor = Redactor(config)
-        model_key = model_settings.get('LLM_API_KEY')
+        model_key = self._model_settings.get('LLM_API_KEY')
         if model_key:
             redactor.secrets.add(model_key)
         prompt = build_system_prompt(config['persona'], redactor.clean,
@@ -134,15 +131,11 @@ class DshAgentServer(AgentServer):
                               for name in config['skills'] if self._packages[name].notifications},
         }
         self._writeConfig(node, config)
-        environment_file = '/dev/null'
-        if self._environment_file:
-            self._mountEnvironment(node)
-            environment_file = ENV_FILE
         shell = 'cd "$HOME" && exec ' + shlex.join(command) + f' >> {LOG} 2>&1'
         launch = shlex.join([
             'env', 'DSH_AGENTS_HOME=' + ROOT + '/.agents',
             'DSH_PERMISSION_MODE=danger-full-access', 'runuser', '-u', 'node', '--', 'sh', '-c', shell,
-        ]) + ' < ' + shlex.quote(environment_file)
+        ])
         # Saved DSH sessions can be bind-mounted from an earlier root-run image.
         node.appendStartCommand(f'install -d -m 700 -o node -g node {state_directory}'
                                 f' && chown node:node {DATA}'

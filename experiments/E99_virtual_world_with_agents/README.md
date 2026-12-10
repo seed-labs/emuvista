@@ -10,10 +10,9 @@ residents decide whether to buy. E99 uses the official DeepSeek Harness SDK Prof
 Pass `--framework langchain` to use LangChain instead.
 
 ```sh
-# First run only:
+# Install dependencies before the first run:
 python3 -m pip install -r ../../requirements.txt
-cp .env.example .env
-# Fill LLM_API_KEY, LLM_BASE_URL and LLM_MODEL.
+# Set the model connection as described below.
 docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
 python3 virtual_world_with_agents.py
 cd output
@@ -53,9 +52,11 @@ the deployment chain and commands to inspect a running resident.
 
 ### Model connection
 
-Set `LLM_API_KEY` in `.env`. For a custom model server, set `LLM_BASE_URL`
-and `LLM_MODEL`. Its Chat Completions endpoint must support streaming and tool
-calling.
+Export `LLM_API_KEY` in the shell before starting agents. For a custom model
+server, export `LLM_BASE_URL` and `LLM_MODEL` before compiling. Its Chat
+Completions endpoint must support streaming and tool calling.
+Alternatively, copy `.env.example` to `.env` and fill in the values. Shell
+variables take precedence over that optional file.
 
 For a DSH catalog provider, set `LLM_PROVIDER` and use its model ID in
 `LLM_MODEL`. For example, use `groq` with `openai/gpt-oss-120b`. Leave
@@ -67,7 +68,6 @@ reachable endpoint or proxy for that provider.
 
 ## Startup and saved state
 
-The entrypoint requires `.env` in this directory and reports an error if it is missing.
 Use the same Python environment for dependency installation and startup.
 On the Docker host, run `sudo sysctl -w net.bridge.bridge-nf-call-iptables=0`
 as required by [H00](../../examples/H00_mini_internet/). Bridge filtering otherwise
@@ -107,13 +107,13 @@ DSH uses compressed sessions by default. Choose a new `--state` directory
 if an earlier E99 build saved uncompressed DSH sessions.
 
 Before recompiling, run `docker compose down` from the current `output` directory.
-Then regenerate and rebuild the deployment. Keep your existing `.env`. The model
+Then regenerate and rebuild the deployment. The model
 endpoint must be reachable from the simulated network. E99 enables H00's optional
 external IPv4 gateway. For a custom server, set `LLM_BASE_URL` to its reachable
 IPv4 address, such as `http://<server-ip>:8000/v1`.
 `localhost` refers to the Agent container. External model domains are not forwarded
-to public DNS. With DSH, recompile and rebuild agent images after changing
-`LLM_PROVIDER`, `LLM_BASE_URL` or `LLM_MODEL`. Restart the agents after changing
+to public DNS. Recompile and rebuild agent images after changing model routing
+or LangChain runtime settings. Recreate the agent containers after changing
 `LLM_API_KEY`.
 
 From `experiments/E99_virtual_world_with_agents`, start the observer:

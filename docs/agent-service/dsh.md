@@ -13,13 +13,13 @@ for how the CLI loads profiles and plugins.
 | --- | --- | --- |
 | Select | [E99 topology](../../experiments/E99_virtual_world_with_agents/virtual_world_with_agents.py) | `--framework dsh` selects DSH. E99 creates a `DshAgentServer` with `agents.createagent(person, framework='dsh')` and binds its virtual node to a host. |
 | Install | [DshAgentServer](../../services/AgentService/AgentServer.py) | Uses the official Node.js base image, installs the SDK, and stages the resident configuration and service Skills. |
-| Build and start | [E99 startup](../../experiments/E99_virtual_world_with_agents/start.py) | Compose builds the node images. The startup script waits for infrastructure and then starts the agent containers. The node reads the mounted `.env` and launches the resident as `node`. |
+| Build and start | [E99 startup](../../experiments/E99_virtual_world_with_agents/start.py) | Compose builds the node images. The startup script waits for infrastructure and then starts the agent containers with `LLM_API_KEY` in their environment. Each resident runs as `node`. |
 | Run | [DSH resident launcher template](../../services/AgentService/AgentTemplates/DshTemplates.py) | The official SDK starts the `sdk` Profile with `dsh.yml`, then opens or resumes the resident's session. |
 
 `DshAgentServer.install()` renders the persona and model connection into
 `dsh.yml`. `LLM_PROVIDER` selects a DSH catalog provider. Set `LLM_BASE_URL`
-and `LLM_MODEL` for a custom Chat Completions endpoint. The launcher reads
-the read-only mounted `.env` at startup using Node's dotenv parser. See
+and `LLM_MODEL` for a custom Chat Completions endpoint. The launcher receives
+the key through its process environment. See
 [E99 model settings](../../experiments/E99_virtual_world_with_agents/README.md#model-connection).
 
 ## Inside the container

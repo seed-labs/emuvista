@@ -5,7 +5,7 @@ from pathlib import Path
 import shlex
 
 from ..AgentServer import AgentServer
-from ..AgentTemplates import CONFIG, DATA, ENV_FILE, LOG, ROOT, PersonaTemplates
+from ..AgentTemplates import CONFIG, DATA, LOG, ROOT, PersonaTemplates
 
 
 class LangChainAgentServer(AgentServer):
@@ -13,6 +13,7 @@ class LangChainAgentServer(AgentServer):
                             'langgraph-checkpoint-sqlite==3.1.3')
 
     def install(self, node):
+        super().install(node)
         config = self._configuration()
         self._installToolPackages(node, config)
         directory = Path(__file__).parent
@@ -23,11 +24,11 @@ class LangChainAgentServer(AgentServer):
         environment = {'PYTHONPATH': ROOT, 'PYTHONDONTWRITEBYTECODE': '1',
                        'VIRTUAL_ENV': ROOT + '/venv',
                        'PATH': ROOT + '/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'}
-        command_prefix = ['env', *(key + '=' + value for key, value in environment.items())]
-        if self._environment_file:
-            self._mountEnvironment(node)
-            command_prefix = ['python3', ROOT + '/emuvista_agent/launch.py', ENV_FILE,
-                              json.dumps(['LLM_', 'AGENT_']), *command_prefix]
+        settings = ('LLM_MODEL', 'LLM_BASE_URL', 'AGENT_MAX_STEPS', 'AGENT_MAX_CYCLES',
+                    'AGENT_DEFAULT_REST_SECONDS', 'AGENT_START_DELAY_SECONDS')
+        environment.update((key, self._model_settings[key]) for key in settings
+                           if self._model_settings.get(key) is not None)
+        command_prefix = ['env', *(f'{key}={value}' for key, value in environment.items())]
 
         # Add the LangGraph application and its native checkpoint settings.
         entrypoint = ROOT + '/framework/main.py'
@@ -73,7 +74,7 @@ class LangChainAgentServer(AgentServer):
             node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
 
         # Copy service tools and resolve their Python dependencies together.
-        requirements = ['jsonschema>=4.23,<5', 'python-dotenv>=1,<2', *self._python_requirements]
+        requirements = ['jsonschema>=4.23,<5', *self._python_requirements]
         for name in config['packages']:
             package = self._packages[name]
             if package.software:

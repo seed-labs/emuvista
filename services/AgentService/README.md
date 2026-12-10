@@ -5,7 +5,10 @@ See [design.md](../../docs/agent-service/design.md) for the architecture and the
 `createpeople → createworld → createagent` workflow.
 
 ```python
-agents = AgentService(tools=tools, environment_file='.env')
+agents = AgentService(tools=tools, model_settings={
+    'LLM_MODEL': 'my-model',
+    'LLM_BASE_URL': 'http://192.0.2.10:8000/v1',
+})
 emu.addBinding(Binding(agents.clock.vnode, action=Action.NEW,
                       filter=Filter(asn=171, nodeName=agents.clock.vnode, ip='10.171.0.79')))
 agent = agents.createagent(person, framework='dsh')
@@ -50,8 +53,8 @@ The resident selects a command and passes the required inputs, including its own
 application credentials. The script calls the service and writes a structured
 observation for Monitor.
 
-An OpenAI-compatible streaming endpoint lets both frameworks use the
-same `.env` values. See the [DSH deployment and runtime guide](../../docs/agent-service/dsh.md)
+Both frameworks can use the same OpenAI-compatible streaming endpoint.
+See the [DSH deployment and runtime guide](../../docs/agent-service/dsh.md)
 for the path from framework selection to startup and how to follow a running resident.
 
 AgentService owns one native `ClockServer`, available as `agents.clock`. Bind its
@@ -63,9 +66,9 @@ and includes the current UTC time in that request. LangChain also uses this cloc
 for rest deadlines. Native DSH reminders use the container clock, which follows
 the same host time. ClockServer is not registered as a tool.
 
-`environment_file` is read-only mounted at startup. Only `LLM_*` and `AGENT_*`
-settings are loaded; API keys are not copied into images. Set `LLM_API_KEY`,
-`LLM_BASE_URL` and `LLM_MODEL` in the example's `.env`.
+`model_settings` accepts model options as a dictionary and defaults to the host
+environment. Set `LLM_API_KEY` in the environment that starts Docker Compose.
+SeedEmu passes the key to the agent containers at startup.
 
 Configured application instances export `getAgentTools()` or supply
 `ToolPackage(name, source, configuration=...)`. The export contains the tool source

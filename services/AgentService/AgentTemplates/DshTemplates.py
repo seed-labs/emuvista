@@ -19,14 +19,6 @@ import { addAbortListener } from 'node:events';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parseEnv } from 'node:util';
-
-if (import.meta.main) {
-    // SeedEmu opens the mounted environment file before switching to the resident.
-    for (const [name, value] of Object.entries(parseEnv(readFileSync(0, 'utf8')))) {
-        if (/^(LLM_|AGENT_)/.test(name)) process.env[name] = value;
-    }
-}
 
 export const config = JSON.parse(readFileSync('/etc/emuvista-agent/config.json', 'utf8'));
 const runId = process.env.EMUVISTA_RUN_ID ?? randomUUID();

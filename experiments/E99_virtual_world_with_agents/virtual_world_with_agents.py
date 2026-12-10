@@ -4,9 +4,12 @@
 import argparse
 import base64
 import json
+import os
 from pathlib import Path
 import sys
 from uuid import UUID
+
+from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -150,7 +153,9 @@ def main():
                                extra_asns=(AGENT_ASN,))
     people = createpeople(systems)
     initialize_accounts(people, systems)
-    agents = AgentService(tools=prepare_tools(systems, args.framework, args.personas), environment_file=HERE / '.env')
+    model_settings = {**dotenv_values(HERE / '.env', interpolate=False), **os.environ}
+    agents = AgentService(tools=prepare_tools(systems, args.framework, args.personas),
+                          model_settings=model_settings)
     network = emu.getLayer('Base').getAutonomousSystem(AGENT_ASN)
     prefix = f'10.{AGENT_ASN}.0.'
     emu.addBinding(Binding(agents.clock.vnode, action=Action.NEW,

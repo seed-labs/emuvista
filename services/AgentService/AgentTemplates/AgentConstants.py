@@ -3,13 +3,25 @@
 from pathlib import Path
 
 from seedemu.compiler import DockerImage, Platform
-from seedemu.core import BaseSystem, SystemProfile
+from seedemu.core import BaseSystem, Option, OptionMode, OptionRegistry, SystemProfile
 
 ROOT = '/opt/emuvista-agent'
 CONFIG = '/etc/emuvista-agent/config.json'
 DATA = '/var/lib/emuvista-agent/state'
 LOG = str(Path(DATA).with_name('agent.log'))
-ENV_FILE = '/run/emuvista-agent.env'
+
+
+class LLM_API_KEY(Option):
+    """The key supplied by the process starting the agent containers."""
+
+    value_type = str
+
+    @classmethod
+    def defaultMode(cls):
+        return OptionMode.RUN_TIME
+
+
+MODEL_API_KEY_OPTION = OptionRegistry().llm_api_key('${LLM_API_KEY:-}')
 
 DSH_VERSION = '0.2.3-alpha.4'
 DSH_INSTALL_COMMAND = (

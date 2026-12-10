@@ -1,5 +1,6 @@
 """Native SEED service for container-local agents."""
 
+import os
 from pathlib import Path
 import re
 from seedemu.core import Service
@@ -16,7 +17,7 @@ SERVER_TYPES = {'langchain': LangChainAgentServer, 'dsh': DshAgentServer}
 class AgentService(Service):
     DOCKER_IMAGES = DSH_DOCKER_IMAGES
 
-    def __init__(self, tools=(), environment_file=None):
+    def __init__(self, tools=(), model_settings=None):
         super().__init__()
         self.addDependency('Base', False, False)
         self.addDependency('Routing', False, False)
@@ -25,9 +26,9 @@ class AgentService(Service):
         self._person_ids = set()
         self.clock = ClockServer()
         self._pending_targets[self.clock.vnode] = self.clock
-        self._environment_file = Path(environment_file).resolve() if environment_file else None
-        if self._environment_file and not self._environment_file.is_file():
-            raise ValueError(f'Environment file not found: {self._environment_file}')
+        settings = os.environ if model_settings is None else model_settings
+        self._model_settings = {name: value for name, value in settings.items()
+                                if name.startswith(('LLM_', 'AGENT_'))}
         for package in tools:
             self.addToolPackage(package)
 
@@ -95,7 +96,7 @@ class AgentService(Service):
     def _createServer(self, framework=DEFAULT_FRAMEWORK):
         if not isinstance(framework, str) or framework not in SERVER_TYPES:
             raise ValueError('unknown agent framework: ' + str(framework))
-        return SERVER_TYPES[framework](self._packages, self.clock, self._environment_file)
+        return SERVER_TYPES[framework](self._packages, self.clock, self._model_settings)
 
     def _doConfigure(self, node, server):
         key = (node.getAsn(), node.getName())

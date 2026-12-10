@@ -3,11 +3,13 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import time
 
 import yaml
+from dotenv import dotenv_values
 
 HERE = Path(__file__).resolve().parent
 AGENT_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.'
@@ -82,12 +84,12 @@ class Startup:
                     'bind': {'create_host_path': False},
                 }]}
 
-    def compose(self, *arguments, timeout=120, progress=False):
+    def compose(self, *arguments, timeout=120, progress=False, env=None):
         files = [argument for path in self.compose_files for argument in ('-f', path)]
         try:
             result = subprocess.run(['docker', 'compose', *files, *arguments], cwd=self.output,
                                     text=True, capture_output=not progress, timeout=timeout,
-                                    stdin=subprocess.DEVNULL)
+                                    stdin=subprocess.DEVNULL, env=env)
         except subprocess.TimeoutExpired:
             raise RuntimeError(
                 f'Docker Compose {arguments[0]} timed out after {timeout} seconds. '
@@ -185,8 +187,12 @@ class Startup:
         self.wait()
         if not infrastructure_only:
             print('Starting residents after successful readiness checks.', flush=True)
+            environment = dict(os.environ)
+            if 'LLM_API_KEY' not in environment:
+                settings = dotenv_values(HERE / '.env', interpolate=False)
+                environment['LLM_API_KEY'] = settings.get('LLM_API_KEY') or ''
             self.compose('up', '-d', '--no-build', '--pull', 'never',
-                         '--no-deps', *self.agents, timeout=120, progress=True)
+                         '--no-deps', *self.agents, timeout=120, progress=True, env=environment)
         else:
             print('Residents remain stopped. Start them with: python3 start.py --agents-only', flush=True)
 
