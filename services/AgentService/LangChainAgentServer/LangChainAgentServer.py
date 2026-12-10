@@ -44,10 +44,8 @@ class LangChainAgentServer(AgentServer):
         self._writeConfig(node, config)
         node.appendStartCommand(shlex.join([*command_prefix, *command]) +
                                 f' > {LOG} 2>&1', fork=True)
-        self._installed = True
 
     def _configuration(self):
-        self._editable()
         if 'id' not in self._persona:
             raise ValueError('setPersona with a stable person id before rendering')
 

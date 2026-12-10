@@ -30,15 +30,8 @@ class AgentServer(Server):
         self.vnode = None
         self._tools = None
         self._environment_file = environment_file
-        self._installed = False
-        self.appendClassName('AgentService')
-
-    def _editable(self):
-        if self._installed:
-            raise RuntimeError('configure the agent before rendering')
 
     def setPersona(self, persona):
-        self._editable()
         if not isinstance(persona, dict):
             raise TypeError('persona must be a JSON object')
         value = json.loads(json.dumps(persona, allow_nan=False))
@@ -51,7 +44,6 @@ class AgentServer(Server):
         return self
 
     def setTools(self, tools):
-        self._editable()
         if not isinstance(tools, (list, tuple)) or any(not isinstance(name, str) for name in tools):
             raise TypeError('tools must be a list of registered tool names')
         self._tools = list(dict.fromkeys(tools))
@@ -156,7 +148,6 @@ class DshAgentServer(AgentServer):
                                 f' && chown node:node {DATA}'
                                 f' && chown -hR node:node {state_directory}'
                                 f' && {launch}', fork=True)
-        self._installed = True
 
     def _dshConfiguration(self):
         available = {name: package for name, package in self._packages.items()
