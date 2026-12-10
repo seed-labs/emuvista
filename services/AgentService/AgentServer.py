@@ -19,7 +19,7 @@ from .tools.clients.redaction import Redactor
 
 
 class AgentServer(Server):
-    """Common SEED node setup for residents using service-owned tools."""
+    """Common configuration for resident servers."""
 
     def __init__(self, packages, clock, model_settings=None):
         super().__init__()
@@ -40,12 +40,6 @@ class AgentServer(Server):
         self._tools = list(dict.fromkeys(tools))
         return self
 
-    def install(self, node):
-        node.setOption(MODEL_API_KEY_OPTION, Scope(ScopeTier.Global))
-
-    def _writeConfig(self, node, config):
-        node.setFile(CONFIG, json.dumps(config, indent=2, allow_nan=False) + '\n')
-
 
 class DshAgentServer(AgentServer):
     def __init__(self, packages, clock, model_settings=None):
@@ -53,7 +47,7 @@ class DshAgentServer(AgentServer):
         self.setBaseSystem(DSH_PROFILE)
 
     def install(self, node):
-        super().install(node)
+        node.setOption(MODEL_API_KEY_OPTION, Scope(ScopeTier.Global))
         # Let DSH resolve catalog models. Describe the route only for a custom endpoint.
         model = self._model_settings.get('LLM_MODEL')
         base_url = self._model_settings.get('LLM_BASE_URL')
@@ -122,7 +116,7 @@ class DshAgentServer(AgentServer):
             'notifications': {name: self._packages[name].notifications['entrypoint']
                               for name in config['skills'] if self._packages[name].notifications},
         }
-        self._writeConfig(node, config)
+        node.setFile(CONFIG, json.dumps(config, indent=2, allow_nan=False) + '\n')
         shell = 'cd "$HOME" && exec ' + shlex.join(command) + f' >> {LOG} 2>&1'
         launch = shlex.join([
             'env', 'DSH_AGENTS_HOME=' + ROOT + '/.agents',

@@ -4,8 +4,10 @@ import json
 from pathlib import Path
 import shlex
 
+from seedemu.core import Scope, ScopeTier
+
 from ..AgentServer import AgentServer
-from ..AgentTemplates import CONFIG, DATA, LOG, ROOT, PersonaTemplates
+from ..AgentTemplates import CONFIG, DATA, LOG, MODEL_API_KEY_OPTION, ROOT, PersonaTemplates
 
 
 class LangChainAgentServer(AgentServer):
@@ -13,7 +15,7 @@ class LangChainAgentServer(AgentServer):
                             'langgraph-checkpoint-sqlite==3.1.3')
 
     def install(self, node):
-        super().install(node)
+        node.setOption(MODEL_API_KEY_OPTION, Scope(ScopeTier.Global))
         config = self._configuration()
         self._installToolPackages(node, config)
         directory = Path(__file__).parent
@@ -42,7 +44,7 @@ class LangChainAgentServer(AgentServer):
             'thread_id': config['identity'],
             'tool_aliases': {name: name.replace('.', '__') for name in config['allowed_tools']},
         }
-        self._writeConfig(node, config)
+        node.setFile(CONFIG, json.dumps(config, indent=2, allow_nan=False) + '\n')
         node.appendStartCommand(shlex.join([*command_prefix, *command]) +
                                 f' > {LOG} 2>&1', fork=True)
 
