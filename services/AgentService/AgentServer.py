@@ -54,12 +54,13 @@ class DshAgentServer(AgentServer):
         provider = self._model_settings.get('LLM_PROVIDER') or ('emuvista' if base_url else 'openai')
         if not model and provider != 'deepseek-official':
             raise ValueError('Set LLM_MODEL before compiling a DSH agent')
+        if provider == 'emuvista' and not base_url:
+            raise ValueError('Set LLM_BASE_URL for a custom DSH model endpoint')
+
         route = {'apiKeyEnv': 'LLM_API_KEY'}
         if base_url:
             route['baseURL'] = base_url
         if provider == 'emuvista':
-            if not base_url:
-                raise ValueError('Set LLM_BASE_URL for a custom DSH model endpoint')
             route.update(api='openai-completions', models=[{'id': model}])
         if provider == 'deepseek-official':
             model_plugin, model_config = 'llm-deepseek', route
