@@ -17,28 +17,11 @@ from seedemu.utilities import Makers
 DNS_AUTHORITY = '10.150.0.53'
 DNS_RESOLVER = '10.150.0.54'
 DNS_HOSTING = '10.154.0.53'
-COMPANY_ASN = 164
 TOPOLOGIES = ('full', 'compact')
 
-# Network name, subnet number, display name, and physical host names.
-COMPANY_LANS = [
-    ('dmz', 10, 'Public Services', ['portal', 'website', 'vpn']),
-    ('applications', 20, 'Business Applications',
-     ['identity', 'hr', 'finance', 'oa', 'chat', 'projects', 'cloud']),
-    ('data', 30, 'Databases and Storage', ['database1', 'database2', 'storage']),
-    ('management', 40, 'IT Management', ['admin', 'monitoring', 'backup']),
-    ('hr', 50, 'Human Resources', ['hr1', 'hr2', 'hr3']),
-    ('finance', 60, 'Finance', ['finance1', 'finance2', 'finance3']),
-    ('engineering', 70, 'Engineering', ['engineer1', 'engineer2', 'engineer3', 'engineer4']),
-    ('sales', 80, 'Sales', ['sales1', 'sales2', 'sales3']),
-    ('operations', 90, 'Operations', ['operations1', 'operations2', 'operations3']),
-    ('guest', 100, 'Guest Devices', ['guest1', 'guest2']),
-    ('branch', 110, 'Branch Office', ['branch1', 'branch2', 'branch3']),
-]
 
-
-def build_emulator(hosts_per_as=2, *, topology='full', service_asns=()) -> Emulator:
-    """Return an unrendered mini Internet with DNS and an IPv4 gateway.
+def build_emulator(hosts_per_as=2, *, topology='full', service_asns=(), internet_egress=True) -> Emulator:
+    """Return an unrendered mini Internet with DNS and optional real-world egress.
 
     Add application records and services before calling emu.render().
     In the compact topology, service_asns adds networks for application hosts.
@@ -56,18 +39,17 @@ def build_emulator(hosts_per_as=2, *, topology='full', service_asns=()) -> Emula
     else:
         raise ValueError(f'Unknown mini Internet topology: {topology}')
 
-    outside = base.createAutonomousSystem(99999)
-    outside.createRealWorldRouter('internet-egress',
-                                  prefixes=['0.0.0.0/1', '128.0.0.0/1']).joinNetwork('ix100', '10.100.0.99')
-    ebgp.addPrivatePeerings(100, [3], [99999], PeerRelationship.Provider)
+    if internet_egress:
+        outside = base.createAutonomousSystem(99999)
+        outside.createRealWorldRouter('internet-egress',
+                                      prefixes=['0.0.0.0/1', '128.0.0.0/1']).joinNetwork('ix100', '10.100.0.99')
+        ebgp.addPrivatePeerings(100, [3], [99999], PeerRelationship.Provider)
 
     emu.addLayer(base)
     emu.addLayer(Routing())
     emu.addLayer(ebgp)
     emu.addLayer(Ibgp())
     emu.addLayer(Ospf())
-    if topology == 'full':
-        _configure_company_network(emu)
     _configure_dns(emu)
     return emu
 
@@ -170,37 +152,6 @@ def _configure_full_topology(emu, base, ebgp, hosts_per_as):
 
     ebgp.addPrivatePeerings(105, [3], [11, 170], PeerRelationship.Provider)
     ebgp.addPrivatePeerings(105, [11], [171], PeerRelationship.Provider)
-
-
-def _configure_company_network(emu):
-    company = emu.getLayer('Base').getAutonomousSystem(COMPANY_ASN)
-    ospf = emu.getLayer('Ospf')
-    prefix = f'10.{COMPANY_ASN}'
-
-    company.getNetwork('net0').setDisplayName('Company Edge LAN')
-    edge = company.getRouter('router0').setDisplayName('Company Edge Router')
-    company.createNetwork('edge_link', prefix=f'{prefix}.2.0/29')
-    company.createNetwork('backbone', prefix=f'{prefix}.1.0/24').setDisplayName('Headquarters Backbone')
-    company.createNetwork('branch_link', prefix=f'{prefix}.3.0/29').setDisplayName('Branch Routed Link')
-    edge.joinNetwork('edge_link', address=f'{prefix}.2.2')
-    core = company.createRouter('core').setDisplayName('Company Core Router')
-    core.joinNetwork('edge_link', address=f'{prefix}.2.3')
-    core.joinNetwork('backbone', address=f'{prefix}.1.254')
-    core.joinNetwork('branch_link', address=f'{prefix}.3.2')
-
-    for name, subnet, display, hosts in COMPANY_LANS:
-        company.createNetwork(name, prefix=f'{prefix}.{subnet}.0/24').setDisplayName(display)
-        router = company.createRouter(name + '_router').setDisplayName(display + ' Router')
-        if name == 'branch':
-            router.joinNetwork('branch_link', address=f'{prefix}.3.3')
-        else:
-            router.joinNetwork('backbone', address=f'{prefix}.1.{subnet}')
-        router.joinNetwork(name, address=f'{prefix}.{subnet}.254')
-        ospf.markAsStub(COMPANY_ASN, name)
-        for index, hostname in enumerate(hosts, start=10):
-            company.createHost(hostname).joinNetwork(name, address=f'{prefix}.{subnet}.{index}')
-
-    ospf.markAsStub(COMPANY_ASN, 'net0')
 
 
 def _configure_dns(emu):
