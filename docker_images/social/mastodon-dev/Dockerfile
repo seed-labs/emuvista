@@ -65,3 +65,13 @@ RUN cp /usr/local/share/emuvista/Gemfile.lock /usr/local/share/emuvista/.ruby-ve
  && rm -rf tmp log/*.log public/packs-dev \
  && mkdir -p tmp/pids tmp/cache tmp/letter_opener public/system \
  && yarn build:development
+
+# EmuVista extensions to Mastodon, such as the recommended timeline. They add
+# backend files only, so they come after the frontend build to keep rebuilds
+# quick, and the build fails if one would replace a file of the checkout.
+COPY overlay/ /usr/local/share/emuvista/overlay/
+RUN cd /usr/local/share/emuvista/overlay \
+ && find . -type f | while read -r file; do \
+      if [ -e "/workspaces/mastodon/$file" ]; then echo "overlay would replace Mastodon's $file" >&2; exit 1; fi; \
+    done \
+ && cp -R . /workspaces/mastodon/

@@ -39,6 +39,24 @@ The five people match the E99 residents. Each account is confirmed and approved,
 
 Edit [accounts.json](accounts.json) to change the site title, registration mode (`open`, `approved` or `none`) and users. Users define `username`, `email` and `password`, plus optional `display_name`, `note`, `role` (`Moderator`, `Admin` or `Owner`), `follows` and `posts`. Registrations are open: new people sign up at http://localhost:8450/auth/sign_up, and their confirmation email appears at `/letter_opener` because development Mastodon keeps outgoing mail.
 
+The image also adds a recommended timeline to Mastodon's API. To try it, create an access token for Alice in `output`, then ask for two recommended posts:
+
+```sh
+TOKEN=$(docker compose exec -T social-web bin/rails runner 'puts Doorkeeper::AccessToken.create!(application: Doorkeeper::Application.find_by!(superapp: true), resource_owner_id: User.find_by!(email: "alice@mail.com").id, scopes: "read").token' | tail -n 1)
+curl -si -H "Authorization: Bearer $TOKEN" 'http://localhost:8450/api/v1/timelines/recommended?strategy=random&limit=2'
+```
+
+The response holds two of the other four `#introductions` posts in random order; Alice's own post is never a candidate. Add `&seed=<X-Recommendation-Seed>&offset=2` for the other two: one seed keeps one order, so pages neither repeat nor skip posts. Without `seed`, each request gets a new order. The `Link` header names the next page at `social.com`, the address that emulated hosts use.
+
+To try `strategy=popularity`, sign in as Bob and favourite Carol's post at http://localhost:8450/@carol, then request `strategy=popularity` with Alice's token: Carol's post comes first, followed by the posts without interactions, newest first. An unknown strategy, such as `personalized`, returns 422.
+
+`strategy=for_you` personalizes from interactions. With five accounts and one post each, it mostly ranks posts by the people Alice follows above the others; likes, boosts, replies, follows and tags make it more personal as they accumulate. To see each post's sources, action probabilities and score, and the impressions recorded so far:
+
+```sh
+docker compose exec social-web bin/rails "emuvista:for_you:explain[alice]"
+docker compose exec social-db psql -U postgres mastodon_development -c 'SELECT account_id, strategy, position, status_id, sources, round(score::numeric, 3) AS score FROM emuvista_impressions ORDER BY id DESC LIMIT 10'
+```
+
 Emulated hosts use http://social.com, which resolves to the gateway at `10.162.0.10`. The browser endpoint binds to localhost and rewrites Mastodon's `social.com` links for the browser; the web app then streams updates over HTTP instead of WebSockets.
 
 | Component | Address |
