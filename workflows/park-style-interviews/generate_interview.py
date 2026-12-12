@@ -13,11 +13,11 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID
 
+from dotenv import dotenv_values
+
 from interview_wiki import publish_wiki
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / 'services/AgentService/runtime'))
-from emuvista_agent.launch import read_environment
 
 
 GUIDE = (
@@ -67,7 +67,7 @@ class InterviewError(Exception):
 
 
 def model_settings(path, prefix='LLM_'):
-    values = read_environment(path, ('LLM_',)) if path.is_file() else {}
+    values = dotenv_values(path, interpolate=False) if path.is_file() else {}
     return {'LLM_' + name: os.environ.get(prefix + name, values.get('LLM_' + name))
             for name in ('MODEL', 'API_KEY', 'BASE_URL')}
 

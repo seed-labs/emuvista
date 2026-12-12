@@ -1,7 +1,6 @@
 """Agent-owned Stock Service actions and account queries."""
 
-import re
-import importlib
+from functools import partial
 
 from emuvista_agent.http import request
 from emuvista_agent.mail import configuration as mailbox_configuration, messages
@@ -10,20 +9,14 @@ from .client import call, configuration, connection as authenticated_connection
 from .client import opener as client_opener
 from .client import register as registration_connection
 from .client import service_configuration
+from .skills.stock.scripts import stock
 
 
 def register(arguments, context):
     config, transport = registration_connection(context, arguments.get("instance"))
     mail = mailbox_configuration(context)
     previous = max((message["uid"] for message in messages(mail, 50)), default=0)
-    response = request(
-        config,
-        "/api/v1/accounts/register",
-        method="POST",
-        opener=transport,
-        body={"email": config["email"], "password": config["password"],
-              "display_name": context.name},
-    )
+    response = stock.register_account(config, transport, context.name)
     pending = getattr(context, "_stock_verify_after", {})
     context._stock_verify_after = pending
     pending[config["url"]] = previous
@@ -34,25 +27,8 @@ def verify_email(arguments, context):
     config = configuration(context, arguments.get("instance"))
     mail = mailbox_configuration(context)
     previous = getattr(context, "_stock_verify_after", {}).get(config["url"], 0)
-    code = None
-    for message in reversed(messages(mail, 30)):
-        sender = message["from"].lower()
-        if message["uid"] <= previous or config["sender"].lower() not in sender:
-            continue
-        match = re.search(r"verification code is ([0-9]{6})", message["body"], re.IGNORECASE)
-        if match:
-            code = match.group(1)
-            break
-    if not code:
-        raise RuntimeError("Stock Service verification email was not found")
     transport = registration_connection(context, arguments.get("instance"))[1]
-    response = request(
-        config,
-        "/api/v1/accounts/verify-email",
-        method="POST",
-        opener=transport,
-        body={"email": config["email"], "code": code},
-    )
+    response = stock.verify_account(config, transport, mail, previous)
     getattr(context, '_stock_verify_after', {}).pop(config["url"], None)
     return response
 
@@ -104,29 +80,16 @@ def bank_links(arguments, context):
 
 
 def bank_cards(arguments, context):
-    bank_alias = arguments["bank"]
-    cards = context.tools.invoke('bank.cards', {'bank': bank_alias})
-    return [{"cardId": card["cardId"], "name": card["name"],
-             "maskedCard": "••••" + str(card["number"])[-4:],
-             "currency": card["currency"], "status": card["status"],
-             "balanceMinor": card["balanceMinor"]} for card in cards]
+    cards = context.tools.invoke('bank.cards', {'bank': arguments['bank']})
+    return stock.card_details(cards)
 
 
 def link_bank_card(arguments, context):
-    bank_alias = arguments["bank"]
-    bank_cards = context.tools.invoke('bank.cards', {'bank': bank_alias})
-    selected = next((card for card in bank_cards
-                     if str(card.get("cardId")) == arguments["card_id"]), None)
-    if selected is None or selected.get("status") != "active":
-        raise ValueError("Choose an active card from bank.cards")
-    begin = call(context, "/api/v1/bank-links", method="POST", body={
-        "bank": bank_alias, "card_id": selected["cardId"], "card_number": selected["number"]
-    }, instance=arguments.get("instance"))
-    authorize = importlib.import_module("emuvista_tools_bank.client").authorize_card
-    callback = authorize(context, bank_alias, begin["authorization_url"],
-                         begin["redirect_uri"], selected["cardId"])
-    return call(context, "/api/v1/bank-links/complete", method="POST", body=callback,
-                instance=arguments.get("instance"))
+    bank = arguments['bank']
+    cards = context.tools.invoke('bank.cards', {'bank': bank})
+    from emuvista_tools_bank.client import authorize_card
+    return stock.link_card(partial(call, context, instance=arguments.get('instance')),
+                           bank, arguments['card_id'], cards, partial(authorize_card, context, bank))
 
 
 def unlink_bank_card(arguments, context):

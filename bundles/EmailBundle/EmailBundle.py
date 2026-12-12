@@ -31,8 +31,10 @@ class EmailBundle(ContainerBundle):
     """Mailu with native SMTP/IMAP, Roundcube and API-driven mailbox setup."""
 
     def getAgentTools(self):
-        """Export mailbox tools and this provider's connection settings."""
+        """Export mailbox tools, notification receiver, and provider settings."""
         return {'name': 'email', 'source': Path(__file__).parent / 'tools',
+                'notifications': {'entrypoint': 'notifications.mjs',
+                                  'npm_requirements': ('imapflow@2.12.2',)},
                 'configuration': {self._name: {'name': self._name.replace('-', ' ').title(),
                                                'url': self.getURL(), 'hostname': self._hostname, 'domains': self.getDomains()}}}
 

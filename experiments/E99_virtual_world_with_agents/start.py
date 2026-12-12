@@ -3,32 +3,29 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import time
 
 import yaml
+from dotenv import dotenv_values
 
 HERE = Path(__file__).resolve().parent
 AGENT_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.'
 
-PREPARE_DATA = '''import json
-import os
+RESET_DATA = '''import json
 import pathlib
 import shutil
 import sys
 
-reset, agents = json.loads(sys.argv[1])
-for name in reset:
+for name in json.loads(sys.argv[1]):
     directory = pathlib.Path(name)
     for child in directory.iterdir():
         if child.is_dir() and not child.is_symlink():
             shutil.rmtree(child)
         else:
             child.unlink()
-for name in agents:
-    os.chown(name, 10001, 10001)
-    os.chmod(name, 0o700)
 '''
 
 
@@ -87,12 +84,12 @@ class Startup:
                     'bind': {'create_host_path': False},
                 }]}
 
-    def compose(self, *arguments, timeout=120, progress=False):
+    def compose(self, *arguments, timeout=120, progress=False, env=None):
         files = [argument for path in self.compose_files for argument in ('-f', path)]
         try:
             result = subprocess.run(['docker', 'compose', *files, *arguments], cwd=self.output,
                                     text=True, capture_output=not progress, timeout=timeout,
-                                    stdin=subprocess.DEVNULL)
+                                    stdin=subprocess.DEVNULL, env=env)
         except subprocess.TimeoutExpired:
             raise RuntimeError(
                 f'Docker Compose {arguments[0]} timed out after {timeout} seconds. '
@@ -117,32 +114,31 @@ class Startup:
         for path in paths:
             if path.is_symlink():
                 raise RuntimeError('Runtime data cannot be a symbolic link')
-            path.mkdir(parents=True, exist_ok=True, mode=0o755)
+            path.mkdir(parents=True, exist_ok=True, mode=0o700 if path in self.agent_state else 0o755)
         if self.state_mounts:
             override = 'docker-compose.agents.yml'
             (self.output /
              override).write_text(yaml.safe_dump({'services': self.state_mounts}, sort_keys=False))
             self.compose_files.append(override)
 
+        if not reset_paths:
+            print('Using saved application data and resident memory.', flush=True)
+            return
+
         name = self.agents[0]
         image = self.configuration['services'][name].get(
             'image') or self.configuration['name'] + '-' + name
-        command = ['docker', 'run', '--rm', '--pull', 'never', '--network', 'none', '--user', '0:0',
+        command = ['docker', 'run', '--rm', '--pull', 'never', '--network', 'none',
                    '--entrypoint', 'python3']
-        targets = {path: '/runtime/' + str(index) for index, path in enumerate(paths)}
+        targets = {path: '/runtime/' + str(index) for index, path in enumerate(reset_paths)}
         for path, target in targets.items():
             command.extend(['--mount', 'type=bind,source=' + str(path) + ',target=' + target])
-        payload = [[targets[path] for path in reset_paths],
-                   [targets[path] for path in self.agent_state]]
-        command.extend([image, '-c', PREPARE_DATA, json.dumps(payload)])
+        command.extend([image, '-c', RESET_DATA, json.dumps(list(targets.values()))])
         result = subprocess.run(command, cwd=self.output, text=True, capture_output=True,
                                 timeout=self.timeout, stdin=subprocess.DEVNULL)
         if result.returncode:
             raise RuntimeError(result.stderr.strip()[-1200:] or 'Runtime data preparation failed')
-        if reset_paths:
-            print('Starting a fresh world: temporary application data cleared; initial configuration retained.', flush=True)
-        elif self.agent_state:
-            print('Using saved application data and resident memory.', flush=True)
+        print('Starting a fresh world: temporary application data cleared; initial configuration retained.', flush=True)
 
     def pending(self, rows):
         pending = []
@@ -191,8 +187,12 @@ class Startup:
         self.wait()
         if not infrastructure_only:
             print('Starting residents after successful readiness checks.', flush=True)
+            environment = dict(os.environ)
+            if 'LLM_API_KEY' not in environment:
+                settings = dotenv_values(HERE / '.env', interpolate=False)
+                environment['LLM_API_KEY'] = settings.get('LLM_API_KEY') or ''
             self.compose('up', '-d', '--no-build', '--pull', 'never',
-                         '--no-deps', *self.agents, timeout=120, progress=True)
+                         '--no-deps', *self.agents, timeout=120, progress=True, env=environment)
         else:
             print('Residents remain stopped. Start them with: python3 start.py --agents-only', flush=True)
 

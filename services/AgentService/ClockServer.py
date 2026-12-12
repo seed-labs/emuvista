@@ -1,8 +1,8 @@
 """Shared real-time clock server managed by AgentService."""
 
-from pathlib import Path
-
 from seedemu.core import Server
+
+from .AgentTemplates import ClockFileTemplates
 
 
 class ClockServer(Server):
@@ -21,8 +21,7 @@ class ClockServer(Server):
 
     def install(self, node):
         node.addSoftware('python3')
-        node.importFile(str(Path(__file__).parent / 'runtime/clock_server.py'),
-                        '/opt/emuvista-clock/server.py')
+        node.setFile('/opt/emuvista-clock/server.py', ClockFileTemplates['server.py'])
         node.appendStartCommand(
             'python3 -u /opt/emuvista-clock/server.py > /var/log/agent-clock.log 2>&1',
             fork=True,

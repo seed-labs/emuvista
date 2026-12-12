@@ -4,14 +4,18 @@ from emuvista_agent.http import request
 
 
 def configuration(context):
-    """The payment tools own endpoint paths and ports, not the model."""
     account = context.accounts['payment']
     providers = context.tool_config['payment']
     instance = account.get('instance') or next(iter(providers))
-    provider = providers[instance]
     email = account.get('email', context.accounts['email']['email'])
+    return wallet({**providers[instance], **account}, {**account, 'email': email})
+
+
+def wallet(provider, account):
+    """Resolve wallet API endpoints and the account ID for the supplied login."""
+    email = account['email']
     wallets = provider['wallets'][account['group']]
-    config = {**provider, **account, 'email': email,
+    config = {**provider, 'email': email, 'password': account['password'], 'group': account['group'],
               'account': wallets[email], 'recipients': wallets}
     origin = config['url'].rstrip('/')
     config.setdefault('authURL', origin + ':2026')
@@ -20,7 +24,10 @@ def configuration(context):
 
 
 def connection(context):
-    config = configuration(context)
+    return login(configuration(context))
+
+
+def login(config):
     token = request({**config, 'url': config['authURL']}, '/token', method='POST', form=True,
                     body={'grant_type': 'password', 'client_id': 'komunitin-app', 'username': config['email'],
                           'password': config['password'], 'scope': 'email accounting:read accounting:write'})['access_token']
@@ -28,13 +35,20 @@ def connection(context):
 
 
 def bank_request(context, path, body=None):
-    config, headers = connection(context)
+    return banking(*connection(context), path, body)
+
+
+def banking(config, headers, path, body=None):
     return request({**config, 'url': config['accountingURL']}, '/bank' + path,
                    method='GET' if body is None else 'POST', body=body, headers=headers)
 
 
 def recipient(context, email):
-    account = configuration(context)['recipients'].get(email)
+    return recipient_id(configuration(context), email)
+
+
+def recipient_id(config, email):
+    account = config['recipients'].get(email)
     if not account:
         raise ValueError('Recipient is not in the world directory')
     return account
