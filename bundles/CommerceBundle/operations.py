@@ -1,0 +1,307 @@
+"""State transitions for the simulated merchant, service and finance teams."""
+
+from pathlib import Path
+import sqlite3
+from uuid import UUID, uuid4
+
+from integrations import Ledger, Peers, Unavailable
+
+PROVIDER = '西湖数字服务'
+
+
+class Problem(Exception):
+    def __init__(self, message, status=400):
+        self.status = status
+        super().__init__(message)
+
+
+def require(test, reason='当前状态不支持该操作', status=409):
+    if not test:
+        raise Problem(reason, status)
+
+
+def field(body, key, limit=100):
+    text = body.get(key)
+    require(isinstance(text, str) and 0 < len(text.strip()) <= limit, '请核对输入内容与长度', 400)
+    return text.strip()
+
+
+def minor(body):
+    amount = body.get('amount')
+    require(type(amount) is int and 1 <= amount <= 1000000, '请输入 0.01 至 10000 元之间的金额', 400)
+    return amount
+
+
+def identifier(body):
+    value = field(body, 'id')
+    try:
+        if str(UUID(value)) == value:
+            return value
+    except ValueError:
+        pass
+    raise Problem('无效的业务流水号')
+
+
+class Operations:
+    def __init__(self, config, database):
+        self.cfg = config
+        self.wallets = config['wallets']
+        self.ledger = Ledger(config)
+        self.peers = Peers(config)
+        self.db = sqlite3.connect(database, isolation_level=None, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(Path(__file__).with_name('schema.sql').read_text())
+        for key, wallet in self.wallets.items():
+            if wallet['type'] == 'store':
+                self.db.execute('INSERT OR IGNORE INTO stores(id,name,category) VALUES(?,?,?)',
+                                (key, wallet['name'], wallet['category']))
+        self.db.execute("""UPDATE stores SET status='signed', customer=name||'（模拟商户）',
+                           contract='HT-0520', app='湖畔点单', app_status='published'
+                           WHERE id='tea' AND status='draft'""")
+
+    def many(self, sql, *args):
+        return [dict(row) for row in self.db.execute(sql, args)]
+
+    def one(self, sql, *args):
+        row = self.db.execute(sql, args).fetchone()
+        require(row is not None, '未找到业务记录', 404)
+        return dict(row)
+
+    def event(self, actor, action, reference, channel=None):
+        ref = str(reference)
+        self.db.execute('INSERT INTO events(actor,action,reference,channel) VALUES(?,?,?,?)',
+                        (actor, action, ref, channel))
+        try:
+            self.peers.audit(actor, action, ref)
+        except OSError:
+            print('Audit collector unavailable', flush=True)
+
+    def pending_notifications(self):
+        return self.many('SELECT * FROM events WHERE channel IS NOT NULL AND message IS NULL ORDER BY id LIMIT 10')
+
+    def catalog(self):
+        return self.many("SELECT id,name,category,app FROM stores WHERE status='signed' AND app_status='published'")
+
+    def snapshot(self, actor, staff):
+        if not staff and actor == 'provider':
+            # Re-evaluate grants on every request. No customer, balance or support data.
+            stores = self.many('SELECT id,name,scope FROM stores WHERE provider=?', PROVIDER)
+            rows = self.many("""SELECT s.name,p.id,p.kind,p.created,p.amount,p.status,p.batch,p.original
+                                FROM payments p JOIN stores s ON (
+                                   (p.kind='sale' AND p.payee=s.id) OR (p.kind='refund' AND p.payer=s.id))
+                                WHERE s.provider=? ORDER BY p.rowid DESC""", PROVIDER)
+            return {'kind': 'provider', 'name': PROVIDER, 'stores': stores, 'payments': rows}
+        names = {k: w['name'] for k, w in self.wallets.items()}
+        view = {'actor': actor, 'names': names}
+        if staff:
+            roles = self.cfg['staff'].get(actor, [])
+            require(roles, '该员工未分配运营岗位', 403)
+            view.update(roles=roles, events=self.many('SELECT * FROM events ORDER BY id DESC LIMIT 100'),
+                        stores=self.many('SELECT * FROM stores'),
+                        cases=self.many('SELECT * FROM cases ORDER BY id DESC') if 'support' in roles else [],
+                        batches=self.many('SELECT * FROM batches ORDER BY id DESC') if 'reconcile' in roles else [],
+                        blocked=self.many('SELECT * FROM blocked') if 'risk' in roles else [])
+            if set(roles).intersection(('risk', 'refund', 'reconcile')):
+                view['payments'] = self.many('SELECT * FROM payments ORDER BY rowid DESC')
+            else:
+                view['payments'] = self.many('SELECT * FROM payments WHERE id IN (SELECT payment FROM cases)')
+        else:
+            view.update(balance=self.ledger.balance(actor), kind=self.wallets[actor]['type'],
+                        stores=self.many("SELECT * FROM stores WHERE id=?", actor),
+                        shops=self.catalog(),
+                        contacts=[k for k, w in self.wallets.items() if k != actor and w['type'] == 'personal'],
+                        cases=self.many('SELECT * FROM cases WHERE owner=? ORDER BY id DESC', actor),
+                        payments=self.many('SELECT * FROM payments WHERE payer=? OR payee=? ORDER BY rowid DESC',
+                                           actor, actor),
+                        frozen=bool(self.many('SELECT id FROM blocked WHERE id=?', actor)))
+        return view
+
+    def payment(self, key):
+        return self.one('SELECT * FROM payments WHERE id=?', key)
+
+    def store(self, key):
+        return self.one('SELECT * FROM stores WHERE id=?', key)
+
+    def send(self, actor, row):
+        # A pending record survives a server restart. Never issue a fresh transfer on a retry.
+        if row['status'] != 'pending':
+            return row
+        state = self.ledger.receipt(row)
+        if state == 'missing':
+            require(not self.many('SELECT id FROM blocked WHERE id IN (?,?)', row['payer'], row['payee']),
+                    '账户已暂停交易')
+            if self.ledger.balance(row['payer']) < row['amount']:
+                self.db.execute("UPDATE payments SET status='failed' WHERE id=?", (row['id'],))
+                self.event(actor, '余额不足', row['id'])
+                raise Problem('钱包余额不足', 409)
+            state = self.ledger.send(row)
+        if state != 'committed':
+            raise Unavailable('账本暂未确认，请用原交易重试')
+        self.db.execute("UPDATE payments SET status='paid',receipt=? WHERE id=?", (state, row['id']))
+        self.event(actor, '退款到账' if row['kind'] == 'refund' else '交易成功', row['id'], 'finance')
+        return self.payment(row['id'])
+
+    def order(self, actor, body, refund=False):
+        key = identifier(body)
+        amount = minor(body)
+        description = field(body, 'description', 80)
+        original = field(body, 'original') if refund else None
+        if refund:
+            sale = self.payment(original)
+            require(sale['kind'] == 'sale' and sale['status'] == 'paid' and sale['payer'] == actor,
+                    '仅付款人可申请商家退款', 403)
+            payer, payee, kind = sale['payee'], actor, 'refund'
+        else:
+            require(self.wallets[actor]['type'] == 'personal', '仅个人钱包可支付', 403)
+            payer, payee = actor, field(body, 'payee')
+            require(payee in self.wallets and payee != actor, '收款方无效', 400)
+            kind = 'sale' if self.wallets[payee]['type'] == 'store' else 'transfer'
+        values = (key, kind, original, payer, payee, amount, description)
+        if self.many('SELECT id FROM payments WHERE id=?', key):
+            row = self.payment(key)
+            require(tuple(row[k] for k in ('id','kind','original','payer','payee','amount','description')) == values,
+                    '流水号对应的交易信息不一致')
+            return row if refund else self.send(actor, row)
+        if refund:
+            held = self.one("""SELECT COALESCE(sum(amount),0) AS total FROM payments
+                               WHERE original=? AND status NOT IN ('declined','failed')""", original)['total']
+            require(held + amount <= sale['amount'], '超过可退金额')
+            status = 'requested'
+        else:
+            if kind == 'sale':
+                shop = self.store(payee)
+                require(shop['status'] == 'signed' and shop['app_status'] == 'published', '商家尚未开通')
+            require(not self.many('SELECT id FROM blocked WHERE id IN (?,?)', payer, payee), '账户已暂停交易')
+            status = 'review' if amount >= 50000 else 'pending'
+        self.db.execute('''INSERT INTO payments(id,kind,original,payer,payee,amount,description,status)
+                           VALUES(?,?,?,?,?,?,?,?)''', (*values, status))
+        self.event(actor, {'review': '大额交易待核查', 'requested': '申请退款', 'pending': '发起支付'}[status], key)
+        return self.send(actor, self.payment(key))
+
+    def merchant(self, actor, action, body):
+        store = self.store(actor)
+        if action == 'apply':
+            require(store['status'] in ('draft', 'returned'))
+            self.db.execute("UPDATE stores SET status='review',note='' WHERE id=?", (actor,))
+        elif action == 'sign':
+            require(store['status'] == 'approved')
+            self.db.execute("UPDATE stores SET status='signed',contract=? WHERE id=?",
+                            ('HT-' + uuid4().hex[:12], actor))
+        else:
+            require(store['status'] == 'signed')
+            if action == 'grant':
+                require(not store['provider'])
+                self.db.execute("UPDATE stores SET provider=?,scope='订单查询与对账' WHERE id=?", (PROVIDER, actor))
+            elif action == 'revoke':
+                require(store['provider'])
+                self.db.execute('UPDATE stores SET provider=NULL,scope=NULL WHERE id=?', (actor,))
+            elif action == 'submit':
+                require(store['app_status'] in ('draft','returned','offline'))
+                self.db.execute("UPDATE stores SET app=?,app_status='review',note='' WHERE id=?",
+                                (field(body, 'app', 32), actor))
+        self.event(actor, {'apply':'商户申请','sign':'商户签约','grant':'授权服务商',
+                           'revoke':'撤销授权','submit':'提交小程序'}[action], actor, 'engineering')
+        return self.store(actor)
+
+    def public(self, actor, action, body):
+        require(actor != 'provider', '服务商只有受托查询权限', 403)
+        if action in ('pay', 'refund'):
+            return self.order(actor, body, action == 'refund')
+        if action == 'retry':
+            row = self.payment(identifier(body))
+            require(row['payer'] == actor and row['kind'] != 'refund', '无权重试', 403)
+            return self.send(actor, row)
+        if action in ('apply', 'sign', 'grant', 'revoke', 'submit'):
+            return self.merchant(actor, action, body)
+        if action == 'case':
+            text = field(body, 'message', 300)
+            ref = identifier(body) if body.get('id') else None
+            if ref:
+                row = self.payment(ref)
+                require(actor in (row['payer'], row['payee']), '无法关联该交易', 403)
+            ticket = self.peers.ticket('钱包咨询 · ' + self.wallets[actor]['name'],
+                                       f'交易编号 {ref or "无"}\n{text}')
+            self.db.execute('INSERT INTO cases(id,owner,payment,message) VALUES(?,?,?,?)',
+                            (ticket, actor, ref, text))
+            self.event(actor, '客服工单', ticket, 'support')
+            return {'ticket': ticket}
+        raise Problem('无此业务', 404)
+
+    def review(self, actor, action, body):
+        key = field(body, 'store')
+        row = self.store(key)
+        result = field(body, 'result')
+        require(result in ('approve', 'return', 'offline'))
+        note = field(body, 'note') if result != 'approve' else ''
+        if action == 'merchant':
+            require(row['status'] == 'review' and result != 'offline')
+            customer = self.peers.customer(row['name']) if result == 'approve' else None
+            self.db.execute("UPDATE stores SET status=?,customer=?,note=? WHERE id=?",
+                            ('approved' if customer else 'returned', customer, note, key))
+        else:
+            require(row['status'] == 'signed' and
+                    row['app_status'] == ('published' if result == 'offline' else 'review'))
+            status = {'approve':'published','offline':'offline','return':'returned'}[result]
+            self.db.execute("UPDATE stores SET app_status=?,note=? WHERE id=?", (status, note, key))
+        self.event(actor, ('商户' if action == 'merchant' else '小程序') +
+                   {'approve':'通过','return':'退回','offline':'下架'}[result], key, 'engineering')
+        return self.store(key)
+
+    def reconcile(self, actor):
+        rows = self.many("SELECT * FROM payments WHERE status='paid' AND batch IS NULL ORDER BY rowid")
+        require(rows, '暂无待对账流水')
+        checks = [(row, self.ledger.receipt(row)) for row in rows]
+        matched = [row for row, result in checks if result == 'committed']
+        sales = sum(row['amount'] for row in matched if row['kind'] == 'sale')
+        refunds = sum(row['amount'] for row in matched if row['kind'] == 'refund')
+        self.db.execute('BEGIN')
+        try:
+            batch = self.db.execute('INSERT INTO batches(sales,refunds,checked,differences,operator) VALUES(?,?,?,?,?)',
+                                    (sales, refunds, len(rows), len(rows)-len(matched), actor)).lastrowid
+            for row, result in checks:
+                self.db.execute('UPDATE payments SET batch=?,receipt=? WHERE id=?',
+                                (batch if result == 'committed' else None, result, row['id']))
+            self.event(actor, '账本对账', batch, 'finance')
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        return self.one('SELECT * FROM batches WHERE id=?', batch)
+
+    def employee(self, actor, action, body):
+        roles = self.cfg['staff'].get(actor, [])
+        require({'freeze':'risk', 'unfreeze':'risk'}.get(action, action) in roles, '当前岗位无操作权限', 403)
+        if action in ('merchant', 'application'):
+            return self.review(actor, action, body)
+        if action in ('risk', 'refund'):
+            row = self.payment(identifier(body))
+            require((row['kind'] == 'refund') == (action == 'refund'))
+            require(type(body.get('approve')) is bool)
+            if row['status'] == 'pending' and body['approve']:
+                return self.send(actor, row)
+            require(row['status'] == ('requested' if action == 'refund' else 'review'))
+            status = 'pending' if body['approve'] else 'declined'
+            self.db.execute('UPDATE payments SET status=? WHERE id=?', (status, row['id']))
+            self.event(actor, ('退款' if action == 'refund' else '风险复核') +
+                       ('通过' if body['approve'] else '拒绝'), row['id'])
+            return self.send(actor, self.payment(row['id']))
+        if action in ('freeze','unfreeze'):
+            key = field(body, 'account')
+            require(key in self.wallets, '账户不存在', 404)
+            if action == 'freeze':
+                self.db.execute('INSERT OR REPLACE INTO blocked(id,reason) VALUES(?,?)', (key, field(body, 'reason')))
+            else:
+                self.db.execute('DELETE FROM blocked WHERE id=?', (key,))
+            self.event(actor, '暂停账户' if action == 'freeze' else '恢复账户', key)
+            return {'account': key}
+        if action == 'support':
+            reply = field(body, 'reply', 300)
+            case = self.one('SELECT * FROM cases WHERE id=?', body.get('ticket'))
+            require(not case['reply'])
+            self.peers.resolve(case['id'], reply)
+            self.db.execute('UPDATE cases SET reply=?,handler=? WHERE id=?', (reply,actor,case['id']))
+            self.event(actor, '回复并解决工单', case['id'], 'support')
+            return {'ticket': case['id']}
+        if action == 'reconcile':
+            return self.reconcile(actor)
+        raise Problem('无此业务', 404)

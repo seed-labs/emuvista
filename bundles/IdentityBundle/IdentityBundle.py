@@ -98,6 +98,9 @@ class IdentityBundle(ContainerBundle):
     def registerEmployeeConsumer(self, name, source, configuration):
         self._consumers[name] = {'source': str(source), 'configuration': configuration}
 
+    def getEmployeeConsumerConnection(self, name):
+        return dict(self._consumers[name]['configuration'])
+
     def configure(self):
         if self._configured:
             return

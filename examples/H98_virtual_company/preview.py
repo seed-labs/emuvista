@@ -13,11 +13,11 @@ WORKSTATIONS = {
     10900: 'as163h-remote_employee-10.163.0.31',
     10901: 'as164h-admin-10.164.40.10',
 }
-WEB_PORTS = {name + '.company.com': 80 for name in (
-    'www', 'jobs', 'portal', 'login', 'erp', 'cloud', 'projects', 'helpdesk', 'knowledge',
+WEB_PORTS = {name + '.company.com': (80,) for name in (
+    'www', 'jobs', 'portal', 'ops', 'login', 'erp', 'cloud', 'projects', 'helpdesk', 'knowledge',
 )}
-WEB_PORTS.update({'chat.company.com': 443, 'developers.company.com': 9443,
-                  'audit.company.com': 3000})
+WEB_PORTS.update({'chat.company.com': (443,), 'developers.company.com': (9443, 8243),
+                  'audit.company.com': (3000,)})
 
 
 async def destination(reader, writer):
@@ -31,7 +31,7 @@ async def destination(reader, writer):
         length = (await reader.readexactly(1))[0]
         host = (await reader.readexactly(length)).decode('ascii').lower()
         port = int.from_bytes(await reader.readexactly(2), 'big')
-        if WEB_PORTS.get(host) == port:
+        if port in WEB_PORTS.get(host, ()):
             return host, str(port)
     writer.write(b'\x05\x02\x00\x01' + bytes(6))
 

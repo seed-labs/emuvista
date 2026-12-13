@@ -1,0 +1,15 @@
+{
+  "code": "DEMO",
+  "staff": {
+    "emp0001": ["merchant", "application", "risk", "support"],
+    "emp0002": ["support"],
+    "emp0003": ["refund", "reconcile", "risk"],
+    "admin": ["merchant", "application", "support", "risk", "refund", "reconcile"]
+  },
+  "wallets": [
+    {"key": "lin", "name": "林一", "email": "lin@wallet.test", "balance": 1280, "type": "personal"},
+    {"key": "yu", "name": "俞晴", "email": "yu@wallet.test", "balance": 600, "type": "personal"},
+    {"key": "tea", "name": "湖畔茶铺", "email": "tea@wallet.test", "balance": 200, "type": "store", "category": "茶饮"},
+    {"key": "books", "name": "云栖书屋", "email": "books@wallet.test", "balance": 0, "type": "store", "category": "零售"}
+  ]
+}

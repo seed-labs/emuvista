@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the access matrix and a native leave-approval flow on a running H98."""
+"""Verify H98 connectivity, leave approvals and optional commerce workflows."""
 
 import argparse
 import json
@@ -15,8 +15,11 @@ OFFICE = 'hnode_164_office_employee'
 ADMIN = 'hnode_164_admin'
 CLOUD = 'hnode_164_cloud'
 PORTAL = 'http://portal.company.com/'
+OPERATIONS = 'http://ops.company.com/'
+WALLET = 'http://www.company.com/wallet/'
 LOGIN = 'http://login.company.com/realms/company/.well-known/openid-configuration'
 DEVELOPER_PORTAL = 'https://developers.company.com:9443/devportal'
+DIRECTORY = 'https://developers.company.com:8243/merchant-directory/1.0.0/stores'
 AUDIT_HEALTH = 'http://audit.company.com:3000/api/health'
 
 
@@ -26,10 +29,10 @@ class Demo:
         if project:
             self.compose.extend(['-p', project])
 
-    def run(self, service, *arguments, input_data=None):
+    def run(self, service, *arguments, input_data=None, timeout=90):
         return subprocess.run(
             [*self.compose, 'exec', '-T', service, *arguments], input=input_data,
-            text=True, capture_output=True, timeout=90,
+            text=True, capture_output=True, timeout=timeout,
         )
 
     def curl(self, service, url, *arguments):
@@ -51,10 +54,20 @@ class Demo:
                 return self.require(result, f'{service} could not reach {url}')
             sleep(3)
 
+    def check_workspace(self):
+        result = subprocess.run([*self.compose, 'wait', 'company-commerce-initialize'],
+                                text=True, capture_output=True, timeout=600)
+        self.require(result, 'Workspace setup failed. Check logs for company-commerce-initialize')
+        print('PASS: handbook, project tasks, shared file and API initialization')
+
 
 def check_network(demo):
     website = 'http://www.company.com/'
     home = demo.ready(VISITOR, website)
+    assert 'href="/wallet/"' in home and '支付钱包' in demo.ready(VISITOR, WALLET)
+    assert len(json.loads(demo.ready(VISITOR, WALLET + 'profiles'))) >= 4
+    assert 'login.company.com' in demo.ready(REMOTE, OPERATIONS)
+    demo.ready(OFFICE, OPERATIONS)
     assert '蚂蚁集团' in home and '非官方演示环境' in home
     for path, heading in (
         ('alipay/', '支付宝服务目录'), ('merchant/', '支付宝商家平台'),
@@ -78,10 +91,13 @@ def check_network(demo):
 
     demo.ready(OFFICE, DEVELOPER_PORTAL)
     demo.ready(REMOTE, DEVELOPER_PORTAL)
+    check_directory(demo)
     assert json.loads(demo.ready(ADMIN, AUDIT_HEALTH))['database'] == 'ok'
     # Confirm the private applications are up before treating blocked access as a pass.
     for service, url in (
-        (VISITOR, PORTAL), (VISITOR, LOGIN), (VISITOR, DEVELOPER_PORTAL),
+        (VISITOR, 'http://10.164.30.130:2025/'), (OFFICE, 'http://10.164.30.130:2025/'),
+        (VISITOR, PORTAL), (VISITOR, OPERATIONS), (VISITOR, LOGIN), (VISITOR, DEVELOPER_PORTAL),
+        (VISITOR, DIRECTORY),
         ('hnode_164_website', PORTAL), (OFFICE, AUDIT_HEALTH), (REMOTE, AUDIT_HEALTH),
     ):
         result = demo.curl(service, url)
@@ -95,19 +111,27 @@ def check_network(demo):
     print('PASS: eight public pages, recruitment redirect, office and VPN access, private LAN boundaries')
 
 
+def check_directory(demo):
+    shops = json.loads(demo.ready(VISITOR, WALLET + 'stores'))['stores']
+    for service in (OFFICE, REMOTE):
+        assert json.loads(demo.ready(service, DIRECTORY))['stores'] == shops, service
+    print('PASS: developer gateway matches wallet directory over office and VPN')
+    return shops
+
+
 def check_applications(demo):
     portal = demo.ready(OFFICE, PORTAL)
-    for url in ('http://login.company.com/realms/company/account/', 'http://erp.company.com/hrms',
+    for url in (OPERATIONS, 'http://login.company.com/realms/company/account/', 'http://erp.company.com/hrms',
                 'http://erp.company.com/app/leave-application', 'http://erp.company.com/app/expense-claim',
                 'http://erp.company.com/app/job-opening', 'http://erp.company.com/app/task',
                 'http://erp.company.com/app/customer', 'http://erp.company.com/app/payment-entry',
                 'http://cloud.company.com',
                 'https://chat.company.com', 'http://knowledge.company.com',
                 'http://projects.company.com', 'http://helpdesk.company.com',
-                DEVELOPER_PORTAL, 'https://developers.company.com:9443/publisher'):
+                DIRECTORY, DEVELOPER_PORTAL, 'https://developers.company.com:9443/publisher'):
         assert f'href="{url}"' in portal, f'Employee portal is missing {url}'
         demo.ready(OFFICE, url)
-    for url in ('http://projects.company.com/', 'http://helpdesk.company.com/'):
+    for url in (OPERATIONS, 'http://projects.company.com/', 'http://helpdesk.company.com/'):
         result = demo.curl(OFFICE, url, '-o', '/dev/null', '-w', '%{url_effective}')
         destination = demo.require(result, f'Could not follow the redirect for {url}')
         assert destination.startswith('http://login.company.com/realms/company/'), destination
@@ -136,11 +160,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=Path('output'))
     parser.add_argument('--project', help='Compose project name, if explicitly set at startup')
+    parser.add_argument('--commerce', action='store_true', help='Exercise wallet, refund, reconciliation and GLPI using simulated funds')
     parser.add_argument('--skip-leave', action='store_true', help='Repeat the checks without creating a leave application')
     args = parser.parse_args()
     demo = Demo(args.output / 'docker-compose.yml', args.project)
     check_network(demo)
     check_applications(demo)
+    if args.commerce:
+        demo.check_workspace()
+        scenario = (HERE / 'commerce_workflow.py').read_text()
+        report = demo.require(demo.run(OFFICE, 'python3', '-', input_data=scenario, timeout=240),
+                              'Commerce workflow failed').strip()
+        print(report)
+        assert any(shop['id'] == 'books' for shop in check_directory(demo))
+        marker = report.split()[-1]
+        deadline = monotonic() + 45
+        while True:
+            logs = demo.curl(ADMIN, 'http://10.164.40.21:3100/loki/api/v1/query_range', '-G',
+                             '--data-urlencode', 'query={job="company_operations"} |= "' + marker + '"')
+            if logs.returncode == 0 and json.loads(logs.stdout)['data']['result']:
+                break
+            if monotonic() >= deadline:
+                raise RuntimeError('No payment event in Loki')
+            sleep(2)
+        print('PASS: operation recorded in audit store')
     if args.skip_leave:
         return
     scenario = (HERE / 'leave_workflow.py').read_text()

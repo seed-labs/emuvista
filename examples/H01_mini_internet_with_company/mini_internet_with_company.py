@@ -80,9 +80,19 @@ def _dns_traffic(source):
             for protocol in ('udp', 'tcp')]
 
 
-def _site(website, host_port):
+def _site(website, host_port, wallet):
     website.addSoftware('nginx')
-    website.setFile('/etc/nginx/sites-enabled/default', """server {
+    wallet_proxy = ''
+    if wallet:
+        wallet_proxy = f"""
+    location = /wallet {{ return 302 /wallet/; }}
+    location /wallet/ {{
+        proxy_pass http://{wallet}:8090/;
+        proxy_read_timeout 90s;
+        client_max_body_size 16k;
+    }}
+"""
+    config = """server {
     listen 80 default_server;
     server_name _;
     absolute_redirect off;
@@ -90,8 +100,8 @@ def _site(website, host_port):
     index index.html;
     location = /jobs { return 302 /jobs/; }
     location / { try_files $uri $uri/ =404; }
-}
-""")
+""" + wallet_proxy + "}\n"
+    website.setFile('/etc/nginx/sites-enabled/default', config)
     public = HERE / 'public'
     layout = Template((public / 'layout.html').read_text())
     pages = {'/': '集团首页', '/alipay/': '个人服务', '/merchant/': '商家平台',
@@ -102,6 +112,8 @@ def _site(website, host_port):
             f'<a href="{url}"' + (' aria-current="page"' if url == path else '') + f'>{label}</a>'
             for url, label in pages.items())
         content = (public / path.strip('/') / 'index.html').read_text()
+        if wallet:
+            navigation += '<a href="/wallet/">体验钱包</a>'
         website.setFile(f'/srv/company-public{path}index.html',
                         layout.substitute(title=title, navigation=navigation, content=content))
     website.setFile('/srv/company-public/site.css', (public / 'site.css').read_text())
@@ -110,7 +122,7 @@ def _site(website, host_port):
         website.addPort(f'127.0.0.1:{host_port}', 80)
 
 
-def build_emulator(*, public_port=None, application_rules=()):
+def build_emulator(*, public_port=None, application_rules=(), wallet=None):
     """Return H00 with a company AS and optional service-specific core rules."""
     emu = build_internet(internet_egress=False)
     base = emu.getLayer('Base')
@@ -156,7 +168,12 @@ def build_emulator(*, public_port=None, application_rules=()):
         for zone in ('applications', 'office', 'management')
         for rule in _dns_traffic(ZONES[zone])
     ]
+    wallet_route = []
+    if wallet:
+        wallet = str(IPv4Network(wallet).network_address)
+        wallet_route = [f'-s {address("dmz", 10)} -d {wallet} -p tcp --dport 8090']
     _firewall(edge, [
+        *(f'-i dmz -o edge_link {rule}' for rule in wallet_route),
         f'-i ix104 -o dmz -d {address("dmz", 10)} -p tcp --dport 80',
         f'-i ix104 -o remote_access -d {address("remote_access", 10)} -p udp --dport 1194',
         f'-i remote_access -o edge_link -s {VPN_NETWORK} -d {ZONES["applications"]}',
@@ -167,6 +184,7 @@ def build_emulator(*, public_port=None, application_rules=()):
         f'-i edge_link -o dmz -s {ZONES["office"]} -d {address("dmz", 10)} -p tcp --dport 80',
     ], local_rules=['-i ix104 -s 10.104.0.12 -p tcp --dport 179'], source_nat=dns_nat)
     _firewall(core, [
+        *(f'-i edge_link -o applications {rule}' for rule in wallet_route),
         f'-i office -o applications -s {ZONES["office"]} -p tcp -m multiport --dports 80,443',
         f'-i edge_link -o applications -s {VPN_NETWORK} -p tcp -m multiport --dports 80,443',
         f'-i applications -o data -s {ZONES["applications"]} -d {ZONES["data"]}',
@@ -181,7 +199,7 @@ def build_emulator(*, public_port=None, application_rules=()):
     _firewall(vpn, [
         f'-i company-tun -o remote_access -s {VPN_NETWORK} -d {ZONES["applications"]}',
     ], local_rules=[f'-i remote_access -d {address("remote_access", 10)} -p udp --dport 1194'])
-    _site(website, public_port)
+    _site(website, public_port, wallet)
     zone = host_zone(emu, COMPANY_DOMAIN)
     for host, ip in (('@', address('dmz', 10)), ('www', address('dmz', 10)),
                      ('jobs', address('dmz', 10)), ('vpn', address('remote_access', 10))):

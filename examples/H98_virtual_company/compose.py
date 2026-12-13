@@ -3,6 +3,7 @@
 from hashlib import sha256
 from pathlib import Path
 import shutil
+import subprocess
 from uuid import uuid4
 
 import yaml
@@ -12,11 +13,24 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _local_images():
-    for group in ('identity', 'workchat'):
+    for group in ('identity', 'workchat', 'ant-wallet', 'payment'):
         folder = ROOT / 'docker_images' / group
         manifest = yaml.safe_load((folder / 'compose.yml').read_text())
         for service in manifest['services'].values():
+            if group == 'payment':
+                # Reuse H20's packaged backends when available. A clean machine
+                # can build them from the same recipes in a single Compose build.
+                if service['build'] == './payment-app' or _cached_image(service['image']):
+                    continue
             yield service['image'], folder / service['build']
+
+
+def _cached_image(reference):
+    try:
+        return subprocess.run(['docker', 'image', 'inspect', reference], timeout=8,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def _use_base_image(service, image, body):
@@ -69,6 +83,8 @@ def prepare_compose(output):
     aliases = {p.name: p.read_text().strip() for p in dummies.iterdir()}
     for name in aliases:
         del services[name]
+    # The H98 frontend only serves built assets. It needs no payment import files.
+    services['company-payment-app'].pop('volumes', None)
     local = dict(_local_images())
     # Recompiling replaces bind-mounted files and may allocate new databases.
     # Recreate their consumers too, even if their own compose fields are unchanged.
@@ -93,13 +109,14 @@ def prepare_compose(output):
         elif base in local:
             # Build the repository's local base as part of the final image.
             source = local[base]
-            shutil.copytree(source, context, dirs_exist_ok=True, ignore=shutil.ignore_patterns('Dockerfile'))
+            shutil.copytree(source, context, dirs_exist_ok=True, ignore=shutil.ignore_patterns('Dockerfile', 'dist', 'node_modules'))
             first = (source / 'Dockerfile').read_text().rstrip()
         else:
             continue
         recipe = first + '\n' + body
         # A transient mirror error should not abort all parallel node builds.
-        recipe = recipe.replace('apt-get ', 'apt-get -o Acquire::Retries=5 ')
+        for operation in ('update', 'install'):
+            recipe = recipe.replace('apt-get ' + operation, 'apt-get -o Acquire::Retries=5 ' + operation)
         if name == 'hnode_164_cloud':
             recipe = _cached_downloads(context, recipe)
         dockerfile.write_text(recipe)

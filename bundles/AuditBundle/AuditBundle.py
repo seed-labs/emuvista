@@ -41,6 +41,15 @@ loki.source.syslog "company" {{
   }}
   forward_to = [loki.write.company.receiver]
 }}
+loki.source.syslog "operations" {{
+  listener {{
+    address = "0.0.0.0:1515"
+    protocol = "udp"
+    syslog_format = "rfc3164"
+    labels = {{ job = "company_operations" }}
+  }}
+  forward_to = [loki.write.company.receiver]
+}}
 loki.write "company" {{
   endpoint {{
     url = "{loki_url}/loki/api/v1/push"
