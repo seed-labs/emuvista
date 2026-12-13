@@ -1,11 +1,153 @@
 # EmuVistaSim
 
-EmuVistaSim installs a multiplayer Python simulation on a SEED host. The service owns the world model, resident command and state APIs, the `game.command` tool, and the optional host-side UnrealCV bridge.
+EmuVistaSim runs a multiplayer Python world, with optional SEED deployment and Unreal Engine integration.
+
+- [`world/`](world/) contains the map, players, interactions, chat and HTTP server. Run `python3 world/server.py --map MAP.json --agents ROSTER.json` from this directory with Python 3.10 or later. The base world uses only the standard library. A minimal local roster is `[{"id":"alice","name":"Alice","address":"127.0.0.1"}]`.
+- [`tools/game/handlers.py`](tools/game/handlers.py) calls the resident’s [Payment tools](../../bundles/PaymentBundle/tools/) to pay for an item and verify the transfer receipt.
+- [`plugins/ue/`](plugins/ue/) contains UE position exchange, walking updates, the UnrealCV client and the Windows launcher. Only the Windows environment needs the [client dependencies](plugins/ue/requirements.txt). Without this plugin the Python world moves players directly to their destinations.
+- [`EmuVistaSimService.py`](EmuVistaSimService.py) declares the SEED layer dependencies and creates an `EmuVistaSimServer` for each virtual node.
+- [`EmuVistaSimServer.py`](EmuVistaSimServer.py) configures the node, installs the world and selected plugins, and sets the startup command for [`world/server.py`](world/server.py). [`tools/game/`](tools/game/) exposes the resident command API to agents.
+
+## SEED deployment
 
 - Import `EmuVistaSim` from `services.EmuVistaSim`. Call `install(vnode)` and bind the vnode to an emulator host.
 - On the returned server, call `setMap(path)` to use your map with the built-in server, or `setWorldDirectory(path)` to mount a custom implementation read-only.
 - `setResidents(roster)` registers resident IDs, names and network addresses. `setHostname(address)` configures the game URL exported by `agents.addToolsFrom(server)`.
 - Resident nodes use port 8088 for `/join` and `/command`. `enableHostAccess(port)` publishes the state API on loopback (default 8090).
-- `enableUEBridge()` returns the key for `host/unrealcv_bridge.py`. The bridge accepts `--state-url`, `--ue-port` and `--key-file`.
+- Call `connectPayment(payment, wallets)` before `agents.addToolsFrom(game)`. Map resident IDs to public Payment account IDs in `wallets`. Install the Payment tools with `agents.addToolsFrom(payment)` and allow `payment.balance`, `payment.transfer` and `payment.receipt`.
+- Place a register (local ID or type `checkout`) in the same room as the listings. Set each listing’s `owner` to a unique resident name and `price_minor` to 1–10,000 USD cents. In spatial rooms, `buy <item ID>` waits for the buyer to walk within 1.5 m of the register. Virtual rooms only require the buyer to be in the room.
+- The register supplies the seller, price and transfer UUID. The agent tool checks the committed receipt against the UUID, payer, payee, amount and currency before calling `/purchase/confirm`. The game trusts the deployed tool with a shared confirmation token and delivers once per pending transfer. This flow is for trusted simulation nodes. The game has no independent access to the wallet ledger.
+- The UE bridge keeps residents visible outdoors and inside `SpatialRoom` volumes. Legacy `Room` interiors are virtual. Leaving a virtual interior respawns the resident at the building entrance.
+- Call `enableUEBridge()` to install the server side of the plugin and obtain a key for [`plugins/ue/unrealcv_bridge.py`](plugins/ue/unrealcv_bridge.py). The client accepts `--state-url`, `--ue-port` and `--key-file`. A standalone server can enable the same plugin with `--ue-key-file` when `plugins/` is beside `world/`.
+
+Use `game.command` with `say <message>` to speak a single line of up to 120 characters. Only listeners within 10 m at that instant can hear it. Both players must be outdoors or in the same room. New speech is delivered in the next ordinary command’s `heard` array. `listen` returns the last ten messages received by this player and `look` lists who can currently hear them. The authenticated UE bridge displays the latest line above each visible speaker for six seconds.
 
 The [E20_emuvistasim experiment](../../experiments/E20_emuvistasim/README.md) includes the topology, sample map, generator, browser preview and monitor.
+
+## Map objects
+
+Use the [public imports](world/map_objects/__init__.py) to define buildings directly in Python, load a prefab or select items by catalog ID. Each placement produces a `Building` or `Item` with its own state.
+
+```python
+from services.EmuVistaSim.world.map_objects import BuildingAsset, ItemAsset, Room, Supermarket
+
+hall = BuildingAsset(name="社区活动中心", width=8, depth=6, count=1, rooms=(Room("main", "大厅"),))
+market = Supermarket.load(min_count=1, max_count=2, layout="random")
+benches = ItemAsset.load("bench", count=3)
+```
+
+| Directory | Responsibility | Examples |
+| --- | --- | --- |
+| [`models/`](world/map_objects/models/) | Objects in the running world, their state and interactions | `building.py`, `room.py`, `item.py`, `player.py` |
+| [`models/items/`](world/map_objects/models/items/) | Subclasses of `Item` | [`CashRegister`](world/map_objects/models/items/cash_register.py) |
+| [`assets/`](world/map_objects/assets/) | Reusable asset definitions and catalog loading | `building_asset.py`, `item_asset.py` |
+| [`assets/catalog/`](world/map_objects/assets/catalog/) | Item templates grouped by category | `items/furniture.json`, `items/groceries.json` |
+| [`prefabs/`](world/map_objects/prefabs/) | Complete presets with fixtures, layouts and configuration methods | [`supermarket/`](world/map_objects/prefabs/supermarket/) |
+| [`generation/`](world/map_objects/generation/) | Seeded road layout and placement algorithms | `roads.py`, `buildings.py`, `items.py` |
+
+The [room module](world/map_objects/models/room.py) defines both `Room` and its subclass `SpatialRoom`. The map loader recognizes a spatial room by `kind="spatial"` and an unpriced cash register by `type="checkout"` or a local ID such as `checkout` or `checkout_2`. The explicit type takes precedence. In Python, use `CashRegister("counter", "收银台", Transform((3, 2, 0)))` to create a register with a custom ID. The object supports inspection and custom actions even when Payment is disabled.
+
+### Object IDs and movement
+
+Use `Room(name="阅览室", items=[Item(name="书"), Item(name="书")])` to let the map assign IDs. Room IDs are unique within their building, and item IDs are unique across the map, including the initial inventory. With no other books, the two IDs are `书` and `书_2`. Allocation is deterministic for a given input and ordering. Explicit IDs take priority. Duplicate ordinary item IDs receive suffixes. Repeated explicit room IDs and duplicate preset fixture IDs in a spatial room raise an error.
+
+After placement, use `destination.add_item(source.remove_item(item.id))` to transfer the same instance. Its ID stays reserved while it is carried or detached. Saving a map stores the assigned IDs. Generating a new map with a different order can change the numbering.
+
+A preset fixture's `code` selects the UE component within its room. A product's `code` is the local argument to `buy`. Both are independent of the map-wide item ID. Two stores can each offer `buy apple`. Each purchased unit receives a fresh ID based on its payment transfer.
+
+### Adding a building
+
+For an ordinary building, define the rooms and furnishings in the experiment.
+
+```python
+from services.EmuVistaSim.world.map_objects import BuildingAsset, Item, Room
+
+clinic = BuildingAsset(
+    name="社区诊所", width=8, depth=6, count=1,
+    rooms=(Room(name="候诊室", items=[Item(name="候诊椅")]),),
+)
+```
+
+Each placement has independent rooms and items. Coordinates in a template are local to the building. The room's `placed()` method transforms spatial coordinates into world coordinates. The map assigns unique item IDs when it collects the placed rooms.
+
+`WorldMap.load(path)` reads JSON and passes the result to `WorldMap.from_dict(data)`. Each [map model](world/map_objects/models/) parses its own fields with `from_dict()`. Both building templates and saved buildings use `Room.from_dict()` for interiors. `Item.from_dict()` and `ItemAsset.create()` share `Item.create()` to select the item subclass.
+
+[`WorldMap.generate()`](world/world_map.py) coordinates the three generation steps. The individual entry points remain `Road.generate_roads()`, `Building.generate_buildings()` and `Item.generate_items()`. Experiment-specific owners, prices and product lists stay in the experiment.
+
+### Stocking a supermarket
+
+Load the preset, generate the map, then use [Supermarket](world/map_objects/prefabs/supermarket/supermarket.py) to stock a particular store. The [template](world/map_objects/prefabs/supermarket/template.json) supplies the UE blueprint, room bounds, register and display positions.
+
+`Supermarket.load()` returns a fresh `BuildingAsset`. The [layout](world/map_objects/prefabs/supermarket/layout.py) defaults to `random`. Use `layout="standard"` to keep the template coordinates or `layout="compact"` for one fridge and one stocked shelf. Existing calls to `BuildingAsset.load("supermarket", ...)` use the same preset.
+
+```python
+from services.EmuVistaSim.world.map_objects import Supermarket
+from services.EmuVistaSim.world.world_map import WorldMap
+
+template = Supermarket.load(count=1, layout="random")
+world = WorldMap.generate("街区", [template], seed=42)
+market = Supermarket(world.building("pepperlane_market"), owner="Alice")
+market.add_product(name="梨", display="produce", price=1.50, stock=20)
+market.add_product("milk", "鲜牛奶", display="fridge_1", price=2.50)
+```
+
+The owner applies to the entire store. Use `list(market.displays)` to see the available display IDs. Every layout includes `produce`, `bread`, `fridge_1` and `stock_1`. Omit the product code to derive it from the name, or pass an explicit code to keep a stable command such as `buy milk`. Explicit codes must be unique in that store. The method returns the new item with its price in cents and its display's position. Omit `stock` for unlimited supply.
+
+### Customizing instances in Python
+
+Each call to `load()` returns a separate, editable template. Use `count=1` and distinct ID prefixes when an experiment needs two specific shops. Generated IDs still receive unique suffixes when prefixes coincide.
+
+```python
+from services.EmuVistaSim.world.map_objects import Item, ItemAsset, Room, Supermarket, Transform
+from services.EmuVistaSim.world.world_map import WorldMap
+
+alice = Supermarket.load(count=1, id_prefix="alice_market")
+alice.name = "Alice 的社区超市"
+alice.owner = "Alice"
+alice.description = "开了十年的老店。"
+alice.add_room(Room("warehouse", "仓库"))
+floor = alice.get_room("sales_floor")
+floor.add_item(Item("safe", "保险柜", Transform((3, 2, 0))))
+shelf = floor.get_item("produce")
+shelf.add_item(ItemAsset.load("apple"), count=20, price=1.25)
+shelf.add_item(ItemAsset.load("banana"), count=10, price=2.50)
+
+bob = Supermarket.load(count=1, id_prefix="bob_market", owner="Bob")
+bob.description = "今天刚开业的生鲜店。"
+world = WorldMap.generate("街区", [alice, bob], seed=42)
+```
+
+Both templates and placed buildings support `get_room`, `add_room`, and `remove_room`. Rooms accept local item IDs in `get_item` and `remove_item`. Use `floor.get_items(type="shelf", owner="Alice")` to filter by type and owner. An explicit item `type` takes precedence over the local ID stem, such as `shelf` for `shelf_1`. A building owner supplies the default for its rooms and furnishings during generation. Use `shop.set_owner("Alice")` to transfer everything inside an existing shop.
+
+For per-instance randomization pass a callable as `layout`. The function receives independent rooms in local coordinates and the seeded interior RNG. Return the rooms to place. For example, the following function can be passed as `Supermarket.load(owner="Alice", count=2, layout=stock_shelves)`.
+
+```python
+def stock_shelves(rooms, rng):
+    floor = next(room for room in rooms if room.id == "sales_floor")
+    for shelf in floor.get_items(type="shelf"):
+        for code in rng.sample(["apple", "banana", "milk", "loaf", "water"], k=3):
+            shelf.add_item(ItemAsset.load(code), count=rng.randint(5, 30), price=rng.randint(100, 500) / 100)
+    return rooms
+```
+
+This callable replaces the preset layout. Products follow displays during placement. Generated maps store ordinary room items at their final coordinates. Prices use USD with up to two decimal places. Set `count` to limit the units for sale, or omit it for unlimited supply. A pending purchase reserves a unit. Retrying it checks the existing transfer UUID first. Stock and reservations live in the game session.
+
+### Item commands
+
+Use `@item.action("open")` to register a command on a particular object. A callback receives the player, the actual target instance and the world. It returns an `ActionResult` or a string. Commands appear in `look` and `inspect` and use the same approach and proximity checks as other physical interactions.
+
+Handlers are Python code and stay out of map JSON. To bind them after loading a map, put `setup(world)` in a trusted Python file. The loader provides `ActionResult` in that file's globals. This example adds a session-only open state to Alice’s safe.
+
+```python
+def setup(world):
+    safe = world.building("alice_market").get_room("sales_floor").get_item("safe")
+
+    @safe.action("open")
+    def open_safe(player, item, world):
+        if player.name != item.owner:
+            return ActionResult("denied", "这只保险柜只对店主开放。")
+        item.is_open = True
+        return ActionResult("completed", "保险柜已打开。")
+```
+
+Install the file with `server.setActions(path)` or pass `--actions PATH` to the built-in server. Keep callbacks short because they run under the world lock.

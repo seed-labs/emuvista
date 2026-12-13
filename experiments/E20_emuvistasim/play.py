@@ -14,8 +14,8 @@ sys.path.insert(0, str(HERE.parents[1]))
 from services.EmuVistaSim.world.server import ResponseHandler, load_game, render_players_map
 
 
-def game_handler(path: Path):
-    world, player = load_game(path)
+def game_handler(path: Path, actions: Path | None = None):
+    world, player = load_game(path, actions)
     page = Template(Path(__file__).with_name("play.html").read_text(encoding="utf-8"))
     history = deque([("look", player.look(world))], maxlen=30)
     lock = Lock()
@@ -66,10 +66,11 @@ def game_handler(path: Path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--map", type=Path, default=HERE / "map.json")
+    parser.add_argument("--actions", type=Path, help="Trusted Python file defining setup(world)")
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8088)
     args = parser.parse_args()
-    with ThreadingHTTPServer((args.bind, args.port), game_handler(args.map)) as server:
+    with ThreadingHTTPServer((args.bind, args.port), game_handler(args.map, args.actions)) as server:
         print(f"游戏页面：http://{args.bind}:{server.server_port}/", flush=True)
         server.serve_forever()
 

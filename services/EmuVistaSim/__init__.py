@@ -1,11 +1,12 @@
 """SEED service and standalone Python clients for a shared game world."""
 
-__all__ = ['EmuVistaSimServer', 'EmuVistaSim']
-
-
-def __getattr__(name):
-    # Windows runs the UE bridge and map utilities without a SEED installation.
-    if name in __all__:
-        from .layer import EmuVistaSimServer, EmuVistaSim
-        return {'EmuVistaSimServer': EmuVistaSimServer, 'EmuVistaSim': EmuVistaSim}[name]
-    raise AttributeError(name)
+try:
+    from .EmuVistaSimService import EmuVistaSim
+    from .EmuVistaSimServer import EmuVistaSimServer
+except ModuleNotFoundError as exc:
+    # The UE bridge and map utilities also run without SEED.
+    if exc.name != 'seedemu':
+        raise
+    __all__ = []
+else:
+    __all__ = ['EmuVistaSimServer', 'EmuVistaSim']

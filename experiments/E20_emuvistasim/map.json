@@ -262,16 +262,16 @@
   "buildings": [
     {
       "id": "building_1",
-      "name": "书店",
+      "name": "住宅楼",
       "transform": {
         "base_center": [
-          8.0,
-          -10.0,
+          -28.0,
+          11.0,
           0.0
         ],
         "rotation": {
           "pitch": 0,
-          "yaw": 90.0,
+          "yaw": 270.0,
           "roll": 0
         },
         "scale": [
@@ -280,32 +280,68 @@
           1.0
         ]
       },
-      "description": "橱窗里陈列着新到的书。",
+      "description": "一排阳台朝向街道。",
       "footprint": [
         [
-          -4.0,
-          -3.0
+          -5.0,
+          -6.0
         ],
         [
-          4.0,
-          -3.0
+          5.0,
+          -6.0
         ],
         [
-          4.0,
-          3.0
+          5.0,
+          6.0
         ],
         [
-          -4.0,
-          3.0
+          -5.0,
+          6.0
         ]
-      ]
+      ],
+      "rooms": [
+        {
+          "id": "门厅",
+          "name": "门厅",
+          "items": [
+            {
+              "id": "信箱",
+              "name": "信箱",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "公共客厅",
+          "name": "公共客厅",
+          "items": [
+            {
+              "id": "沙发",
+              "name": "沙发",
+              "pickable": false,
+              "seats": 2,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        -28.0,
+        5.4,
+        0.0
+      ],
+      "owner": "public"
     },
     {
       "id": "building_2",
       "name": "住宅楼",
       "transform": {
         "base_center": [
-          20.0,
+          -28.0,
           -11.0,
           0.0
         ],
@@ -338,20 +374,56 @@
           -5.0,
           6.0
         ]
-      ]
+      ],
+      "rooms": [
+        {
+          "id": "门厅",
+          "name": "门厅",
+          "items": [
+            {
+              "id": "信箱_2",
+              "name": "信箱",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "公共客厅",
+          "name": "公共客厅",
+          "items": [
+            {
+              "id": "沙发_2",
+              "name": "沙发",
+              "pickable": false,
+              "seats": 2,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        -28.0,
+        -5.4,
+        0.0
+      ],
+      "owner": "public"
     },
     {
       "id": "building_3",
-      "name": "书店",
+      "name": "住宅楼",
       "transform": {
         "base_center": [
-          11.0,
-          10.0,
+          -51.0,
+          -28.0,
           0.0
         ],
         "rotation": {
           "pitch": 0,
-          "yaw": 270.0,
+          "yaw": 0.0,
           "roll": 0
         },
         "scale": [
@@ -360,32 +432,480 @@
           1.0
         ]
       },
-      "description": "橱窗里陈列着新到的书。",
+      "description": "一排阳台朝向街道。",
       "footprint": [
         [
-          -4.0,
-          -3.0
+          -5.0,
+          -6.0
         ],
         [
-          4.0,
-          -3.0
+          5.0,
+          -6.0
         ],
         [
-          4.0,
-          3.0
+          5.0,
+          6.0
         ],
         [
-          -4.0,
-          3.0
+          -5.0,
+          6.0
         ]
-      ]
+      ],
+      "rooms": [
+        {
+          "id": "门厅",
+          "name": "门厅",
+          "items": [
+            {
+              "id": "信箱_3",
+              "name": "信箱",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "公共客厅",
+          "name": "公共客厅",
+          "items": [
+            {
+              "id": "沙发_3",
+              "name": "沙发",
+              "pickable": false,
+              "seats": 2,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        -45.4,
+        -28.0,
+        0.0
+      ],
+      "owner": "public"
     },
     {
       "id": "building_4",
+      "name": "住宅楼",
+      "transform": {
+        "base_center": [
+          -29.0,
+          -28.0,
+          0.0
+        ],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 180.0,
+          "roll": 0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "description": "一排阳台朝向街道。",
+      "footprint": [
+        [
+          -5.0,
+          -6.0
+        ],
+        [
+          5.0,
+          -6.0
+        ],
+        [
+          5.0,
+          6.0
+        ],
+        [
+          -5.0,
+          6.0
+        ]
+      ],
+      "rooms": [
+        {
+          "id": "门厅",
+          "name": "门厅",
+          "items": [
+            {
+              "id": "信箱_4",
+              "name": "信箱",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "公共客厅",
+          "name": "公共客厅",
+          "items": [
+            {
+              "id": "沙发_4",
+              "name": "沙发",
+              "pickable": false,
+              "seats": 2,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        -34.6,
+        -28.0,
+        0.0
+      ],
+      "owner": "public"
+    },
+    {
+      "id": "pepperlane_market",
+      "name": "Pepperlane 社区超市",
+      "transform": {
+        "base_center": [
+          12.0,
+          11.0,
+          0.0
+        ],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 180.0,
+          "roll": 0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "asset_path": "/Game/Buildings/BP_Supermarket.BP_Supermarket_C",
+      "description": "入口朝向街道，门楣上写着 PEPPERLANE MARKET。",
+      "footprint": [
+        [
+          6.0,
+          -5.0
+        ],
+        [
+          6.0,
+          5.0
+        ],
+        [
+          -6.0,
+          5.0
+        ],
+        [
+          -6.0,
+          -5.0
+        ]
+      ],
+      "rooms": [
+        {
+          "id": "sales_floor",
+          "name": "营业厅",
+          "description": "玻璃门面朝街，货架之间留有通道。",
+          "items": [
+            {
+              "id": "checkout",
+              "name": "收银台",
+              "transform": {
+                "base_center": [
+                  7.7,
+                  7.725,
+                  0.01
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 180.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "description": "营业厅内用 buy 商品ID 付款，商品自动放入背包。",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "checkout"
+            },
+            {
+              "id": "produce",
+              "name": "果蔬架",
+              "transform": {
+                "base_center": [
+                  14.25,
+                  8.5,
+                  0.04
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 180.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "description": "红苹果 USD 1.25 · buy apple",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "produce"
+            },
+            {
+              "id": "bread",
+              "name": "面包架",
+              "transform": {
+                "base_center": [
+                  16.55,
+                  15.05,
+                  0.01
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 180.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "description": "全麦面包 USD 3.00 · buy loaf",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "bread"
+            },
+            {
+              "id": "fridge_1",
+              "name": "冷藏柜",
+              "transform": {
+                "base_center": [
+                  10.05,
+                  15.05,
+                  0.01
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 180.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "description": "鲜牛奶 USD 2.50 · buy milk",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "fridge_1"
+            },
+            {
+              "id": "shelf_1",
+              "name": "商品货架",
+              "transform": {
+                "base_center": [
+                  16.55,
+                  11.95,
+                  0.01
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 180.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "shelf_1"
+            },
+            {
+              "id": "stock_1",
+              "name": "货架商品",
+              "transform": {
+                "base_center": [
+                  16.55,
+                  11.61,
+                  1.0
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 180.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "description": "瓶装水 USD 1.00 · buy water",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "stock_1"
+            },
+            {
+              "id": "apple",
+              "name": "红苹果",
+              "transform": {
+                "base_center": [
+                  14.25,
+                  8.5,
+                  0.04
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 180.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "description": "来自Pepperlane 社区超市的果蔬架。",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "price_minor": 125,
+              "code": "apple"
+            },
+            {
+              "id": "loaf",
+              "name": "全麦面包",
+              "transform": {
+                "base_center": [
+                  16.55,
+                  15.05,
+                  0.01
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 180.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "description": "来自Pepperlane 社区超市的面包架。",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "price_minor": 300,
+              "code": "loaf"
+            },
+            {
+              "id": "milk",
+              "name": "鲜牛奶",
+              "transform": {
+                "base_center": [
+                  10.05,
+                  15.05,
+                  0.01
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 180.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "description": "来自Pepperlane 社区超市的冷藏柜。",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "price_minor": 250,
+              "code": "milk"
+            },
+            {
+              "id": "water",
+              "name": "瓶装水",
+              "transform": {
+                "base_center": [
+                  16.55,
+                  11.61,
+                  1.0
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 180.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "description": "来自Pepperlane 社区超市的货架商品。",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "price_minor": 100,
+              "code": "water"
+            }
+          ],
+          "owner": "Alice",
+          "kind": "spatial",
+          "bounds_min": [
+            6.0,
+            6.0,
+            0.0
+          ],
+          "bounds_max": [
+            18.0,
+            16.0,
+            4.01
+          ],
+          "entry_point": [
+            12.0,
+            7.0,
+            0.01
+          ]
+        }
+      ],
+      "entrance": [
+        12.0,
+        5.4,
+        0.0
+      ],
+      "owner": "Alice"
+    },
+    {
+      "id": "building_5",
       "name": "书店",
       "transform": {
         "base_center": [
-          20.0,
+          24.0,
           10.0,
           0.0
         ],
@@ -418,60 +938,56 @@
           -4.0,
           3.0
         ]
-      ]
-    },
-    {
-      "id": "building_5",
-      "name": "咖啡馆",
-      "transform": {
-        "base_center": [
-          30.0,
-          9.0,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 270.0,
-          "roll": 0
+      ],
+      "rooms": [
+        {
+          "id": "售书厅",
+          "name": "售书厅",
+          "items": [
+            {
+              "id": "新书架",
+              "name": "新书架",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
         },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "description": "沿街的窗边摆着几张小桌。",
-      "footprint": [
-        [
-          -3.0,
-          -4.0
-        ],
-        [
-          3.0,
-          -4.0
-        ],
-        [
-          3.0,
-          4.0
-        ],
-        [
-          -3.0,
-          4.0
-        ]
-      ]
+        {
+          "id": "阅览室",
+          "name": "阅览室",
+          "items": [
+            {
+              "id": "街区游记",
+              "name": "街区游记",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        24.0,
+        5.4,
+        0.0
+      ],
+      "owner": "public"
     },
     {
       "id": "building_6",
       "name": "书店",
       "transform": {
         "base_center": [
-          51.0,
-          -10.0,
+          50.0,
+          -31.0,
           0.0
         ],
         "rotation": {
           "pitch": 0,
-          "yaw": 90.0,
+          "yaw": 180.0,
           "roll": 0
         },
         "scale": [
@@ -498,100 +1014,56 @@
           -4.0,
           3.0
         ]
-      ]
+      ],
+      "rooms": [
+        {
+          "id": "售书厅",
+          "name": "售书厅",
+          "items": [
+            {
+              "id": "新书架_2",
+              "name": "新书架",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "阅览室",
+          "name": "阅览室",
+          "items": [
+            {
+              "id": "街区游记_2",
+              "name": "街区游记",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        45.4,
+        -31.0,
+        0.0
+      ],
+      "owner": "public"
     },
     {
       "id": "building_7",
-      "name": "书店",
-      "transform": {
-        "base_center": [
-          60.0,
-          -10.0,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 90.0,
-          "roll": 0
-        },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "description": "橱窗里陈列着新到的书。",
-      "footprint": [
-        [
-          -4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          3.0
-        ],
-        [
-          -4.0,
-          3.0
-        ]
-      ]
-    },
-    {
-      "id": "building_8",
-      "name": "书店",
-      "transform": {
-        "base_center": [
-          69.0,
-          -10.0,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 90.0,
-          "roll": 0
-        },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "description": "橱窗里陈列着新到的书。",
-      "footprint": [
-        [
-          -4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          3.0
-        ],
-        [
-          -4.0,
-          3.0
-        ]
-      ]
-    },
-    {
-      "id": "building_9",
       "name": "咖啡馆",
       "transform": {
         "base_center": [
-          49.0,
-          9.0,
+          31.0,
+          -30.0,
           0.0
         ],
         "rotation": {
           "pitch": 0,
-          "yaw": 270.0,
+          "yaw": 0.0,
           "roll": 0
         },
         "scale": [
@@ -618,14 +1090,530 @@
           -3.0,
           4.0
         ]
-      ]
+      ],
+      "rooms": [
+        {
+          "id": "客座区",
+          "name": "客座区",
+          "description": "窗边摆着小桌。",
+          "items": [
+            {
+              "id": "饮品单",
+              "name": "饮品单",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "吧台间",
+          "name": "吧台间",
+          "description": "空气里有烘焙的香味。",
+          "items": [
+            {
+              "id": "咖啡机",
+              "name": "咖啡机",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        34.6,
+        -30.0,
+        0.0
+      ],
+      "owner": "public"
     },
     {
-      "id": "building_10",
+      "id": "building_8",
+      "name": "咖啡馆",
+      "transform": {
+        "base_center": [
+          10.0,
+          -9.0,
+          0.0
+        ],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 90.0,
+          "roll": 0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "description": "沿街的窗边摆着几张小桌。",
+      "footprint": [
+        [
+          -3.0,
+          -4.0
+        ],
+        [
+          3.0,
+          -4.0
+        ],
+        [
+          3.0,
+          4.0
+        ],
+        [
+          -3.0,
+          4.0
+        ]
+      ],
+      "rooms": [
+        {
+          "id": "客座区",
+          "name": "客座区",
+          "description": "窗边摆着小桌。",
+          "items": [
+            {
+              "id": "饮品单_2",
+              "name": "饮品单",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "吧台间",
+          "name": "吧台间",
+          "description": "空气里有烘焙的香味。",
+          "items": [
+            {
+              "id": "咖啡机_2",
+              "name": "咖啡机",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        10.0,
+        -5.4,
+        0.0
+      ],
+      "owner": "public"
+    },
+    {
+      "id": "building_9",
       "name": "住宅楼",
       "transform": {
         "base_center": [
-          62.0,
+          24.0,
+          -11.0,
+          0.0
+        ],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 90.0,
+          "roll": 0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "description": "一排阳台朝向街道。",
+      "footprint": [
+        [
+          -5.0,
+          -6.0
+        ],
+        [
+          5.0,
+          -6.0
+        ],
+        [
+          5.0,
+          6.0
+        ],
+        [
+          -5.0,
+          6.0
+        ]
+      ],
+      "rooms": [
+        {
+          "id": "门厅",
+          "name": "门厅",
+          "items": [
+            {
+              "id": "信箱_5",
+              "name": "信箱",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "公共客厅",
+          "name": "公共客厅",
+          "items": [
+            {
+              "id": "沙发_5",
+              "name": "沙发",
+              "pickable": false,
+              "seats": 2,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        24.0,
+        -5.4,
+        0.0
+      ],
+      "owner": "public"
+    },
+    {
+      "id": "building_10",
+      "name": "书店",
+      "transform": {
+        "base_center": [
+          49.0,
+          -10.0,
+          0.0
+        ],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 90.0,
+          "roll": 0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "description": "橱窗里陈列着新到的书。",
+      "footprint": [
+        [
+          -4.0,
+          -3.0
+        ],
+        [
+          4.0,
+          -3.0
+        ],
+        [
+          4.0,
+          3.0
+        ],
+        [
+          -4.0,
+          3.0
+        ]
+      ],
+      "rooms": [
+        {
+          "id": "售书厅",
+          "name": "售书厅",
+          "items": [
+            {
+              "id": "新书架_3",
+              "name": "新书架",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "阅览室",
+          "name": "阅览室",
+          "items": [
+            {
+              "id": "街区游记_3",
+              "name": "街区游记",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        49.0,
+        -5.4,
+        0.0
+      ],
+      "owner": "public"
+    },
+    {
+      "id": "pepperlane_market_2",
+      "name": "Pepperlane 社区超市",
+      "transform": {
+        "base_center": [
+          61.0,
+          -11.0,
+          0.0
+        ],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 0.0,
+          "roll": 0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "asset_path": "/Game/Buildings/BP_Supermarket.BP_Supermarket_C",
+      "description": "入口朝向街道，门楣上写着 PEPPERLANE MARKET。",
+      "footprint": [
+        [
+          6.0,
+          -5.0
+        ],
+        [
+          6.0,
+          5.0
+        ],
+        [
+          -6.0,
+          5.0
+        ],
+        [
+          -6.0,
+          -5.0
+        ]
+      ],
+      "rooms": [
+        {
+          "id": "sales_floor",
+          "name": "营业厅",
+          "description": "玻璃门面朝街，货架之间留有通道。",
+          "items": [
+            {
+              "id": "checkout_2",
+              "name": "收银台",
+              "transform": {
+                "base_center": [
+                  65.3,
+                  -7.725,
+                  0.01
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "description": "入口旁的结账柜台。",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public",
+              "code": "checkout"
+            },
+            {
+              "id": "produce_2",
+              "name": "果蔬架",
+              "transform": {
+                "base_center": [
+                  58.75,
+                  -8.5,
+                  0.04
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "public",
+              "code": "produce"
+            },
+            {
+              "id": "bread_2",
+              "name": "面包架",
+              "transform": {
+                "base_center": [
+                  62.95,
+                  -15.05,
+                  0.01
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "public",
+              "code": "bread"
+            },
+            {
+              "id": "fridge_1_2",
+              "name": "冷藏柜",
+              "transform": {
+                "base_center": [
+                  56.45,
+                  -15.05,
+                  0.01
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "public",
+              "code": "fridge_1"
+            },
+            {
+              "id": "fridge_2",
+              "name": "冷藏柜",
+              "transform": {
+                "base_center": [
+                  65.55,
+                  -15.05,
+                  0.01
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "public",
+              "code": "fridge_2"
+            },
+            {
+              "id": "shelf_1_2",
+              "name": "商品货架",
+              "transform": {
+                "base_center": [
+                  56.45,
+                  -10.75,
+                  0.01
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "public",
+              "code": "shelf_1"
+            },
+            {
+              "id": "stock_1_2",
+              "name": "货架商品",
+              "transform": {
+                "base_center": [
+                  56.45,
+                  -10.41,
+                  1.0
+                ],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [
+                  1.0,
+                  1.0,
+                  1.0
+                ]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "public",
+              "code": "stock_1"
+            }
+          ],
+          "kind": "spatial",
+          "bounds_min": [
+            55.0,
+            -16.0,
+            0.0
+          ],
+          "bounds_max": [
+            67.0,
+            -6.0,
+            4.01
+          ],
+          "entry_point": [
+            61.0,
+            -7.0,
+            0.01
+          ]
+        }
+      ],
+      "entrance": [
+        61.0,
+        -5.4,
+        0.0
+      ],
+      "owner": "public"
+    },
+    {
+      "id": "building_11",
+      "name": "住宅楼",
+      "transform": {
+        "base_center": [
+          52.0,
           11.0,
           0.0
         ],
@@ -658,55 +1646,127 @@
           -5.0,
           6.0
         ]
-      ]
-    },
-    {
-      "id": "building_11",
-      "name": "书店",
-      "transform": {
-        "base_center": [
-          50.0,
-          -29.0,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 180.0,
-          "roll": 0
+      ],
+      "rooms": [
+        {
+          "id": "门厅",
+          "name": "门厅",
+          "items": [
+            {
+              "id": "信箱_6",
+              "name": "信箱",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
         },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "description": "橱窗里陈列着新到的书。",
-      "footprint": [
-        [
-          -4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          3.0
-        ],
-        [
-          -4.0,
-          3.0
-        ]
-      ]
+        {
+          "id": "公共客厅",
+          "name": "公共客厅",
+          "items": [
+            {
+              "id": "沙发_6",
+              "name": "沙发",
+              "pickable": false,
+              "seats": 2,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        52.0,
+        5.4,
+        0.0
+      ],
+      "owner": "public"
     },
     {
       "id": "building_12",
       "name": "书店",
       "transform": {
         "base_center": [
+          64.0,
+          10.0,
+          0.0
+        ],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 270.0,
+          "roll": 0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "description": "橱窗里陈列着新到的书。",
+      "footprint": [
+        [
+          -4.0,
+          -3.0
+        ],
+        [
+          4.0,
+          -3.0
+        ],
+        [
+          4.0,
+          3.0
+        ],
+        [
+          -4.0,
+          3.0
+        ]
+      ],
+      "rooms": [
+        {
+          "id": "售书厅",
+          "name": "售书厅",
+          "items": [
+            {
+              "id": "新书架_4",
+              "name": "新书架",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "阅览室",
+          "name": "阅览室",
+          "items": [
+            {
+              "id": "街区游记_4",
+              "name": "街区游记",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        64.0,
+        5.4,
+        0.0
+      ],
+      "owner": "public"
+    },
+    {
+      "id": "building_13",
+      "name": "书店",
+      "transform": {
+        "base_center": [
           50.0,
-          -20.0,
+          -22.0,
           0.0
         ],
         "rotation": {
@@ -738,15 +1798,279 @@
           -4.0,
           3.0
         ]
-      ]
+      ],
+      "rooms": [
+        {
+          "id": "售书厅",
+          "name": "售书厅",
+          "items": [
+            {
+              "id": "新书架_5",
+              "name": "新书架",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "阅览室",
+          "name": "阅览室",
+          "items": [
+            {
+              "id": "街区游记_5",
+              "name": "街区游记",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        45.4,
+        -22.0,
+        0.0
+      ],
+      "owner": "public"
     },
     {
-      "id": "building_13",
+      "id": "building_14",
+      "name": "住宅楼",
+      "transform": {
+        "base_center": [
+          -13.0,
+          -11.0,
+          0.0
+        ],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 90.0,
+          "roll": 0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "description": "一排阳台朝向街道。",
+      "footprint": [
+        [
+          -5.0,
+          -6.0
+        ],
+        [
+          5.0,
+          -6.0
+        ],
+        [
+          5.0,
+          6.0
+        ],
+        [
+          -5.0,
+          6.0
+        ]
+      ],
+      "rooms": [
+        {
+          "id": "门厅",
+          "name": "门厅",
+          "items": [
+            {
+              "id": "信箱_7",
+              "name": "信箱",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "公共客厅",
+          "name": "公共客厅",
+          "items": [
+            {
+              "id": "沙发_7",
+              "name": "沙发",
+              "pickable": false,
+              "seats": 2,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        -13.0,
+        -5.4,
+        0.0
+      ],
+      "owner": "public"
+    },
+    {
+      "id": "building_15",
+      "name": "住宅楼",
+      "transform": {
+        "base_center": [
+          -13.0,
+          11.0,
+          0.0
+        ],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 270.0,
+          "roll": 0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "description": "一排阳台朝向街道。",
+      "footprint": [
+        [
+          -5.0,
+          -6.0
+        ],
+        [
+          5.0,
+          -6.0
+        ],
+        [
+          5.0,
+          6.0
+        ],
+        [
+          -5.0,
+          6.0
+        ]
+      ],
+      "rooms": [
+        {
+          "id": "门厅",
+          "name": "门厅",
+          "items": [
+            {
+              "id": "信箱_8",
+              "name": "信箱",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "公共客厅",
+          "name": "公共客厅",
+          "items": [
+            {
+              "id": "沙发_8",
+              "name": "沙发",
+              "pickable": false,
+              "seats": 2,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        -13.0,
+        5.4,
+        0.0
+      ],
+      "owner": "public"
+    },
+    {
+      "id": "building_16",
       "name": "书店",
       "transform": {
         "base_center": [
-          30.0,
-          -29.0,
+          90.0,
+          9.0,
+          0.0
+        ],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 180.0,
+          "roll": 0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "description": "橱窗里陈列着新到的书。",
+      "footprint": [
+        [
+          -4.0,
+          -3.0
+        ],
+        [
+          4.0,
+          -3.0
+        ],
+        [
+          4.0,
+          3.0
+        ],
+        [
+          -4.0,
+          3.0
+        ]
+      ],
+      "rooms": [
+        {
+          "id": "售书厅",
+          "name": "售书厅",
+          "items": [
+            {
+              "id": "新书架_6",
+              "name": "新书架",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "阅览室",
+          "name": "阅览室",
+          "items": [
+            {
+              "id": "街区游记_6",
+              "name": "街区游记",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        85.4,
+        9.0,
+        0.0
+      ],
+      "owner": "public"
+    },
+    {
+      "id": "building_17",
+      "name": "书店",
+      "transform": {
+        "base_center": [
+          -50.0,
+          -16.0,
           0.0
         ],
         "rotation": {
@@ -778,180 +2102,56 @@
           -4.0,
           3.0
         ]
-      ]
-    },
-    {
-      "id": "building_14",
-      "name": "书店",
-      "transform": {
-        "base_center": [
-          -29.0,
-          -10.0,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 90.0,
-          "roll": 0
+      ],
+      "rooms": [
+        {
+          "id": "售书厅",
+          "name": "售书厅",
+          "items": [
+            {
+              "id": "新书架_7",
+              "name": "新书架",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
         },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "description": "橱窗里陈列着新到的书。",
-      "footprint": [
-        [
-          -4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          3.0
-        ],
-        [
-          -4.0,
-          3.0
-        ]
-      ]
-    },
-    {
-      "id": "building_15",
-      "name": "住宅楼",
-      "transform": {
-        "base_center": [
-          -17.0,
-          -11.0,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 90.0,
-          "roll": 0
-        },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "description": "一排阳台朝向街道。",
-      "footprint": [
-        [
-          -5.0,
-          -6.0
-        ],
-        [
-          5.0,
-          -6.0
-        ],
-        [
-          5.0,
-          6.0
-        ],
-        [
-          -5.0,
-          6.0
-        ]
-      ]
-    },
-    {
-      "id": "building_16",
-      "name": "住宅楼",
-      "transform": {
-        "base_center": [
-          -29.0,
-          11.0,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 270.0,
-          "roll": 0
-        },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "description": "一排阳台朝向街道。",
-      "footprint": [
-        [
-          -5.0,
-          -6.0
-        ],
-        [
-          5.0,
-          -6.0
-        ],
-        [
-          5.0,
-          6.0
-        ],
-        [
-          -5.0,
-          6.0
-        ]
-      ]
-    },
-    {
-      "id": "building_17",
-      "name": "书店",
-      "transform": {
-        "base_center": [
-          -17.0,
-          10.0,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 270.0,
-          "roll": 0
-        },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "description": "橱窗里陈列着新到的书。",
-      "footprint": [
-        [
-          -4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          3.0
-        ],
-        [
-          -4.0,
-          3.0
-        ]
-      ]
+        {
+          "id": "阅览室",
+          "name": "阅览室",
+          "items": [
+            {
+              "id": "街区游记_7",
+              "name": "街区游记",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        -45.4,
+        -16.0,
+        0.0
+      ],
+      "owner": "public"
     },
     {
       "id": "building_18",
       "name": "书店",
       "transform": {
         "base_center": [
-          90.0,
-          11.0,
+          -50.0,
+          -49.0,
           0.0
         ],
         "rotation": {
           "pitch": 0,
-          "yaw": 180.0,
+          "yaw": 0.0,
           "roll": 0
         },
         "scale": [
@@ -978,7 +2178,43 @@
           -4.0,
           3.0
         ]
-      ]
+      ],
+      "rooms": [
+        {
+          "id": "售书厅",
+          "name": "售书厅",
+          "items": [
+            {
+              "id": "新书架_8",
+              "name": "新书架",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "阅览室",
+          "name": "阅览室",
+          "items": [
+            {
+              "id": "街区游记_8",
+              "name": "街区游记",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        -45.4,
+        -49.0,
+        0.0
+      ],
+      "owner": "public"
     },
     {
       "id": "building_19",
@@ -986,7 +2222,7 @@
       "transform": {
         "base_center": [
           -30.0,
-          -29.0,
+          -49.0,
           0.0
         ],
         "rotation": {
@@ -1018,180 +2254,48 @@
           -4.0,
           3.0
         ]
-      ]
-    },
-    {
-      "id": "building_20",
-      "name": "书店",
-      "transform": {
-        "base_center": [
-          -30.0,
-          -20.0,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 180.0,
-          "roll": 0
+      ],
+      "rooms": [
+        {
+          "id": "售书厅",
+          "name": "售书厅",
+          "items": [
+            {
+              "id": "新书架_9",
+              "name": "新书架",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
         },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "description": "橱窗里陈列着新到的书。",
-      "footprint": [
-        [
-          -4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          3.0
-        ],
-        [
-          -4.0,
-          3.0
-        ]
-      ]
-    },
-    {
-      "id": "building_21",
-      "name": "住宅楼",
-      "transform": {
-        "base_center": [
-          -51.0,
-          -26.0,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 0.0,
-          "roll": 0
-        },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "description": "一排阳台朝向街道。",
-      "footprint": [
-        [
-          -5.0,
-          -6.0
-        ],
-        [
-          5.0,
-          -6.0
-        ],
-        [
-          5.0,
-          6.0
-        ],
-        [
-          -5.0,
-          6.0
-        ]
-      ]
-    },
-    {
-      "id": "building_22",
-      "name": "书店",
-      "transform": {
-        "base_center": [
-          -50.0,
-          -14.0,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 0.0,
-          "roll": 0
-        },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "description": "橱窗里陈列着新到的书。",
-      "footprint": [
-        [
-          -4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          -3.0
-        ],
-        [
-          4.0,
-          3.0
-        ],
-        [
-          -4.0,
-          3.0
-        ]
-      ]
+        {
+          "id": "阅览室",
+          "name": "阅览室",
+          "items": [
+            {
+              "id": "街区游记_9",
+              "name": "街区游记",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [
+        -34.6,
+        -49.0,
+        0.0
+      ],
+      "owner": "public"
     }
   ],
   "items": [
     {
       "id": "item_1",
-      "name": "街边长椅",
-      "transform": {
-        "base_center": [
-          29.082298790969713,
-          -5.801779328667881,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 90.0,
-          "roll": 0
-        },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "asset_path": "/Game/Fab/Bench_Model_Free/bench_model_free/StaticMeshes/bench_model_free.bench_model_free",
-      "description": "供行人休息的长椅。",
-      "pickable": false
-    },
-    {
-      "id": "item_2",
-      "name": "街边长椅",
-      "transform": {
-        "base_center": [
-          46.46288652240827,
-          -13.35609927289854,
-          0.0
-        ],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 180.0,
-          "roll": 0
-        },
-        "scale": [
-          1.0,
-          1.0,
-          1.0
-        ]
-      },
-      "asset_path": "/Game/Fab/Bench_Model_Free/bench_model_free/StaticMeshes/bench_model_free.bench_model_free",
-      "description": "供行人休息的长椅。",
-      "pickable": false
-    },
-    {
-      "id": "item_3",
       "name": "街边长椅",
       "transform": {
         "base_center": [
@@ -1212,7 +2316,61 @@
       },
       "asset_path": "/Game/Fab/Bench_Model_Free/bench_model_free/StaticMeshes/bench_model_free.bench_model_free",
       "description": "供行人休息的长椅。",
-      "pickable": false
+      "pickable": false,
+      "seats": 2,
+      "owner": "public"
+    },
+    {
+      "id": "item_2",
+      "name": "街边长椅",
+      "transform": {
+        "base_center": [
+          45.900168415008956,
+          -50.03394375281635,
+          0.0
+        ],
+        "rotation": {
+          "pitch": 0,
+          "yaw": -180.0,
+          "roll": 0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "asset_path": "/Game/Fab/Bench_Model_Free/bench_model_free/StaticMeshes/bench_model_free.bench_model_free",
+      "description": "供行人休息的长椅。",
+      "pickable": false,
+      "seats": 2,
+      "owner": "public"
+    },
+    {
+      "id": "item_3",
+      "name": "街边长椅",
+      "transform": {
+        "base_center": [
+          31.27117488057769,
+          -45.58397849773573,
+          0.0
+        ],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 90.0,
+          "roll": 0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "asset_path": "/Game/Fab/Bench_Model_Free/bench_model_free/StaticMeshes/bench_model_free.bench_model_free",
+      "description": "供行人休息的长椅。",
+      "pickable": false,
+      "seats": 2,
+      "owner": "public"
     }
   ],
   "road_surfaces": [
@@ -1440,5 +2598,6 @@
       ],
       "width": 8
     }
-  ]
+  ],
+  "level_buildings": []
 }

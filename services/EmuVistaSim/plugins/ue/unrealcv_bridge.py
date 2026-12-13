@@ -5,29 +5,35 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import re
 import time
+from pathlib import Path
 from urllib.request import Request, urlopen
 from uuid import UUID
 
 from unrealcv import Client
-
 
 # Only actors in this namespace belong to this E20 bridge.
 AVATAR_NAME = re.compile(r'E20_[A-Za-z0-9_]{1,32}_[0-9a-f]{32}_[0-9a-f]{32}')
 MESH_PATH = re.compile(r'/Game/(?:[\w-]+/)*[\w-]+(?:\.[\w-]+)?')
 
 
-def read_agents(url):
-    with urlopen(url.rstrip('/') + '/api/agents', timeout=3) as response:
+def read_agents(url, key=None):
+    headers = {'Authorization': 'Bearer ' + key} if key else {}
+    with urlopen(Request(url.rstrip('/') + '/api/agents', headers=headers), timeout=3) as response:
         snapshot = json.load(response)
     session = UUID(snapshot['session']).hex
     if not isinstance(snapshot['agents'], list):
-        raise ValueError('Expected an EmuVistaSim agent list')
+        raise TypeError('Expected an EmuVistaSim agent list')
     avatars = {}
     for agent in snapshot['agents']:
-        identity = hashlib.sha256(agent['id'].encode()).hexdigest()[:32]
+        if agent.get('room_id') is not None and agent.get('room_kind', 'virtual') == 'virtual':
+            continue
+        identity = agent['id']
+        revision = agent.get('avatar_revision', 0)
+        if revision:
+            identity = f'{identity}\0{revision}'
+        identity = hashlib.sha256(identity.encode()).hexdigest()[:32]
         point = agent.get('position', agent['spawn_position'])
         if len(point) != 3 or not all(math.isfinite(n) for n in point):
             raise ValueError(f"Invalid spawn position for {agent['id']}")
@@ -57,29 +63,47 @@ def synchronize(client, avatars, configured, walking=False):
         configured.clear()
         raise RuntimeError('Waiting for UE Play')
     present = {name for name in objects if AVATAR_NAME.fullmatch(name)}
-    configured.intersection_update(present)
+    for name in configured.keys() - present:
+        del configured[name]
     for name in present - avatars.keys():
         request(client, f'vset /object/{name}/destroy')
-        configured.discard(name)
+        configured.pop(name, None)
     for name, agent in avatars.items():
-        if name in configured:
+        label = agent['name']
+        seat = agent.get('seated_on')
+        if seat:
+            label += f" · 坐在{seat['name']}上"
+        speech = agent.get('speech')
+        speech_id = speech['id'] if speech else None
+        old_label, old_speech = configured.get(name, (None, None))
+        if old_label == label and old_speech == speech_id:
             continue
         if name not in present:
             coords = centimeters(agent.get('position', agent['spawn_position']))
             request(client, f'vset /objects/spawn E20Avatar {name} {coords}')
-        if agent.get('mesh_path'):
+        if name not in configured and agent.get('mesh_path'):
             request(client, f"vbp {name} ApplyMesh {agent['mesh_path']}")
-        try:
-            invoke(client, name, 'SetResidentName', Name=agent['name'])
-        except RuntimeError as exc:
-            # Older UE packages can still serve position commands without nameplates.
-            message = str(exc)
-            if walking or not ("Function 'SetResidentName' was not found" in message
-                               or "No handler found for URI 'vreflect " in message):
-                raise
-            print(f"{agent['name']}: this UE build does not support nameplates.", flush=True)
-        configured.add(name)
-        print(f"{agent['name']} ({agent['id']}) -> {name}", flush=True)
+        if label != old_label:
+            try:
+                invoke(client, name, 'SetResidentName', Name=label)
+            except RuntimeError as exc:
+                # Older UE packages can still serve position commands without nameplates.
+                message = str(exc)
+                if walking or not ("Function 'SetResidentName' was not found" in message
+                                   or "No handler found for URI 'vreflect " in message):
+                    raise
+                print(f"{agent['name']}: this UE build does not support nameplates.", flush=True)
+            print(f"{agent['name']} ({agent['id']}) -> {name}", flush=True)
+        if old_speech != speech_id:
+            try:
+                invoke(client, name, 'ShowSpeech', Message=speech['text'] if speech else '',
+                       Seconds=speech['seconds'] if speech else 0, RadiusMeters=speech['radius'] if speech else 0)
+            except RuntimeError as exc:
+                if "Function 'ShowSpeech' was not found" not in str(exc):
+                    raise
+                if speech:
+                    print('This UE build does not support speech bubbles.', flush=True)
+        configured[name] = (label, speech_id)
 
 
 def centimeters(point):
@@ -109,7 +133,8 @@ def walk_command(client, actor, job):
         x, y, z = map(float, centimeters(target).split())
         answer = invoke(client, actor, 'BeginWalk', ID=job['id'], X=x, Y=y, Z=z)
         if answer['ReturnValue'] not in ('walking', 'arrived'):
-            raise RuntimeError('目标不在可行走区域或没有完整路径。')
+            point, _, _ = sample_walk(client, actor)
+            return {'id': job['id'], 'position': point, 'movement_status': 'blocked'}
     point, move_id, status = sample_walk(client, actor)
     reply = {'id': job['id'], 'position': point}
     if target is not None:
@@ -141,7 +166,7 @@ def main(*, default_key_file=None):
     parser = argument_parser(os.environ, default_key_file=default_key_file)
     args = parser.parse_args()
     client = None
-    configured = set()
+    configured = {}
     previous_error = None
     next_scan = next_progress = 0
     session = key = None
@@ -156,7 +181,9 @@ def main(*, default_key_file=None):
                     configured.clear()
                     next_scan = 0
                 if time.monotonic() >= next_scan:
-                    current, avatars, commands_enabled, walking = read_agents(args.state_url)
+                    if session is None and args.key_file.is_file():
+                        key = args.key_file.read_text().strip()
+                    current, avatars, commands_enabled, walking = read_agents(args.state_url, key)
                     if session != current:
                         replies.clear()
                         key = args.key_file.read_text().strip() if commands_enabled else None
@@ -170,15 +197,18 @@ def main(*, default_key_file=None):
                     replies.clear()
                     for job in jobs:
                         try:
-                            if job['agent'] not in actors:
+                            actor = actors.get(job['agent'])
+                            if actor is None or avatars[actor].get('avatar_revision', 0) != job.get('avatar_revision', 0):
                                 # A resident can join and issue its first command between roster polls.
-                                latest, avatars, _, _ = read_agents(args.state_url)
+                                latest, avatars, _, _ = read_agents(args.state_url, key)
                                 if latest != session:
                                     next_scan = 0
                                     raise RuntimeError('EmuVistaSim session changed.')
                                 synchronize(client, avatars, configured, walking)
                                 actors = {agent['id']: name for name, agent in avatars.items()}
                             actor = actors[job['agent']]
+                            if avatars[actor].get('avatar_revision', 0) != job.get('avatar_revision', 0):
+                                raise RuntimeError('角色已重新出现，请重试。')
                             # Both server versions send the same job. Legacy servers use
                             # the sampled position and ignore the additional movement status.
                             replies.append(walk_command(client, actor, job))

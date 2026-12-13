@@ -5,8 +5,11 @@ compile:
   standard_args: false
   args: [--output, output, --env-file, .env.example]
   output: output
-  expected: [output/docker-compose.yml]
+  expected: [output/docker-compose.yml, output/payment/deployment.json]
   timeout: 600
+build:
+  images: [payment]
+  timeout: 3600
 runtime:
   compose: output/docker-compose.yml
   timeout: 1200

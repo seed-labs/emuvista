@@ -1,20 +1,23 @@
 import argparse
 import json
 import os
+import runpy
+import secrets
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address
 from math import dist, isfinite
 from pathlib import Path
-from secrets import compare_digest
-from threading import Event, Lock, Thread
-from time import monotonic
+from threading import Lock, Thread
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from xml.etree import ElementTree as ET
 
 if __package__:
-    from .world_map import Player, Road, WorldMap
+    from .map_objects import ActionResult, CashRegister, Player, Road, SpatialRoom
+    from .world_map import WorldMap
 else:
-    from world_map import Player, Road, WorldMap
+    from map_objects import ActionResult, CashRegister, Player, Road, SpatialRoom
+    from world_map import WorldMap
 
 
 class ResponseHandler(BaseHTTPRequestHandler):
@@ -30,10 +33,14 @@ class ResponseHandler(BaseHTTPRequestHandler):
         self.respond(json.dumps(data, ensure_ascii=False, allow_nan=False).encode(), "application/json")
 
 
-def load_game(path: Path):
+def load_game(path: Path, actions: Path | None = None):
     world = WorldMap.load(path)
+    if actions is not None:
+        # Only the operator selects trusted Python code. Map data cannot import handlers.
+        setup = runpy.run_path(str(actions), init_globals={"ActionResult": ActionResult})["setup"]
+        setup(world)
     places = {}
-    for place in [*world.roads, *world.buildings]:
+    for place in [*world.roads, *world.all_buildings]:
         if place.id in places:
             raise ValueError(f"地点 ID 重复：{place.id}")
         places[place.id] = place
@@ -47,8 +54,15 @@ def load_game(path: Path):
         if player.location_id not in places:
             raise ValueError(f"请指定初始坐标或有效地点：{player.location_id}")
         place = places[player.location_id]
-        position = place.midpoint if isinstance(place, Road) else place.transform.base_center
-    player.move(position, world)
+        room = player.current_room(world)
+        if isinstance(room, SpatialRoom):
+            position = room.entry_point
+        else:
+            position = place.midpoint if isinstance(place, Road) else place.transform.base_center
+    if player.in_virtual_room(world):
+        player.position = tuple(places[player.location_id].transform.base_center)
+    else:
+        player.move(position, world)
     world.player = player
     return world, player
 
@@ -64,7 +78,7 @@ def render_players_map(world: WorldMap, markers) -> str:
     for road in world.roads:
         x1, y1, _ = road.start
         x2, y2, _ = road.end
-        line = dict(x1=str(x1), y1=str(y1), x2=str(x2), y2=str(y2))
+        line = {"x1": str(x1), "y1": str(y1), "x2": str(x2), "y2": str(y2)}
         segment = ET.SubElement(roads, "line", line, **{"stroke-width": str(road.width)})
         ET.SubElement(segment, "title").text = road.name
         ET.SubElement(centers, "line", line)
@@ -73,7 +87,8 @@ def render_players_map(world: WorldMap, markers) -> str:
                        (max(x1, x2) + half, max(y1, y2) + half)])
 
     buildings = ET.SubElement(layer, "g", {"class": "buildings"})
-    for building in world.buildings:
+    rooms = ET.SubElement(layer, "g", {"class": "spatial-rooms", "fill": "#71c8ba"})
+    for building in world.all_buildings:
         corners = building.outline_xy()
         if corners:
             shape = ET.SubElement(buildings, "polygon", points=" ".join(f"{x},{y}" for x, y in corners))
@@ -83,6 +98,15 @@ def render_players_map(world: WorldMap, markers) -> str:
             shape = ET.SubElement(buildings, "circle", cx=str(x), cy=str(y), r="1")
             points.append((x, y))
         ET.SubElement(shape, "title").text = building.name
+        for room in building.rooms:
+            if isinstance(room, SpatialRoom):
+                left, bottom, _ = room.bounds_min
+                right, top, _ = room.bounds_max
+                area = ET.SubElement(rooms, "rect", x=str(left), y=str(bottom),
+                                     width=str(right-left), height=str(top-bottom),
+                                     attrib={"data-building-id": building.id, "data-room-id": room.id})
+                ET.SubElement(area, "title").text = f"{building.name} / {room.name} · {room.bounds_min} 至 {room.bounds_max} {world.unit}"
+                points.extend([(left, bottom), (right, top)])
 
     items = ET.SubElement(layer, "g", {"class": "items"})
     for item in world.items:
@@ -105,93 +129,10 @@ def render_players_map(world: WorldMap, markers) -> str:
     return ET.tostring(svg, encoding="unicode")
 
 
-class UEPositions:
-    """Hand a bounded position request to the connected UE bridge and await its reply."""
-    def __init__(self):
-        self.lock = Lock()
-        self.pending = {}
-        self.walks = {}
-        self.active = {}
-        self.last_seen = float("-inf")
-
-    def position(self, identity, target):
-        call_id = uuid4().hex
-        ready = Event()
-        job = {"id": call_id, "agent": identity, "target": target}
-        with self.lock:
-            if monotonic() - self.last_seen > 3:
-                raise ConnectionError("UE 场景尚未连接，请在 EmuvistaSim 中开始 Play。")
-            self.pending[call_id] = entry = {"job": job, "ready": ready, "sent": False,
-                                             "deadline": monotonic() + 8}
-        try:
-            if not ready.wait(8):
-                raise TimeoutError("UE 未及时确认坐标。重新连接后请用 look 查询实际位置。")
-            if "error" in entry:
-                raise ConnectionError(entry["error"])
-            return entry["position"], entry.get("movement", {})
-        finally:
-            with self.lock:
-                self.pending.pop(call_id, None)
-
-    def exchange(self, replies):
-        positions = {}
-        with self.lock:
-            self.last_seen = monotonic()
-            for reply in replies:
-                call_id = reply["id"]
-                point = reply.get("position")
-                valid = (isinstance(point, list) and len(point) == 3 and
-                         all(type(n) in (int, float) and isfinite(n) for n in point))
-                status = reply.get("movement_status")
-                if reply.get("progress"):
-                    walk = self.walks.get(call_id)
-                    if (valid and walk and self.active.get(walk["agent"]) == call_id and
-                            status in ("walking", "arrived", "blocked", "interrupted")):
-                        walk.update(status=status, position=point)
-                        positions[walk["agent"]] = tuple(point)
-                        if status != "walking":
-                            self.active.pop(walk["agent"])
-                    continue
-                entry = self.pending.get(call_id)
-                if not entry or not entry["sent"] or entry["ready"].is_set():
-                    continue
-                has_target = entry["job"]["target"] is not None
-                if valid and (not has_target or status in ("walking", "arrived")):
-                    entry["position"] = tuple(point)
-                    if has_target:
-                        agent = entry["job"]["agent"]
-                        previous = self.active.pop(agent, None)
-                        if previous:
-                            self.walks[previous].update(status="superseded", position=point)
-                        self.walks[call_id] = {"agent": agent, "target": entry["job"]["target"],
-                                               "status": status, "position": point}
-                        if status == "walking":
-                            self.active[agent] = call_id
-                        entry["movement"] = {"movement_id": call_id, "movement_status": status,
-                                             "target": entry["job"]["target"]}
-                        if len(self.walks) > 1024 + len(self.active):
-                            oldest = next(k for k, v in self.walks.items() if v["status"] != "walking")
-                            del self.walks[oldest]
-                else:
-                    entry["error"] = str(reply.get("error") or "UE 未返回有效坐标。")[:512]
-                entry["ready"].set()
-            for entry in self.pending.values():
-                if not entry["sent"] and monotonic() < entry["deadline"]:
-                    entry["sent"] = True
-                    return {"jobs": [entry["job"]], "tracking": dict(self.active)}, positions
-            return {"jobs": [], "tracking": dict(self.active)}, positions
-
-    def history(self):
-        with self.lock:
-            return {key: dict(walk) for key, walk in self.walks.items()}
-
-
 class AgentGame:
-    def __init__(self, map_path, roster, ue_key=None):
-        self.ue_key = ue_key
-        self.ue = UEPositions() if ue_key else None
+    def __init__(self, map_path, roster, ue_key=None, payment=None, actions=None):
         self.player_locks = {}
-        self.world, self.default_spawn = load_game(map_path)
+        self.world, self.default_spawn = load_game(map_path, actions)
         self.world.player = None
         self.players = {}
         self.session = str(uuid4())
@@ -207,12 +148,39 @@ class AgentGame:
             if point is not None and (not isinstance(point, list) or len(point) != 3 or
                                       not all(type(n) in (float, int) and isfinite(n) for n in point)):
                 raise ValueError(f"Invalid spawn_position for {identity}")
-            if "mesh_path" in entry and not (isinstance(entry["mesh_path"], str) and
-                                             entry["mesh_path"].startswith("/Game/")):
-                raise ValueError(f"Invalid mesh_path for {identity}")
             self.addresses[address] = identity
             self.profiles[identity] = entry
         self.lock = Lock()
+        self.bridge = None
+        # Direct execution installs optional plugins beside world/ on the SEED host.
+        packaged = __package__ and "." in __package__
+        if ue_key and not packaged:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        if ue_key:
+            if packaged:
+                from ..plugins.ue.server import UEBridge
+            else:
+                from plugins.ue.server import UEBridge
+            self.bridge = UEBridge(self, ue_key)
+        self.pending = {}
+        self.purchase_token = None
+        if payment:
+            self.purchase_token = payment["purchase_token"]
+            self.wallets = payment["wallets"]
+            self.emails = payment["emails"]
+            self.sellers = {self.profiles[i]["name"]: account for i, account in self.wallets.items()}
+            if len(self.sellers) != len(self.wallets):
+                raise ValueError("Wallet owners must have unique names")
+            for building in self.world.all_buildings:
+                for room in building.rooms:
+                    for item in room.items:
+                        if isinstance(item, CashRegister):
+                            item.payment_enabled = True
+
+    @property
+    def ue(self):
+        """Position queue exposed to existing bridge clients."""
+        return self.bridge.positions if self.bridge else None
 
     def automatic_spawn(self):
         # Reserve explicitly configured positions even before those residents arrive.
@@ -222,7 +190,8 @@ class AgentGame:
         def available(point):
             return all(dist(point, other) >= 1.99 for other in occupied)
 
-        origin = self.default_spawn.position
+        origin = (self.world.building(self.default_spawn.location_id).doorway
+                  if self.default_spawn.in_virtual_room(self.world) else self.default_spawn.position)
         if available(origin):
             return origin
         for road in self.world.roads:
@@ -248,7 +217,7 @@ class AgentGame:
             point = tuple(profile.get("spawn_position") or self.automatic_spawn())
             player = Player(profile["name"], look_radius=self.default_spawn.look_radius)
             player.move(point, self.world)
-            appearance = {"id": identity, "name": player.name, "spawn_position": point}
+            appearance = {"id": identity, "name": player.name, "spawn_position": point, "avatar_revision": 0}
             if profile.get("mesh_path"):
                 appearance["mesh_path"] = profile["mesh_path"]
             self.player_locks[identity] = Lock()
@@ -279,100 +248,142 @@ class AgentGame:
                     raise ValueError("A new agent must provide a name")
                 self.profiles[identity] = {"name": name.strip()}
             self._ensure_player(identity)
-            return self.appearances[identity]
+            return dict(self.appearances[identity])
 
-    def avatars(self):
+    def player_state(self, player):
+        state = {"position": player.position}
+        seat = self.world.seat_for(player)
+        if seat:
+            state["seated_on"] = {"id": seat.id, "name": seat.name}
+        if player.room_id is not None:
+            state.update(building_id=player.location_id, room_id=player.room_id,
+                         room_kind=player.current_room(self.world).kind)
+        return state
+
+    def avatars(self, *, include_speech=False):
         with self.lock:
-            return {"session": self.session, "ue_commands": self.ue is not None, "walk_commands": self.ue is not None, "agents": [
-                {**avatar, "position": self.players[identity].position}
-                for identity, avatar in self.appearances.items()]}
+            agents = []
+            for identity, avatar in self.appearances.items():
+                player = self.players[identity]
+                entry = {**avatar, **self.player_state(player)}
+                if player.in_virtual_room(self.world):
+                    entry["exterior_position"] = self.world.building(player.location_id).doorway
+                elif include_speech and (speech := player.bubble()):
+                    entry["speech"] = speech
+                agents.append(entry)
+            return {"session": self.session, "ue_commands": self.bridge is not None,
+                    "walk_commands": self.bridge is not None, "agents": agents}
 
-    def execute(self, identity, command):
+    def execute_here(self, identity, command, *, local=False, after_walk=False):
+        player = self.players[identity]
+        was_virtual = player.in_virtual_room(self.world)
+        outcome = (player.execute_local(command, self.world) if local
+                   else player.execute_at_position(command, self.world, after_walk=after_walk))
+        if was_virtual and not player.in_virtual_room(self.world):
+            self.appearances[identity]["avatar_revision"] += 1
+        message = outcome.result
+        if command.startswith("say ") and outcome.status == "completed":
+            for listener in self.players.values():
+                listener.hear(player, identity)
+        if command.lower() == "look" and player.room_id is not None:
+            residents = [p.name for p in self.players.values() if p is not player
+                         and (p.location_id, p.room_id) == (player.location_id, player.room_id)]
+            message += "\n同室居民：" + ("、".join(residents) or "无")
+        if command == "look":
+            nearby = [p.name for p in self.players.values() if p.can_hear(player)]
+            message += "\n能听到你说话的人：" + ("、".join(nearby) or "无")
+        return {"action_status": outcome.status, "result": message, **self.player_state(player)}
+
+    def buy(self, identity, code, budget_minor):
+        player = self.players[identity]
+        if self.bridge:
+            self.bridge.refresh(identity)
+        with self.lock:
+            room = player.current_room(self.world)
+            register = next((item for item in room.items if isinstance(item, CashRegister)), None) if room else None
+            if not register:
+                return {"action_status": "denied", "result": "请先进入有收银台的商店。", **self.player_state(player)}
+            if not any(i.price_minor is not None and i.matches(code) for i in room.items):
+                return {"action_status": "denied", "result": "当前房间没有该商品。用 look 查看商品和价格。",
+                        **self.player_state(player)}
+            target = None if player.can_reach(register, room) else player.beside(register)
+            if target is not None and not self.bridge:
+                player.move(target, self.world)
+        if self.bridge:
+            failure = self.bridge.walk_to(identity, target)
+            if failure:
+                return failure
+        with self.lock:
+            return register.buy(self, identity, code, budget_minor)
+
+    def confirm_purchase(self, identity, product, transfer_id):
+        # Only the trusted game tool confirms a verified payment. Consume the
+        # reservation under the world lock so a repeated confirmation cannot redeliver.
+        with self.lock:
+            key = identity, product
+            purchase = self.pending.get(key)
+            if purchase is None or transfer_id != purchase.transfer_id:
+                return {"action_status": "denied", "result": "找不到这笔待确认购买，请检查背包。"}
+            del self.pending[key]
+            return purchase.deliver(self.players[identity])
+
+    def execute(self, identity, command, *, budget_minor=None):
+        result = self._execute(identity, command, budget_minor=budget_minor)
+        # Keep messages out of shared movement history and preserve them during wallet authorization.
+        if result.get("action_status") == "payment_required" or command.strip().lower() == "listen":
+            return result
+        with self.lock:
+            messages = self.players[identity].messages()
+        if not messages:
+            return result
+        return {**result, "heard": messages}
+
+    def _execute(self, identity, command, *, budget_minor):
+        words = command.split(maxsplit=1)
+        action = words[0].lower()
+        arguments = words[1:] if action == "say" else command.split()[1:]
+        command = " ".join([action, *arguments])
         with self.lock:
             player = self._ensure_player(identity)
             player_lock = self.player_locks[identity]
+            if command == "listen":
+                result = self.execute_here(identity, command)
+                return {**result, "heard": player.messages(history=True)}
+            if action == "status" and len(words) == 1:
+                status = self.bridge.status(identity) if self.bridge else None
+                return status or {
+                    "action_status": "unchanged", "result": "当前没有步行任务。", **self.player_state(player)}
         with player_lock:
-            words = command.split(maxsplit=1)
-            action = words[0].lower()
-            target = None
-            if self.ue and action == "move":
-                try:
-                    target = Player.move_target(words)
-                except ValueError:
-                    return {"result": Player.MOVE_USAGE, "position": player.position}
-            read_position = (action == "look" and len(words) == 1 or
-                             action in ("get", "inspect") and len(words) == 2)
-            point, movement = None, {}
-            if self.ue and (target is not None or read_position):
-                point, movement = self.ue.position(identity, target)
+            if action == "buy" and self.purchase_token:
+                return self.buy(identity, words[1].strip() if len(words) == 2 else "", budget_minor)
+            if self.bridge:
+                return self.bridge.execute(identity, command, words)
             with self.lock:
-                if point is not None:
-                    report = player.move(point, self.world)
-                    if movement:
-                        state = "已开始步行前往" if movement["movement_status"] == "walking" else "已到达"
-                        return {"result": f"{state} {target} m。", "position": point, **movement}
-                    if action in ("move", "look"):
-                        return {"result": report, "position": point}
-                result = player.execute(command, self.world)
-                return {"result": result, "position": player.position}
+                return self.execute_here(identity, command, local=True)
 
     def snapshot(self):
         with self.lock:
-            agents = [{"id": identity, "name": p.name, "position": p.position,
+            agents = [{"id": identity, "name": p.name, **self.player_state(p),
                        "inventory": [item.name for item in p.inventory]} for identity, p in self.players.items()]
+            markers = [(p.name, p.position) for p in self.players.values()]
             return {"world": self.world.name, "unit": self.world.unit, "agents": agents,
-                    "map": render_players_map(self.world, [(p.name, p.position) for p in self.players.values()])}
+                    "map": render_players_map(self.world, markers)}
 
 
 def state_handler(game):
     class State(ResponseHandler):
-        def log_request(self, code="-", size="-"):
-            if self.path != "/api/ue/exchange" or code != 200:
-                super().log_request(code, size)
-
         def do_POST(self):
-            if self.path != "/api/ue/exchange" or game.ue is None:
-                self.send_error(404)
-                return
-            if not compare_digest(self.headers.get("Authorization", "").encode(),
-                                  b"Bearer " + game.ue_key.encode()):
-                self.send_error(403)
-                return
-            try:
-                size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 128 * 1024:
-                    raise ValueError
-                body = json.loads(self.rfile.read(size))
-                if body["session"] != game.session:
-                    self.send_error(409)
-                    return
-                if body.get("walking") is not True:
-                    self.send_error(409, "A walking-capable UE bridge is required")
-                    return
-                replies = body["replies"]
-                if not isinstance(replies, list) or not all(
-                        isinstance(r, dict) and isinstance(r.get("id"), str) for r in replies):
-                    raise ValueError
-                with game.lock:
-                    batch, positions = game.ue.exchange(replies)
-                    for identity, point in positions.items():
-                        game.players[identity].position = point
-            except (ValueError, TypeError, KeyError, OverflowError):
-                self.send_error(400)
-                return
-            self.respond_json(batch)
+            self.send_error(404)
 
         def do_GET(self):
             if self.path == "/api/agents":
                 self.respond_json(game.avatars())
-            elif self.path == "/api/movements" and game.ue:
-                self.respond_json(game.ue.history())
             elif self.path == "/api/state":
                 self.respond_json(game.snapshot())
             else:
                 self.send_error(404)
 
-    return State
+    return game.bridge.state_handler(State) if game.bridge else State
 
 
 def command_handler(game):
@@ -385,7 +396,7 @@ def command_handler(game):
                         raise ValueError("Invalid request size")
                     payload = json.loads(self.rfile.read(size)) if size else {}
                     if not isinstance(payload, dict):
-                        raise ValueError("Expected a JSON object")
+                        raise TypeError("Expected a JSON object")
                     appearance = game.join(self.client_address[0], self.headers.get("Authorization"),
                                            payload.get("name"))
                 except (ValueError, TypeError) as exc:
@@ -393,11 +404,17 @@ def command_handler(game):
                     return
                 self.respond_json(appearance)
                 return
-            if self.path != "/command":
+            if self.path not in ("/command", "/purchase/confirm"):
                 self.send_error(404)
                 return
             identity = game.identify(self.client_address[0], self.headers.get("Authorization"))
             if identity not in game.profiles:
+                self.send_error(403)
+                return
+            if self.path == "/purchase/confirm" and not (
+                game.purchase_token and secrets.compare_digest(
+                    self.headers.get("X-Purchase-Key", "").encode(), game.purchase_token.encode())
+            ):
                 self.send_error(403)
                 return
             if self.headers.get_content_type() != "application/json":
@@ -408,14 +425,26 @@ def command_handler(game):
                 if not 0 < size <= 4096:
                     raise ValueError
                 payload = json.loads(self.rfile.read(size))
-                command = payload["command"]
-                if not isinstance(command, str) or not 0 < len(command.strip()) <= 256:
-                    raise ValueError
+                if self.path == "/command":
+                    command = payload["command"]
+                    budget = payload.get("budget_minor")
+                    if budget is not None and (type(budget) is not int or budget < 0):
+                        raise ValueError
+                    if not isinstance(command, str) or not 0 < len(command.strip()) <= 256:
+                        raise ValueError
+                else:
+                    transfer_id = str(UUID(str(payload["id"])))
+                    product = payload["product"]
+                    if not isinstance(product, str):
+                        raise ValueError
             except (KeyError, ValueError, TypeError):
                 self.send_error(400)
                 return
             try:
-                result = game.execute(identity, command.strip())
+                if self.path == "/command":
+                    result = game.execute(identity, command.strip(), budget_minor=budget)
+                else:
+                    result = game.confirm_purchase(identity, product, transfer_id)
             except (ConnectionError, TimeoutError) as exc:
                 self.respond(json.dumps({"error": str(exc)}, ensure_ascii=False).encode(),
                              "application/json", status=503)
@@ -428,6 +457,7 @@ def command_handler(game):
 def main():
     parser = argparse.ArgumentParser(description="启动文字地图游戏")
     parser.add_argument("--map", type=Path, default=Path(__file__).with_name("map.json"))
+    parser.add_argument("--actions", type=Path, default=os.getenv("EMUVISTA_ACTIONS"), help="Trusted Python file defining setup(world)")
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8088)
     parser.add_argument("--agents", type=Path, required=True, help="多人模式的 Agent 名册，包含 id、name 和 address")
@@ -438,7 +468,9 @@ def main():
     key = args.ue_key_file.read_text().strip() if args.ue_key_file else None
     if args.ue_key_file and not key:
         parser.error("The UE bridge key file is empty")
-    game = AgentGame(args.map, json.loads(args.agents.read_text()), ue_key=key)
+    payment_file = os.getenv("E20_PAYMENT_FILE")
+    payment = json.loads(Path(payment_file).read_text()) if payment_file else None
+    game = AgentGame(args.map, json.loads(args.agents.read_text()), ue_key=key, payment=payment, actions=args.actions)
     with ThreadingHTTPServer((args.bind, args.port), command_handler(game)) as commands, \
          ThreadingHTTPServer((args.bind, args.state_port), state_handler(game)) as state:
         thread = Thread(target=commands.serve_forever, daemon=True)

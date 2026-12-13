@@ -6,4 +6,9 @@ a {color:#95e2d1} #updated,#empty {color:#b5c8c7}
 .scroll {overflow:auto} table {width:100%;border-collapse:collapse;text-align:left}
 th,td {padding:.6rem .7rem;vertical-align:top;border-bottom:1px solid #35474b}
 th {color:#b5c8c7;white-space:nowrap} td {overflow-wrap:anywhere}
+.bag-column {width:35%;min-width:12rem}
+.bag {display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;color:#b5c8c7;font-size:.9rem}
+.bag-item {border:1px solid #395456;border-radius:.45rem;background:#1c3438;color:#e0f6f1;padding:.06rem .5rem}
+.bag-item.new {background:#96edce;color:#0e302b;border-color:#96edce}
+.bag-item.new::before {content:"新增";font-size:.75rem;font-weight:700;margin-right:.35rem}
 pre {max-height:10rem;overflow:auto;white-space:pre-wrap;font:inherit;margin:0}

@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""Start the EmuVistaSim world, tool monitor and Windows UnrealCV bridge from WSL."""
+"""Start the Python world and monitor, optionally connecting the Windows UE plugin."""
 
 import argparse
-from contextlib import suppress
 import os
-from pathlib import Path
 import signal
 import socket
 import subprocess
 import sys
 import time
+from contextlib import suppress
+from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RUNTIME = HERE / '.runtime'
-WINDOWS_PYTHON = '/mnt/c/SimWorld/.venv/Scripts/python.exe'
 
 
 def monitor_processes(port, output):
@@ -72,85 +71,22 @@ def ensure_monitor(args):
     raise RuntimeError(f'Monitor did not start listening. See {log}')
 
 
-def windows_bridge(args):
-    # This part runs in the Windows Python environment that can reach UnrealCV on loopback.
-    import psutil
-    sys.path.insert(0, str(ROOT))
-    from services.EmuVistaSim.host.unrealcv_bridge import argument_parser
-
-    script = ROOT / 'services/EmuVistaSim/host/unrealcv_bridge.py'
-    bridge_modified = script.stat().st_mtime
-    matches = []
-    for proc in psutil.process_iter(['name']):
-        if (proc.info['name'] or '').lower() not in ('python.exe', 'pythonw.exe'):
-            continue
-        with suppress(psutil.NoSuchProcess, psutil.AccessDenied, OSError):
-            argv = proc.cmdline()
-            for index, arg in enumerate(argv[1:], 1):
-                if Path(arg).name != script.name or (Path(proc.cwd()) / arg).resolve() != script:
-                    continue
-                opts = argument_parser(proc.environ()).parse_args(argv[index + 1:])
-                if not opts.once and (opts.ue_host, opts.ue_port) == (args.ue_host, args.ue_port):
-                    if opts.state_url.rstrip('/') != args.url:
-                        raise RuntimeError(f'Another EmuVistaSim world already uses UE port {args.ue_port}.')
-                    matches.append(proc)
-                break
-    # A detached bridge can still have the old move implementation loaded.
-    for proc in matches.copy():
-        if args.stop_helpers or proc.create_time() < bridge_modified:
-            with suppress(psutil.NoSuchProcess):
-                proc.terminate()
-                proc.wait(timeout=5)
-            matches.remove(proc)
-    if args.stop_helpers:
-        return
-    if matches:
-        print(f'Reusing the EmuVistaSim bridge for UE at {args.ue_host}:{args.ue_port}.')
-    else:
-        log = RUNTIME / f'bridge-{args.ue_port}.log'
-        with log.open('ab') as stream:
-            child = subprocess.Popen(
-                [sys.executable, '-u', '-B', script, '--state-url', args.url,
-                 '--ue-host', args.ue_host, '--ue-port', str(args.ue_port), '--key-file', args.key_file],
-                stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT,
-                creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
-        try:
-            child.wait(timeout=1)
-        except subprocess.TimeoutExpired:
-            print(f'EmuVistaSim bridge started for UE at {args.ue_host}:{args.ue_port}. Log: {log}')
-            return
-        raise RuntimeError(f'EmuVistaSim bridge exited on startup. See {log}')
-
-
-def start_world(args, startup, *, new_configuration):
-    rows = startup.status()
+def start_infrastructure(args, startup, *, new_configuration):
     services = startup.configuration['services']
     buildable = [name for name, service in services.items() if service.get('build')]
     images = [services[name].get('image') or f"{startup.configuration['name']}-{name}"
               for name in buildable]
     if new_configuration or subprocess.run(
-        ['docker', 'image', 'inspect', *images], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        ['docker', 'image', 'inspect', *images], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     ).returncode:
         bases = [name for name in buildable if services[name]['build'].get('dockerfile', '').startswith('dummies/')]
         if bases:
             startup.compose('build', *bases, timeout=args.timeout, progress=True)
         startup.compose('build', timeout=args.timeout, progress=True)
 
-    def needs_start(name):
-        row = rows.get(name, {})
-        if name in startup.initializers and row.get('State') == 'exited':
-            return row.get('ExitCode') != 0
-        return row.get('State') != 'running'
-
-    missing = [name for name in startup.infrastructure if needs_start(name)]
-    if missing:
-        startup.compose('up', '-d', '--no-build', '--no-recreate', *missing,
-                        timeout=args.timeout, progress=True)
+    startup.compose('up', '-d', '--no-build', *startup.infrastructure,
+                    timeout=args.timeout, progress=True)
     startup.wait()
-    residents = [name for name in startup.agents if needs_start(name)]
-    if residents:
-        startup.compose('up', '-d', '--no-deps', '--no-build', '--no-recreate', *residents,
-                        timeout=args.timeout, progress=True)
 
 
 def run(args):
@@ -158,63 +94,75 @@ def run(args):
     sys.path.insert(0, str(ROOT))
     from experiments.E99_virtual_world_with_agents.start import Startup
 
-    if not Path(args.windows_python).is_file():
-        raise RuntimeError('Specify the Windows python.exe with --windows-python.')
     RUNTIME.mkdir(exist_ok=True)
     with (RUNTIME / 'start.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.no_ue:
+            if args.monitor_port is None:
+                args.monitor_port = 8091
+        else:
+            from services.EmuVistaSim.plugins.ue import launcher
+            config = launcher.configure(args)
         new_configuration = not (args.output / 'docker-compose.yml').is_file()
         if new_configuration:
             if args.stop_helpers or (args.output.exists() and any(args.output.iterdir())):
                 raise RuntimeError(f'Missing docker-compose.yml in {args.output}.')
             python = ROOT / '.venv/bin/python'
             subprocess.run([python if python.is_file() else sys.executable, HERE / 'experiment.py',
-                            '--output', args.output], check=True)
+                            '--output', args.output, *(['--no-ue'] if args.no_ue else [])], check=True)
+        has_bridge = (args.output / 'ue-bridge.key').is_file()
+        if has_bridge != (not args.no_ue):
+            raise RuntimeError(f'UE mode does not match {args.output}. Check --no-ue and --output.')
         startup = Startup(args.output, args.timeout)
         services = startup.configuration['services']
         port = next(int(entry['published']) for entry in services['hnode_171_emuvistasim']['ports']
                     if int(entry['target']) == 8090)
-        if args.monitor_port == port:
-            raise RuntimeError('The monitor port must differ from the game state port.')
-        windows_script = subprocess.check_output(['wslpath', '-aw', __file__], text=True).strip()
-        key_file = subprocess.check_output(['wslpath', '-aw', args.output / 'ue-bridge.key'], text=True).strip()
-        command = [args.windows_python, '-B', windows_script, '--url', f'http://127.0.0.1:{port}',
-                   '--ue-host', args.ue_host, '--ue-port', str(args.ue_port), '--key-file', key_file]
-        if args.stop_helpers:
-            command.append('--stop-helpers')
-        else:
-            start_world(args, startup, new_configuration=new_configuration)
+        if not args.stop_helpers:
+            if 'payment-gateway' not in services:
+                raise RuntimeError(
+                    'This deployment has no payment service. Regenerate it with experiment.py '
+                    'and rebuild the Compose images before starting E20.')
+            payment_port = int(services['payment-gateway']['ports'][0]['published'])
+            if args.monitor_port in (port, payment_port):
+                raise RuntimeError('The monitor port must differ from the game state and payment ports.')
+            rows = startup.status()
+            active = [name for name in startup.agents if rows.get(name, {}).get('State') == 'running']
+            if active:
+                print('Already running (existing rest schedules continue): ' + ', '.join(active), flush=True)
+            start_infrastructure(args, startup, new_configuration=new_configuration)
+            print(f'Payment wallets at http://127.0.0.1:{payment_port}/', flush=True)
         ensure_monitor(args)
-        subprocess.run(command, check=True)
+        if not args.no_ue:
+            launcher.run(args, config, port, RUNTIME)
         if args.stop_helpers:
-            print('EmuVistaSim monitor and bridge stopped.')
+            print('EmuVistaSim helpers stopped.')
         else:
-            print(f'EmuVistaSim state at http://127.0.0.1:{port}/api/state. Open EmuvistaSim or start Play in UE.')
+            startup.compose('up', '-d', '--no-deps', '--no-build', *startup.agents,
+                            timeout=args.timeout, progress=True)
+            print(f'EmuVistaSim state at http://127.0.0.1:{port}/api/state.')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--ue-host', default=os.getenv('UNREALCV_HOST', '127.0.0.1'))
-    parser.add_argument('--ue-port', type=int, default=os.getenv('UNREALCV_PORT', '9000'))
-    parser.add_argument('--stop-helpers', action='store_true', help='Stop the matching monitor and bridge.')
-    if os.name == 'nt':
-        parser.add_argument('--url', required=True)
-        parser.add_argument('--key-file', required=True)
-    else:
-        parser.add_argument('--output', type=Path, default=HERE / 'output')
-        parser.add_argument('--timeout', type=int, default=900)
-        parser.add_argument('--monitor-port', type=int, default=8091)
-        parser.add_argument('--windows-python', default=os.getenv('EMUVISTASIM_WINDOWS_PYTHON', WINDOWS_PYTHON))
+    parser.add_argument('--no-ue', action='store_true', help='Run Python only, without Windows or UnrealCV.')
+    parser.add_argument('--output', type=Path, help='Deployment directory (separate defaults for each mode)')
+    parser.add_argument('--timeout', type=int, default=900)
+    parser.add_argument('--monitor-port', type=int, help='Monitor port (saved to connection.json in UE mode)')
+    parser.add_argument('--stop-helpers', action='store_true', help='Stop the matching monitor and optional bridge.')
+    plugin = parser.add_argument_group('UE plugin')
+    plugin.add_argument('--ue-host')
+    plugin.add_argument('--ue-port', type=int)
+    plugin.add_argument('--connection-file', type=Path, help='UE monitor settings beside EmuvistaSim.exe')
+    plugin.add_argument('--windows-python')
     args = parser.parse_args()
+    if args.timeout < 1 or (args.monitor_port is not None and not 1 <= args.monitor_port <= 65535):
+        parser.error('Monitor port must be between 1 and 65535 and timeout must be positive.')
+    if args.output is None:
+        args.output = RUNTIME / 'python-world' if args.no_ue else HERE / 'output'
+    args.output = args.output.resolve()
     try:
-        if os.name == 'nt':
-            windows_bridge(args)
-        else:
-            if not all(1 <= p <= 65535 for p in (args.monitor_port, args.ue_port)) or args.timeout < 1:
-                parser.error('Ports must be between 1 and 65535 and timeout must be positive.')
-            args.output = args.output.resolve()
-            run(args)
-    except (ImportError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        run(args)
+    except (ImportError, OSError, TypeError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         parser.exit(1, str(exc) + '\n')
 
 
