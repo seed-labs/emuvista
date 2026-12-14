@@ -39,7 +39,7 @@ On first startup the initializer runs `bin/rails db:prepare`, which loads the sc
 
 Mastodon components share one emulated subnet. Their ordered roles are `gateway`, `web`, `streaming`, `sidekiq`, `db`, `redis`, `initialize`. The required `resolver` argument identifies an existing DNS resolver. Call `addInternalNetwork()` once after `emu.render()`, with seven free addresses; components appear on the Internet Map as hosts of that AS.
 
-SEED builds a derived image for every component and installs `iproute2` in it with `apt-get`, so every image must be Debian or Ubuntu based. PostgreSQL 14 and Redis 7 therefore use the Debian variants of the devcontainer's Alpine images.
+Every component runs in a derived image written by `prepare_image()` in `bundles/container.py`, as in the other bundles. It adds `iproute2` and `ping` with `apt-get` or `apk` when the image lacks them, and needs SeedEmu with `PreparedContainer.setDockerfileLines()` (commit `5be3bb5a` or later). PostgreSQL 14 and Redis 7 use Debian variants of the devcontainer's Alpine images.
 
 | Component | Port | Notes |
 | --- | --- | --- |

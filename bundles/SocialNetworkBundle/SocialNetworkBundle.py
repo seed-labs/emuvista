@@ -14,6 +14,7 @@ from pathlib import Path
 from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
 from bundles import urls
+from bundles.container import prepare_image
 
 from .templates import APPLICATION_START, INITIALIZE, INITIALIZE_SH, SOURCE, gateway_config
 
@@ -283,6 +284,7 @@ class SocialNetworkBundle(ContainerBundle):
             c.setFile('/application-start.sh',
                       APPLICATION_START if role in MASTODON_ROLES else '#!/bin/sh\nexec "$@"\n')
             c.setEntrypointWrapper('/application-start.sh', [])
+            prepare_image(c, value['image'])
         (root / 'deployment.json').write_text(json.dumps({'addresses': self._addresses, 'resolver': self._resolver,
                                                           'images': self._images, 'state_path': str(state),
                                                           'persistent': self._state_path is not None,
