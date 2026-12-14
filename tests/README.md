@@ -44,7 +44,6 @@ The GitHub workflow compiles, builds, and starts each example:
 | --- | --- |
 | H00 | Mini Internet and DNS |
 | H12 | Domain purchase and DNS hosting |
-| H13 | Browser agent |
 | H14 | PKI HTTP-01 |
 | H15 | PKI DNS-01 wildcard |
 | H20 | Payment |
