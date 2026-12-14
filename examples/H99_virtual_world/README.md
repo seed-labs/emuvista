@@ -230,10 +230,10 @@ See [H23](../H23_shop_service/) for a prepopulated marketplace and walkthrough.
 
 ## Cloud, chat and stocks
 
-H99 includes the existing CloudDriveService, ChatService and StockBundle. Company
-applications and DshAgentService are excluded. Cloud storage uses three native
-nodes in AS170; chat uses one node in AS163. StockBundle uses five containers in
-AS162 and connects to the existing mail provider and both banks.
+H99 includes CloudDriveService, ChatService and StockBundle. Cloud storage uses
+three native nodes in AS170, and chat uses one node in AS163. StockBundle uses
+five containers in AS162 and connects to the mail provider and both banks.
+Company applications are covered by [H98](../H98_virtual_company/).
 
 Internal addresses are `http://cloud.com`, `http://chat.com:6060` and
 `https://stock.com:8447`. Stock's HTTPS certificate is self-signed. Its API is

@@ -6,13 +6,13 @@ yet provide domain-management tools to residents; use the registrar website.
 Each has their own email, wallet and bank account, with the same available tools.
 [people.json](people.json) describes personalities and personal accounts, without
 assigned purchases or required transactions. Carol runs a digital shop; the other
-residents decide whether to buy. The framework is selected through its deployment integration.
+residents decide whether to buy. E99 uses the official DeepSeek Harness SDK Profile by default.
+Pass `--framework langchain` to use LangChain instead.
 
 ```sh
-# First run only:
+# Install dependencies before the first run:
 python3 -m pip install -r ../../requirements.txt
-cp .env.example .env
-# Fill LLM_API_KEY, LLM_BASE_URL and LLM_MODEL.
+# Set the model connection as described below.
 docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
 python3 virtual_world_with_agents.py
 cd output
@@ -33,7 +33,41 @@ without names for a network with residents and DNS. See [H99](../../examples/H99
 for service names and dependencies. Residents receive accounts and tools for
 the installed systems. Build the Stock API image only when stocks are included.
 
-The entrypoint requires `.env` in this directory and reports an error if it is missing.
+## Agent framework
+
+E99 defaults to DeepSeek Harness. Compose installs the pinned DSH package
+when it builds the resident images from the official Node.js base.
+To compare the same residents and services with LangChain, compile with:
+
+```sh
+python3 virtual_world_with_agents.py --framework langchain --topology compact --services email chat
+```
+
+Omit the topology and service flags for the full world. Build the generated
+Compose images and run `python3 start.py` as above. The observer shows the
+framework name and the same tool events for either selection. With `--state`,
+DSH keeps its native sessions alongside the LangChain checkpoints.
+See the [DSH guide](../../docs/agent-service/dsh.md) for
+the deployment chain and commands to inspect a running resident.
+
+### Model connection
+
+Export `LLM_API_KEY` in the shell before starting agents. For a custom model
+server, export `LLM_BASE_URL` and `LLM_MODEL` before compiling. Its Chat
+Completions endpoint must support streaming and tool calling.
+Alternatively, copy `.env.example` to `.env` and fill in the values. Shell
+variables take precedence over that optional file.
+
+For a DSH catalog provider, set `LLM_PROVIDER` and use its model ID in
+`LLM_MODEL`. For example, use `groq` with `openai/gpt-oss-120b`. Leave
+`LLM_BASE_URL` empty to use the provider's endpoint. With both provider and
+URL empty, DSH uses the OpenAI catalog. Set `LLM_PROVIDER=deepseek-official`
+to use the native DeepSeek route and leave `LLM_MODEL` empty for its SDK default.
+If the catalog endpoint is unreachable from E99, set `LLM_BASE_URL` to a
+reachable endpoint or proxy for that provider.
+
+## Startup and saved state
+
 Use the same Python environment for dependency installation and startup.
 On the Docker host, run `sudo sysctl -w net.bridge.bridge-nf-call-iptables=0`
 as required by [H00](../../examples/H00_mini_internet/). Bridge filtering otherwise
@@ -69,14 +103,18 @@ Reusing the same `--state` directory when regenerating also preserves applicatio
 credentials. Regeneration can change image contents; build again
 after regenerating or changing code.
 
+DSH uses compressed sessions by default. Choose a new `--state` directory
+if an earlier E99 build saved uncompressed DSH sessions.
+
 Before recompiling, run `docker compose down` from the current `output` directory.
-Then regenerate and rebuild the deployment. Keep your existing `.env`. The model endpoint
-must support Chat Completions tool calling and be reachable from the simulated
-network. E99 enables H00's optional external IPv4 gateway. Set `LLM_BASE_URL`
-to your model server's reachable IPv4 address, such as `http://<server-ip>:8000/v1`.
+Then regenerate and rebuild the deployment. The model
+endpoint must be reachable from the simulated network. E99 enables H00's optional
+external IPv4 gateway. For a custom server, set `LLM_BASE_URL` to its reachable
+IPv4 address, such as `http://<server-ip>:8000/v1`.
 `localhost` refers to the Agent container. External model domains are not forwarded
-to public DNS. API keys stay in the read-only runtime environment file. Restart
-agents after changing its values.
+to public DNS. Recompile and rebuild agent images after changing model routing
+or LangChain runtime settings. Recreate the agent containers after changing
+`LLM_API_KEY`.
 
 From `experiments/E99_virtual_world_with_agents`, start the observer:
 
@@ -152,18 +190,20 @@ data and Agent memory.
 
 Residents choose their own actions from observations, memories and interests.
 They can communicate, agree on exchanges, transfer money, explore services or rest.
-After the initial infrastructure readiness gate, residents discover later service
-changes themselves and can return after a failure. There is no repeated task prompt
-or requirement to wait for every service in each waking moment.
+After infrastructure is ready, DSH delivers a startup notification to each new
+resident. The resident's mailbox uses IMAP IDLE to deliver new-mail notifications.
+Residents can use DSH's native `schedule_create` tool to set a reminder for their
+current session. The resident stays idle between notifications and reminders.
+Reminders use the container clock, which currently runs in sync with ClockServer.
+The simulation clock is included in each decision's system prompt.
 
-`life.rest` lets a resident choose when to return. The native LangGraph resident
-graph contains a LangChain conversation subgraph, persists state using SQLite
-checkpoints, waits and continues. Framework summarization manages context growth;
-no external process issues recurring tasks. Model connection failures back off,
-and application failures become observations rather than blind retries.
+DeepSeek Harness loads service Skills and runs their scripts with its Bash tool.
+LangChain uses its existing Python tool interface, `life.rest`, and SQLite checkpoints.
 
-Checkpoints live in `/home/emuvista-agent/state/langgraph.sqlite`. Memory survives
-a restart of the same container; `--state` also preserves it across recreation.
+DSH sessions live in `/var/lib/emuvista-agent/state/dsh/sessions`. LangGraph
+checkpoints live in `/var/lib/emuvista-agent/state/langgraph.sqlite`. Memory survives
+a restart of the same container. `--state` preserves memory and native DSH
+reminders across recreation.
 Without that option, removing containers discards their memory. Legacy JSON memory
 files are retained but not imported. Shop orders are business records, not memory.
 
@@ -227,24 +267,17 @@ configuration contains its personal metadata; the observer reads it inside the c
 directory, and assigns inventory to its owner by person UUID. Product definitions
 occur once in `market.json` and are passed to ShopService during account initialization; only the store name remains in the owner's Agent metadata. Other residents
 start without product knowledge and discover the catalog through tools.
-`agents.createagent(person)` copies that configuration into one Agent and assigns
+`agents.createagent(person)` stores that configuration in one Agent and assigns
 its virtual node name. Host creation and binding are explicit in the main flow.
-`prepare_tools(systems)` separately collects tool source and instance configuration
-from configured systems. AgentService merges instances of the same package and
-stores their addresses and routing maps in `tool_config`, separate from persona.
-Tools combine this configuration with personal credentials when called.
-`world.catalog` returns business names without connection details.
-Payment tools construct their own API endpoints;
-the model supplies business arguments such as a recipient email and amount.
-Passwords stay in tool configuration. Product contents are imported into the shop and unlocked after payment.
-The framework's `build_system_prompt` renders personal facts, account types,
-initial knowledge and asset descriptions when the container starts. Tools use the
-runtime members `accounts`, `knowledge` and `possessions`; credentials and product
-delivery contents stay out of the prompt. Time observations, live tool results and checkpointed
-conversation history enter through the native running graph; initial account data
-is not treated as a live balance or transaction record.
-`createagent` defaults to LangChain and all registered tools. `setFramework` and
-`setTools` remain optional overrides.
+`prepare_tools` collects service-owned scripts and connection settings for the
+selected framework. DSH copies whole Skills. Its system prompt includes each
+resident's own application logins, which the resident passes explicitly to
+scripts over stdin. The scripts look up endpoints and return business results.
+Monitor records these results and masks credentials.
+
+LangChain keeps its action catalog and supplies credentials through the
+execution context. E99 passes the selected framework when creating each
+resident. `setTools` selects Skill names in DSH or action names in LangChain.
 
 Containers `agent_1` through `agent_5` are deployment slots; the monitor displays
 personal names and identifies each person by UUID. Saved Agent state uses
@@ -302,35 +335,25 @@ No per-Agent shop server or JSON order book is used. See
 
 ## Runtime controls
 
-Only the three LLM variables are required. Optional `.env` settings:
+These optional controls apply to LangChain.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `AGENT_MAX_STEPS` | `20` | Graph step budget per waking moment, from 4 to 100. |
-| `AGENT_DEFAULT_REST_SECONDS` | `120` | Pause if the resident finishes without choosing a wake time. |
-| `AGENT_START_DELAY_SECONDS` | `10` | Maximum randomized startup delay. |
+| `AGENT_DEFAULT_REST_SECONDS` | `120` | LangChain pause if the resident finishes without choosing a wake time. |
+| `AGENT_START_DELAY_SECONDS` | `10` | LangChain maximum randomized startup delay. |
 | `AGENT_MAX_CYCLES` | `0` | `0` runs continuously; a positive value bounds local tests. |
 
 Legacy `AGENT_ROUNDS`, `AGENT_INTERVAL_SECONDS` and `AGENT_READY_TIMEOUT_SECONDS`
-are ignored. A failed model moment backs off before the next attempt. Resident
-choices are model-dependent; no specific transaction or social pattern is forced.
-
-Graph steps include both model decisions and tool execution. The adapter reserves
-room to end a moment normally before the graph limit: completed conversations and
-tool results are saved, then the resident rests and continues in a later moment.
-Reaching this activity budget is reported as `moment_completed` with
-`outcome=activity_budget`, rather than a failure. The default allows up to nine
-model decisions per moment. Set `AGENT_MAX_STEPS=60` in `.env` for longer moments;
-this takes effect after restarting agents and does not limit their total lifetime.
+are ignored. In DSH, the next notification or reminder can start another activity
+after a model failure.
 
 From `output`, inspect one resident:
 
 ```sh
-docker compose exec hnode_171_agent_1 tail -f /home/emuvista-agent/agent.log
-docker compose exec --user emuvista-agent hnode_171_agent_1 agentctl list
+docker compose exec hnode_171_agent_1 tail -f /var/lib/emuvista-agent/agent.log
 ```
 
-Avoid starting a second `agentctl run` in an already active resident container.
 From `output`, stop and remove the whole world, including residents:
 
 ```sh
@@ -351,8 +374,7 @@ Compose services before starting.
 H99 also supplies cloud storage, chat and the stock market. Each resident receives
 a personal cloud account and credentials for registering with chat and stocks.
 The cloud, chat and stock tool packages are copied into every Agent container.
-Stocks connect to both banks and the shared email service. No extra demo agents
-or DshAgentService are started. Use `stock.register` and `stock.verify_email`
+Stocks connect to both banks and the shared email service. Use `stock.register` and `stock.verify_email`
 before stock operations; use `chat.register` once before chat operations.
 
 When stocks are selected, build the Stock API image before building the generated world:

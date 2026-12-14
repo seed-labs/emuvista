@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""H30: two DSH agents, Cloud Drive, DNS and PKI; generated only via SEED APIs."""
+"""H30: Cloud Drive with DNS and a local certificate authority."""
 from __future__ import annotations
 
 import argparse
@@ -17,7 +17,6 @@ from seedemu.core import Action, Binding, Emulator, Filter
 from seedemu.layers import Base, Routing
 from seedemu.services import CAService, DomainNameService, RootCAStore
 from services.CloudDriveService import CloudDriveService
-from services.DshAgentService import DshAgentService
 
 ASN = 158
 PREFIX = "10.158.0."
@@ -101,14 +100,6 @@ def build_emulator() -> Emulator:
         node.appendStartCommand(
             f"ip route replace default via {PREFIX}1 dev net0", isPostConfigCommand=True
         )
-    agents = DshAgentService()
-    for name in ("alice", "bob"):
-        state = RUNTIME / name / "dsh"
-        state.mkdir(parents=True, exist_ok=True)
-        nodes[name].addSharedFolder(f"/var/lib/dshagent/{name}", str(state))
-        nodes[name].addSoftware("netcat-openbsd")
-        agents.install(name, bundles=[HERE / "bundles/cloud-tools.yml"])
-        emulator.addBinding(Binding(name, filter=Filter(asn=ASN, nodeName=f"^{name}$")))
     initialize_on_start(nodes["cloud"], "cloud", CLOUD_INITIALIZATION)
     nodes["cloud"].addPort(f"127.0.0.1:{CLOUD_HTTPS_PORT}", 443)
     dns = DomainNameService()
@@ -128,7 +119,7 @@ def build_emulator() -> Emulator:
     drive.setServerNames([DOMAIN]).setCAServer(ca_server).enableHTTPS()
     for vnode, name in (("h30-dns", "dns"), ("h30-ca", "ca"), ("h30-drive", "cloud")):
         emulator.addBinding(Binding(vnode, action=Action.FIRST, filter=Filter(asn=ASN, nodeName=name)))
-    for layer in (base, routing, dns, ca, cloud, agents):
+    for layer in (base, routing, dns, ca, cloud):
         emulator.addLayer(layer)
     return emulator
 

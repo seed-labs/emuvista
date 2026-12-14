@@ -300,8 +300,8 @@ is exclusively handled by SEEDEmu `CAService` and its configured node filters.
 Use `AgentService().addPkiTools()` to select the package, optionally select individual
 `pki.*` names with `agent.setTools([...])`. The existing tool entrypoint performs
 per-agent authorization, and PKI argument models validate inputs before execution.
-The handler injects `source=local`; commands run as the agent user in its own
-container. Remote TLS targets are network endpoints, not command execution nodes.
+The handler injects `source=local`. Commands run under the image's default user
+in the agent's container. Remote TLS targets are network endpoints, not command execution nodes.
 
 The models and operation implementations are retained from the original tool
 package. The execution contract remains injectable for callers with their own

@@ -22,7 +22,8 @@ from urllib.parse import urlencode, urlsplit
 HERE = Path(__file__).resolve().parent
 PROJECT_DIR_LABEL = 'com.docker.compose.project.working_dir'
 SERVICE_LABEL = 'com.docker.compose.service'
-AGENT_ID_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.id'
+AGENT_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.'
+AGENT_ID_LABEL = AGENT_LABEL + 'id'
 CGROUP_ROOT = Path('/sys/fs/cgroup')
 DOCKER_CGROUP = re.compile(r'docker-([a-f0-9]{64})\.scope|([a-f0-9]{64})')
 
@@ -85,19 +86,16 @@ def paid_orders(log, shop='shop'):
 def public_profile(configuration):
     """Expose identities and provider names, leaving connection secrets local."""
     persona = configuration.get('persona', {})
-    providers = []
-    for namespace, settings in configuration.get('tool_config', {}).items():
-        if isinstance(settings.get('url'), str):
-            providers.append({'namespace': namespace, 'id': namespace, 'name': namespace})
-        else:
-            providers.extend({'namespace': namespace, 'id': identity, 'name': instance.get('name', identity)}
-                             for identity, instance in settings.items() if isinstance(instance, dict))
     return {'name': configuration['identity'],
             'display_name': persona.get('name', configuration['identity']),
-            'tools': configuration.get('allowed_tools', []),
+            'tools': configuration.get('skills', configuration.get('allowed_tools', [])),
             'description': persona.get('background', persona.get('task', '')),
             'mode': persona.get('mode', 'legacy'),
-            'providers': providers}
+            'framework': configuration.get('framework', {}).get('name', 'langchain'),
+            'providers': [{'namespace': namespace, 'id': identity,
+                           'name': settings.get('name', identity)}
+                          for namespace, providers in configuration.get('tool_config', {}).items()
+                          for identity, settings in providers.items()]}
 
 
 # Read local events and public persona fields; never framework memory.
@@ -105,8 +103,8 @@ def public_profile(configuration):
 COLLECT = ('import json, math, re\n' + inspect.getsource(scrub)
            + inspect.getsource(paid_orders) + inspect.getsource(public_profile)) + r'''
 
-import fcntl, glob, json, pathlib, socket, struct
-p = pathlib.Path('/home/emuvista-agent/agent.log')
+import fcntl, glob, json, pathlib, socket, struct, sys
+p = pathlib.Path(sys.argv[1]).with_name('agent.log')
 text = ''
 modified = None
 if p.is_file():
@@ -117,11 +115,20 @@ if p.is_file():
         if offset:
             f.readline()
         text = f.read(2097152).decode(errors='replace')
+configuration = {}
+profile = {}
+try:
+    configuration = json.loads(pathlib.Path('/etc/emuvista-agent/config.json').read_text())
+    profile = public_profile(configuration)
+except (OSError, ValueError, KeyError):
+    pass
+entrypoint = configuration.get('framework', {}).get(
+    'entrypoint', '/opt/emuvista-agent/framework/main.py').encode()
 running = False
 for path in glob.glob('/proc/[0-9]*/cmdline'):
     try:
         parts = pathlib.Path(path).read_bytes().split(b'\0')
-        if any(part.endswith(b'/framework/main.py') for part in parts):
+        if entrypoint in parts:
             running = True
             break
     except (OSError, PermissionError):
@@ -137,13 +144,6 @@ for _, interface in socket.if_nameindex():
         break
     except OSError:
         pass
-configuration = {}
-profile = {}
-try:
-    configuration = json.loads(pathlib.Path('/etc/emuvista-agent/config.json').read_text())
-    profile = public_profile(configuration)
-except (OSError, ValueError, KeyError):
-    pass
 secrets = set()
 
 
@@ -356,7 +356,7 @@ class Observer:
         self.agents = discover(self.output)
         if not self.agents:
             raise ValueError(
-                'No compiled agents found. Generate the experiment first, or specify --output.')
+                'No compiled agents found. Run python3 virtual_world_with_agents.py first, or specify --output.')
         endpoint = self.docker('context', 'inspect', '--format', '{{.Endpoints.docker.Host}}').strip()
         scheme, _, self.socket_path = endpoint.partition('://')
         if scheme != 'unix' or not self.socket_path:
@@ -409,8 +409,9 @@ class Observer:
                 if container.get('State') != 'running':
                     return summarize(agent, container, self.observations.get(agent['service']))
                 try:
-                    raw = self.docker('exec', '--user', 'emuvista-agent', container['Id'],
-                                      'python3', '-c', COLLECT)
+                    state_directory = container['Labels'][AGENT_LABEL + 'state-directory']
+                    raw = self.docker('exec', container['Id'],
+                                      'python3', '-c', COLLECT, state_directory)
                     observation = json.loads(raw)
                     self.observations[agent['service']] = observation
                     return summarize(agent, container, observation)
@@ -494,7 +495,7 @@ class Observer:
             return {**self.snapshot, 'resources': self.resources}
 
 
-def make_handler(observer, dashboard=HERE / 'dashboard'):
+def make_handler(observer):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             try:
@@ -510,7 +511,7 @@ def make_handler(observer, dashboard=HERE / 'dashboard'):
                 content_type = 'application/json'
             elif path in ('/', '/app.js', '/style.css'):
                 name = {'/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css'}[path]
-                data = (dashboard / name).read_bytes()
+                data = (HERE / 'dashboard' / name).read_bytes()
                 content_type = {'/': 'text/html', '/app.js': 'text/javascript',
                                 '/style.css': 'text/css'}[path]
             else:
@@ -531,20 +532,19 @@ def make_handler(observer, dashboard=HERE / 'dashboard'):
     return Handler
 
 
-def main(*, default_output=HERE / 'output', default_port=8090, dashboard=HERE / 'dashboard',
-         description=__doc__, observer_class=Observer):
-    parser = argparse.ArgumentParser(description=description)
-    parser.add_argument('--output', type=Path, default=default_output)
-    parser.add_argument('--port', type=int, default=default_port)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, default=HERE / 'output')
+    parser.add_argument('--port', type=int, default=8090)
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error('port must be between 1 and 65535')
     try:
-        observer = observer_class(args.output)
+        observer = Observer(args.output)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         parser.error(str(error))
     try:
-        server = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(observer, dashboard))
+        server = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(observer))
     except OSError as error:
         if error.errno == errno.EADDRINUSE:
             parser.error(
