@@ -7,8 +7,9 @@ uses the catalog provided by IdentityBundle.
 
 Use the common configuration/network methods and `connectIdentity()`. Native
 accounts use employee IDs. The Company Operations project includes the seeded
-employees. Build its application and gateway images with
-`docker compose -f docker_images/project/compose.yml build`.
+employees. The application uses `openproject/openproject:17.9.7-slim` directly.
+Build its shared gateway with
+`docker compose -f docker_images/identity/compose.yml build auth-gateway`.
 
 Use Company `admin` / `IdentityAdminDemo123!` for administration; the published
 browser endpoint uses Company login. `setSavePath()` preserves data and secrets.

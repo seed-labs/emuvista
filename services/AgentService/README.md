@@ -1,85 +1,104 @@
 # AgentService
 
-Runs each person inside a bound SEED host with a private Python environment.
+Runs each person inside a bound SEED host with a selected agent framework.
 See [design.md](../../docs/agent-service/design.md) for the architecture and the
 `createpeople → createworld → createagent` workflow.
 
 ```python
-agents = AgentService(tools=tools, environment_file='.env')
+agents = AgentService(tools=tools, model_settings={
+    'LLM_MODEL': 'my-model',
+    'LLM_BASE_URL': 'http://192.0.2.10:8000/v1',
+})
 emu.addBinding(Binding(agents.clock.vnode, action=Action.NEW,
                       filter=Filter(asn=171, nodeName=agents.clock.vnode, ip='10.171.0.79')))
-agent = agents.createagent(person)
-# Optional: agent.setFramework('langchain')  # Already the default.
-# Optional: agent.setTools(['email.inbox', 'email.send'])
+agent = agents.createagent(person, framework='dsh')
+# Optional: agent.setTools(['email', 'shop'])
 emu.addLayer(agents)
 emu.addBinding(Binding(agent.vnode, filter=Filter(asn=171, nodeName='host_0')))
 ```
 
-`createagent(config)` copies one person's structured configuration and returns an
-Agent configuration object. It assigns a free virtual node name (`agent_1`,
+`createagent(config, framework='langchain')` stores one person's structured
+configuration and creates the corresponding `AgentServer` subclass. Use
+`framework='dsh'` for DeepSeek Harness. It assigns a free virtual node name (`agent_1`,
 `agent_2`, ...), available as `agent.vnode`; normal SEED binding chooses the host.
 Creation does not run a model or create application accounts.
 
 The deployment object stores the complete personal metadata once in `_persona`;
-installation writes that metadata directly into the runtime configuration. The
-runtime context exposes personal members to tools. Optional setters remain available:
+installation writes that metadata directly into the runtime configuration. Each framework uses the stored metadata to configure the resident. Optional setters include:
 
-- `setPersona(dict)`: personal information and private `accounts`, plus initial
-  `knowledge` and `possessions` when required by the example.
-- `setFramework(name)`: framework deployment integration; currently `langchain`.
-- `setTools(list)`: select registered tool names. All registered tools are available
-  by default. E99 gives every person the same tools and their own accounts.
+- `setPersona(dict)`: store the given dictionary of personal information and private
+  `accounts`, plus initial `knowledge` and `possessions` when required by the example.
+  During configuration, AgentService validates the persona and sets the default
+  node display name from it.
+- `setTools(list)`: select whole Skills for DSH or individual action names for LangChain.
+  E99 makes all available tools accessible to each resident.
 
 `person['id']` is a stable identifier, independent of names and deployment slots.
 Runtime memory and events use that person ID. The lower-level
-`install(vnode).setPersona(person)` remains supported. Configure before render. Normal SEED binding gives each
-Agent its own container.
-Framework integrations under `frameworks/` generate dependencies, configuration,
-application source and the startup command during installation. Containers run the
-framework application directly; examples do not supply runtime adapters.
+`install(vnode, framework='langchain').setPersona(person)` lets callers supply
+their own virtual node name. Configure before render. Normal SEED binding
+gives each Agent its own container.
+
+Each server subclass installs its framework, stages application files and
+configures its own startup and session storage.
 
 The LangChain application uses a native LangGraph resident graph, a LangChain
 conversation subgraph, SQLite checkpoints, summarization and per-activity model
 call budgets. One native graph execution owns observation, activity, waiting and
 continuation. There is no external loop issuing new tasks. Runtime memory defaults
-to `/home/emuvista-agent/state/langgraph.sqlite`; E99's `--state` preserves it.
+to `/var/lib/emuvista-agent/state/langgraph.sqlite`; E99's `--state` preserves it.
+
+The DSH application installs the pinned DeepSeek Harness package during the node
+build and uses its native agent loop, Skills, Bash tool and JSONL sessions.
+DSH loads the service's checked-in `SKILL.md` and runs its script through Bash.
+The resident selects a command and passes the required inputs, including its own
+application credentials. The script calls the service and writes a structured
+observation for Monitor.
+
+Both frameworks can use the same OpenAI-compatible streaming endpoint.
+See the [DSH deployment and runtime guide](../../docs/agent-service/dsh.md)
+for the path from framework selection to startup and how to follow a running resident.
 
 AgentService owns one native `ClockServer`, available as `agents.clock`. Bind its
 virtual node to a separate host using the normal SEED binding API. Installation
 starts an HTTP time server and an image health check, and supplies its internal
 address to every Agent. No per-Agent clock configuration is needed.
 Before each model decision, the framework reads `context.clock.now()` over HTTP
-and includes the current UTC time in that request. Rest deadlines use the same
-clock. It follows host time and is not registered as a tool.
+and includes the current UTC time in that request. LangChain also uses this clock
+for rest deadlines. Native DSH reminders use the container clock, which follows
+the same host time. ClockServer is not registered as a tool.
 
-`environment_file` is read-only mounted at startup. Only `LLM_*` and `AGENT_*`
-settings are loaded; API keys are not copied into images. Set `LLM_API_KEY`,
-`LLM_BASE_URL` and `LLM_MODEL` in the example's `.env`.
+`model_settings` accepts model options as a dictionary and defaults to the host
+environment. Set `LLM_API_KEY` in the environment that starts Docker Compose.
+SeedEmu passes the key to the agent containers at startup.
 
 Configured application instances export `getAgentTools()` or supply
 `ToolPackage(name, source, configuration=...)`. The export contains the tool source
 and a `configuration` map keyed by instance name. Exports of the same package
 merge instance settings, so two banks share one tool implementation.
-The shared catalog can be passed as `tools=`; existing `addToolPackage`,
-`addToolsFrom`, `addNetworkTools` and `addPkiTools` helpers also register packages
-at Service level. Each package owns `tools.json`, Python handlers and dependencies.
-Handlers use `handler(arguments, context)`. Personal account credentials come from
-`context.accounts`; service addresses and routing data come separately
-from `context.tool_config[package_name]`. Handlers combine them for protocol calls.
-Bundle configuration never enters the persona or system prompt. Tool source is
-framework-independent.
+Pass packages as `tools=` or use `addToolsFrom` and `addPkiTools` before rendering.
+A service publishes a DSH Skill at `tools/skills/<package-name>/`, with a
+`SKILL.md` and one or more scripts. LangChain loads its own `tools.json` and
+Python handlers. Both paths can reuse the service's protocol clients.
 
-The framework renders a system prompt at startup from the structured profile,
-initial knowledge and asset descriptions. E99 does not prebuild an `instructions`
-string. Private credentials and asset delivery payloads stay out of that prompt.
-Account credentials stay
-in the runtime context and are redacted from observable events. Simulated email,
-bank and payment clients use SMTP, IMAP and HTTP. Full business arguments/results, including mail bodies, are retained in logs. Applications still
-enforce authentication and business permissions; selecting a tool is not account
-authorization or a sandbox for arbitrary framework code.
+For DSH device notifications, a tool package can export `notifications`
+with an `entrypoint` relative to its source and optional `npm_requirements`.
+The entrypoint exports
+`listen({account, providers, notify, reportError, signal})`. It calls
+`notify({source, type, text, event_id})` when its service reports an event.
+`event_id` is optional. The resident sends the notification as one observation
+through the official SDK and returns the accepted message ID. The receiver
+uses `signal` to stop listening.
 
-Run `agentctl list`, `agentctl call NAME '{...}'` or `agentctl run` as
-`emuvista-agent`. Starting containers already starts the framework; do not launch
-another `agentctl run` in an active Agent. Logs are in
-`/home/emuvista-agent/agent.log`. The E99 dashboard reads events and shop orders,
+The system prompt uses the resident's profile, initial knowledge and asset
+descriptions. For DSH it also includes that resident's simulated application
+logins. The model passes credentials to scripts over stdin. LangChain reads
+credentials from its execution context. Monitor redacts credentials and retains
+business arguments and results, including mail bodies. Application permissions
+are enforced by the service's own authentication and authorization.
+
+DSH and its tools run as the device's `node` user with passwordless `sudo`.
+Other frameworks use the node image's default user.
+Starting the container starts the framework. Logs are in
+`/var/lib/emuvista-agent/agent.log`. The E99 dashboard reads events and shop orders,
 not checkpoint tables. See [E99](../../experiments/E99_virtual_world_with_agents/) for startup.

@@ -1,0 +1,24 @@
+id: e99
+runner: internet
+script: virtual_world_with_agents.py
+compile:
+  standard_args: false
+  args:
+  - --output
+  - output
+  output: output
+  expected:
+  - output/docker-compose.yml
+  timeout: 600
+build:
+  images:
+  - payment
+  - bank
+  - shop
+  commands:
+  - [docker, build, -t, 'emuvista/stock-api:0.1.0', services/StockService]
+  timeout: 5400
+runtime:
+  compose: output/docker-compose.yml
+  timeout: 1200
+  startup: start.py

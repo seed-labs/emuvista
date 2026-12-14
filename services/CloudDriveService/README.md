@@ -145,3 +145,8 @@ ObjectStorageServer
   setRegion(region)
   setPort(port)
 ```
+
+`drive.addUser({'username': 'person-id', 'password': 'demo-password', 'name': 'Alice'})`
+declares a local account before rendering. The native initializer creates missing
+accounts after storage setup and preserves existing passwords. Drive readiness
+includes this initialization before Agents start.

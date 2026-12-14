@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Optional
+from pathlib import Path
 
 from seedemu.core import Node, Server
 
@@ -21,7 +22,7 @@ mysql -e "FLUSH PRIVILEGES;"
 sed -i -E 's/("required"[[:space:]]*:[[:space:]]*)\["auth"\]/\1[]/' /root/tinode.conf
 
 if ! mysql -e "USE {db_name}" >/dev/null 2>&1; then
-    cd /root && ./init-db -config=./tinode.conf -data=./data.json
+    cd /root && ./init-db -config=./tinode.conf
 fi
 
 cd /root && ./tinode -config=./tinode.conf -listen=:{http_port} -grpc_listen=:{grpc_port} 2>&1 | tee /root/tinode.log
@@ -66,7 +67,7 @@ def check_safe(value: str, what: str) -> str:
 class ChatServer(Server):
     """Concrete Tinode server (MySQL plus the Tinode daemon)."""
 
-    def __init__(self, tinode_pkg: str, db_user: str, db_password: str,
+    def __init__(self, tinode_pkg: Optional[str], db_user: str, db_password: str,
                  db_name: str, http_port: int, grpc_port: int):
         super().__init__()
         self.__tinode_pkg = tinode_pkg
@@ -75,10 +76,23 @@ class ChatServer(Server):
         self.__db_name = db_name
         self.__http_port = http_port
         self.__grpc_port = grpc_port
+        self.__state = None
+
+    def setSavePath(self, path):
+        self.__state = Path(path).expanduser().resolve()
+        return self
 
     def install(self, node: Node):
-        node.addSoftware('mysql-server')
-        node.importFile(self.__tinode_pkg, '/root/tinode.tgz')
+        node.addSoftware('mysql-server curl ca-certificates')
+        if self.__tinode_pkg:
+            node.importFile(self.__tinode_pkg, '/root/tinode.tgz')
+        else:
+            node.addBuildCommandAtEnd(
+                'curl --fail --location --retry 5 --retry-all-errors --continue-at - '
+                'https://github.com/tinode/chat/releases/download/v0.25.5/'
+                'tinode-mysql.linux-amd64.tar.gz -o /root/tinode.tgz && '
+                "echo 'ca37952834933d083466a6a4a786de8e80614e18f6e886be518e715293bad019  /root/tinode.tgz' "
+                '| sha256sum --check -')
         node.addBuildCommandAtEnd(
             'cd /root && tar xzf tinode.tgz && rm -f tinode.tgz'
         )
@@ -93,7 +107,18 @@ class ChatServer(Server):
             http_port=self.__http_port,
             grpc_port=self.__grpc_port,
         ))
+        if self.__state:
+            database = self.__state / 'database'
+            database.mkdir(parents=True, exist_ok=True)
+            node.addSharedFolder('/var/lib/mysql', str(database))
+            node.appendStartCommand('chown mysql:mysql /var/lib/mysql && '
+                                    'if [ ! -d /var/lib/mysql/mysql ]; then '
+                                    'mysqld --initialize-insecure --user=mysql --datadir=/var/lib/mysql; fi')
+            node.setLabel('org.emuvista.state-path', str(self.__state))
+            node.setLabel('org.emuvista.state-persistent', 'true')
         node.appendStartCommand('bash /root/chat-start.sh', fork=True)
+        node.addDockerCommand('HEALTHCHECK --interval=5s --timeout=5s --start-period=20s --retries=120 '
+                              f'CMD curl -fsS http://127.0.0.1:{self.__http_port}/ >/dev/null || exit 1')
         node.appendClassName('ChatService')
 
 

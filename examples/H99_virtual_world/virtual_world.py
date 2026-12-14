@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a mini Internet with email, payment, two banks and a marketplace."""
+"""Build the shared Internet with selected non-company application systems."""
 
 import argparse
 import json
@@ -10,13 +10,17 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from seedemu.compiler import Docker, Platform
-from seedemu.core import Binding, Filter
+from seedemu.core import Binding, Filter, Emulator
 from seedemu.containerBundle import ContainerBundle, InternetMap
-from examples.H00_mini_internet import DNS_RESOLVER, build_emulator as build_mini_internet, host_zone
+from examples.H00_mini_internet import DNS_RESOLVER, TOPOLOGIES, build_emulator, host_zone
 from bundles.BankBundle import BankBundle
 from bundles.EmailBundle import EmailBundle
 from bundles.PaymentBundle import PaymentBundle
+from bundles.StockBundle import StockBundle
+from services.ChatService import ChatService
+from services.CloudDriveService import CloudDriveService
 from services.ShopService import ShopService
+from services.DomainService import DnsService, DnsServiceMerger, NamingoRegistryService, FossBillingRegistrarService
 
 HERE = Path(__file__).resolve().parent
 BUNDLE_TYPES = {
@@ -24,26 +28,139 @@ BUNDLE_TYPES = {
     'payment': PaymentBundle,
     'south-bank': BankBundle,
     'north-bank': BankBundle,
+    'stock': StockBundle,
 }
 _CONFIGURATION = json.loads((HERE / 'world.json').read_text())
+_REQUIRED_CONNECTIONS = {
+    'south-bank': ('email',),
+    'north-bank': ('email',),
+    'stock': ('email',),
+    'shop': ('payment',),
+    'domains': ('payment',),
+}
 
 
-def createworld(state=None):
-    """Return the native emulator and its separately held application systems."""
+def add_world_arguments(parser):
+    parser.add_argument('--topology', choices=TOPOLOGIES, default='full')
+    parser.add_argument('--services', nargs='*', choices=tuple(_CONFIGURATION),
+                        help='Application systems to install (default: all)')
+
+
+def _select_configuration(services):
+    if services is None:
+        return _CONFIGURATION
+    selected = set(services)
+    pending = list(selected)
+    while pending:
+        name = pending.pop()
+        for kind in _REQUIRED_CONNECTIONS.get(name, ()):
+            for partner in _CONFIGURATION[name]['connections'][kind]:
+                if partner not in selected:
+                    selected.add(partner)
+                    pending.append(partner)
+    return {name: _CONFIGURATION[name] for name in _CONFIGURATION if name in selected}
+
+
+def create_cloud(emu, settings, state=None):
+    cloud = CloudDriveService(saveState=bool(state), savePath=str((state or HERE) / 'cloud'))
+    cloud.createDatabase('cloud_db')
+    cloud.createObjectStorage('cloud_storage')
+    drive = cloud.createDrive('cloud')
+    drive.setDatabase('cloud_db').setObjectStorage('cloud_storage')
+    drive.setServerNames([settings['hostname'], 'localhost', '127.0.0.1'])
+    drive.setAdminCredentials('admin', 'CloudAdminDemo123!')
+    emu.addLayer(cloud)
+    for vnode, address in [('cloud', 20), ('cloud_db', 21), ('cloud_storage', 22)]:
+        node = emu.getLayer('Base').getAutonomousSystem(settings['asn']).createHost(vnode)
+        node.joinNetwork('net0', address=f'10.{settings["asn"]}.0.{address}')
+        emu.addBinding(Binding(vnode, filter=Filter(asn=settings['asn'], nodeName='^' + vnode + '$')))
+    node = emu.getLayer('Base').getAutonomousSystem(settings['asn']).getHost('cloud')
+    node.addPort(f'127.0.0.1:{settings["port"]}', 80)
+    host_zone(emu, settings['hostname']).addRecord(f'@ A 10.{settings["asn"]}.0.20')
+    return cloud
+
+
+def create_chat(emu, settings, state=None):
+    chat = ChatService()
+    chat.setHostname(settings['hostname'])
+    server = chat.installServer('chat')
+    emu.addLayer(chat)
+    node = emu.getLayer('Base').getAutonomousSystem(settings['asn']).createHost('chat')
+    node.joinNetwork('net0', address=f'10.{settings["asn"]}.0.10')
+    node.addPort(f'127.0.0.1:{settings["port"]}', chat.getHttpPort())
+    emu.addBinding(Binding('chat', filter=Filter(asn=settings['asn'], nodeName='^chat$')))
+    host_zone(emu, settings['hostname']).addRecord(f'@ A 10.{settings["asn"]}.0.10')
+    if state:
+        server.setSavePath(state / 'chat')
+    return chat
+
+
+def create_domains(emu, settings, state=None):
+    """Declare domain businesses and their network placement on the shared Internet."""
+    base = emu.getLayer('Base')
+    registry_settings = settings['registry']
+    hosting_settings = settings['hosting']
+    for name, asn in [('domains', settings['asn']), ('registry', registry_settings['asn']),
+                      ('domain_dns_primary', hosting_settings['primaryAsn']),
+                      ('domain_dns_secondary', hosting_settings['secondaryAsn'])]:
+        base.getAutonomousSystem(asn).createHost(name).joinNetwork('net0', address=f'10.{asn}.0.10')
+        emu.addBinding(Binding(name, filter=Filter(asn=asn, nodeName='^' + name + '$')))
+
+    dns = emu.getLayer('DomainNameService')
+    tlds = settings['configuration']['tlds']
+    registry_service = NamingoRegistryService()
+    registry = registry_service.install('registry')
+    registry.setTlds(tlds).setPortForwarding(None)
+    base.getAutonomousSystem(registry_settings['asn']).getHost('registry').addPort(
+        f'127.0.0.1:{registry_settings["port"]}', 8080)
+    registry.setDnsAuthorization(dns.authorizeZoneUpdates(tlds)).enableDnsPublication(tlds)
+    emu.addLayer(registry_service)
+    registrar_service = FossBillingRegistrarService()
+    registrar = registrar_service.install('domains').setRegistry('registry')
+    registrar.setReservedDomains([value['hostname'] for value in _CONFIGURATION.values()]
+                                 + ['dns.com', hosting_settings['hostname']])
+    emu.addLayer(registrar_service)
+    dns.install('domain_dns_primary').addZone(hosting_settings['hostname'] + '.').setMaster()
+    dns.install('domain_dns_secondary').addZone(hosting_settings['hostname'] + '.')
+    hosting = dns.addHosting('domain_dns_primary', 'domain_dns_secondary', domain=hosting_settings['hostname'])
+    hosting.addRegistrarToRateLimitWhitelist('domains')
+    registry.addNameServers(hosting, epp_username=registrar.getEppUsername())
+    registrar.setDnsHostings(hosting)
+    if state:
+        registry.setSavePath(state / 'domains' / 'registry')
+        hosting.setSavePath(state / 'domains' / 'hosting')
+    return registrar
+
+
+def createworld(state=None, *, topology='full', services=None, extra_asns=()):
+    """Return the native emulator and its installed application systems."""
     state = Path(state).resolve() if state else None
-    emu = build_mini_internet()
+    configuration = _select_configuration(services)
+    service_asns = {*extra_asns, *(settings['asn'] for settings in configuration.values())}
+    if 'domains' in configuration:
+        domains = configuration['domains']
+        service_asns.update((domains['registry']['asn'], domains['hosting']['primaryAsn'],
+                             domains['hosting']['secondaryAsn']))
+    emu = build_emulator(topology=topology, service_asns=service_asns)
+    if 'domains' in configuration:
+        dns_extension = Emulator()
+        dns_extension.addLayer(DnsService())
+        emu = emu.merge(dns_extension, [DnsServiceMerger()])
     systems = {name: bundle(emu, name=name, resolver=DNS_RESOLVER)
-               for name, bundle in BUNDLE_TYPES.items()}
-    shop = ShopService(resolver=DNS_RESOLVER)
-    systems['shop'] = shop.install('shop')
-    emu.addLayer(shop)
-    asn = _CONFIGURATION['shop']['asn']
-    emu.getLayer('Base').getAutonomousSystem(asn).createHost('shop').joinNetwork(
-        'net0', address=f'10.{asn}.0.10')
-    emu.addBinding(Binding('shop', filter=Filter(asn=asn, nodeName='shop')))
+               for name, bundle in BUNDLE_TYPES.items() if name in configuration}
+    if 'domains' in configuration:
+        systems['domains'] = create_domains(emu, domains, state)
+    if 'shop' in configuration:
+        shop = ShopService(resolver=DNS_RESOLVER)
+        systems['shop'] = shop.install('shop')
+        emu.addLayer(shop)
+        asn = configuration['shop']['asn']
+        emu.getLayer('Base').getAutonomousSystem(asn).createHost('shop').joinNetwork(
+            'net0', address=f'10.{asn}.0.10')
+        emu.addBinding(Binding('shop', filter=Filter(asn=asn, nodeName='shop')))
 
     for name, system in systems.items():
-        settings = _CONFIGURATION[name]
+        settings = configuration[name]
         system.setHostname(settings['hostname'])
         system.setInitialConfiguration(settings['configuration'])
         zone = host_zone(emu, settings['hostname'])
@@ -60,15 +177,23 @@ def createworld(state=None):
         if state:
             system.setSavePath(state / name)
 
-    for name, settings in _CONFIGURATION.items():
+    if 'cloud' in configuration:
+        systems['cloud'] = create_cloud(emu, configuration['cloud'], state)
+    if 'chat' in configuration:
+        systems['chat'] = create_chat(emu, configuration['chat'], state)
+
+    for name, settings in configuration.items():
         for email in settings.get('connections', {}).get('email', []):
-            systems[name].connectEmail(systems[email])
-    for name, settings in _CONFIGURATION.items():
+            if email in systems:
+                systems[name].connectEmail(systems[email])
+    for name, settings in configuration.items():
         for bank in settings.get('connections', {}).get('bank', []):
-            systems[name].connectBank(systems[bank])
-    for name, settings in _CONFIGURATION.items():
+            if bank in systems:
+                systems[name].connectBank(systems[bank])
+    for name, settings in configuration.items():
         for payment in settings.get('connections', {}).get('payment', []):
-            systems[name].connectPayment(systems[payment])
+            if payment in systems:
+                systems[name].connectPayment(systems[payment])
     return emu, systems
 
 
@@ -76,7 +201,7 @@ def createcompiler(emu, systems):
     """Attach application containers to rendered networks using the native compiler."""
     compiler = Docker(platform=Platform.AMD64)
     internet_map = InternetMap(emu)
-    internet_map.setPorts([8083, 8080, 8084])
+    internet_map.setPorts([8080, 8084])
     compiler.addContainerBundle(internet_map)
     for name, bundle in systems.items():
         if not isinstance(bundle, ContainerBundle):
@@ -92,10 +217,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=Path('output'))
     parser.add_argument('--state', type=Path)
+    add_world_arguments(parser)
     args = parser.parse_args()
     if args.state and (args.state.resolve() == args.output.resolve() or args.output.resolve() in args.state.resolve().parents):
         parser.error('state must be outside output')
-    emu, systems = createworld(args.state)
+    emu, systems = createworld(args.state, topology=args.topology, services=args.services)
     emu.render()
     emu.compile(createcompiler(emu, systems), str(args.output.resolve()), override=True)
 

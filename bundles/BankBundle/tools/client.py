@@ -34,30 +34,28 @@ def connection(context, bank=None):
         cached = sessions.get(key)
         if cached and cached[0] > time.time():
             return config, cached[1], cached[2]
-        mail = mailbox_configuration(context)
-        previous = max((message['uid'] for message in messages(mail, 50)), default=0)
-        opener = client(config)
-        headers = {'X-Device-Fingerprint': 'agent-' + context.identity}
-        challenge = request(config, '/api/v1/authentication/login', method='POST', headers=headers,
-                            opener=opener, body={'email': config['email'], 'password': config['password']})['challengeToken']
-        code = None
-        for _ in range(30):
-            for message in reversed(messages(mail, 10)):
-                if message['uid'] <= previous or parseaddr(message['from'])[1].lower() != config['sender'].lower():
-                    continue
-                match = re.search(r'verification code is:\s*([A-Za-z0-9]+)', message['body'])
-                if match:
-                    code = match.group(1)
-                    break
-            if code:
-                break
-            time.sleep(2)
-        if not code:
-            raise RuntimeError('Bank login email did not arrive')
-        request(config, '/api/v1/authentication/2fa', method='POST', headers=headers, opener=opener,
-                body={'challengeToken': challenge, 'token': code})
+        opener, headers = login(config, mailbox_configuration(context), context.identity)
         sessions[key] = (time.time() + 120, opener, headers)
         return config, opener, headers
+
+
+def login(config, mail, device_id):
+    previous = max((message['uid'] for message in messages(mail, 50)), default=0)
+    opener = client(config)
+    headers = {'X-Device-Fingerprint': 'agent-' + device_id}
+    challenge = request(config, '/api/v1/authentication/login', method='POST', headers=headers,
+                        opener=opener, body={'email': config['email'], 'password': config['password']})['challengeToken']
+    for _ in range(30):
+        for message in reversed(messages(mail, 10)):
+            if message['uid'] <= previous or parseaddr(message['from'])[1].lower() != config['sender'].lower():
+                continue
+            match = re.search(r'verification code is:\s*([A-Za-z0-9]+)', message['body'])
+            if match:
+                request(config, '/api/v1/authentication/2fa', method='POST', headers=headers, opener=opener,
+                        body={'challengeToken': challenge, 'token': match.group(1)})
+                return opener, headers
+        time.sleep(2)
+    raise RuntimeError('Bank login email did not arrive')
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -102,8 +100,11 @@ def _bank_address(config, url):
 
 
 def authorize_card(context, bank, authorization_url, redirect_uri, card_id):
+    return consent_to_card(*connection(context, bank), authorization_url, redirect_uri, card_id)
+
+
+def consent_to_card(config, authenticated, headers, authorization_url, redirect_uri, card_id):
     """Return a private OAuth callback to the composing caller, never to the model."""
-    config, authenticated, headers = connection(context, bank)
     authorization_url = _bank_address(config, authorization_url)
     authorization = urlsplit(authorization_url)
     query = parse_qs(authorization.query)

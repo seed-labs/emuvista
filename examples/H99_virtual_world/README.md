@@ -1,19 +1,37 @@
 # Virtual world
 
-Email, payment, two banks and a single-host marketplace on the shared [H00 mini Internet](../H00_mini_internet/).
+Email, payment, two banks, a marketplace, domains, cloud storage, chat and stocks on the shared [H00 mini Internet](../H00_mini_internet/).
 H00 supplies root, TLD, recursive and shared hosting DNS servers. `createworld`
 registers separate application zones and their A/MX records before rendering.
 Network placement stays in the example through SEED's
-native `addInternalNetwork()` API for Bundles and `Binding` for ShopService.
-Agents are added by [E99](../../experiments/E99_virtual_world_with_agents/).
+native `addInternalNetwork()` API for Bundles and `Binding` for Services.
+Domain registration and DNS hosting use the same Internet and Payment merchant
+checkout. Agents are added by [E99](../../experiments/E99_virtual_world_with_agents/).
 Use the application images already required by H20–H23; customized images are in [docker_images](../../docker_images/README.md).
 
 ```sh
+docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
 python3 virtual_world.py
 cd output
 DOCKER_BUILDKIT=0 docker compose build
 docker compose up -d
 ```
+
+The default uses the full topology and installs all applications. To run a
+smaller world, choose a topology and the systems you want before building:
+
+```sh
+python3 virtual_world.py --topology compact --services email chat cloud
+```
+
+Available systems are `email`, `payment`, `south-bank`, `north-bank`, `shop`,
+`domains`, `stock`, `cloud` and `chat`. Selecting a bank or stocks also adds
+email. Selecting the marketplace or domains also adds payment. Optional
+connections, such as bank-card payments, are enabled when their systems are
+selected. An empty `--services` starts the network and DNS without applications.
+Build the Stock API image only for deployments that include `stock`.
+Before changing topology or applications, run `docker compose down` from the
+current `output` directory.
 
 | Application | Host URL | Access |
 | --- | --- | --- |
@@ -23,6 +41,12 @@ docker compose up -d
 | North Bank | http://localhost:8447 | Register a new bank profile |
 | Bank staff | http://localhost:8446 / http://localhost:8448 | `mifos` / `password`, tenant `default` |
 | Webmail | http://localhost:8445/webmail/ | `admin@mail.com` / `MailAdminDemo123!` |
+| Domain registrar | http://localhost:18080 | Register a customer account |
+| Registrar administration | http://localhost:18080/admin | `admin@domains.com` / `DomainAdminDemo123!` |
+| Domain registry | http://localhost:18081 | `admin@domains.com` / `RegistryAdminDemo123!` |
+| Cloud drive | http://localhost:8451 | `admin` / `CloudAdminDemo123!` |
+| Chat | http://localhost:8452 | Register a chat account |
+| Stock API | https://localhost:8450/health | Self-signed HTTPS; register through the API or Agent tools |
 | Internet Map | http://localhost:8080 | — |
 
 | Account | Password | Use |
@@ -32,9 +56,12 @@ docker compose up -d
 | `mifos` | `password` | Built-in administrator at both banks; tenant `default` |
 | `bank@mail.com` | `BankMailDemo123!` | Shared bank sender mailbox |
 | `payment@mail.com` | `PaymentMailDemo123!` | Payment registration and notification sender |
+| `domains@mail.com` | `DomainMerchantDemo123!` | Registrar's Payment account; initial balance zero |
 
 Wait for initializers before logging in. H99 starts infrastructure and administrator and sender
-accounts only, with no residents or personal opening balances. `world.json` defines domains, bank products, sender mailboxes.
+accounts only, with no residents or personal opening balances. The registrar has
+an institutional wallet to receive invoice payments. `world.json` defines domains,
+bank products, sender mailboxes and domain-service settings.
 Administrator credentials are built into each Bundle. Personal mailboxes, wallet balances, bank
 accounts and cards are declared in [E99 people.json](../../experiments/E99_virtual_world_with_agents/people.json).
 Run E99 to initialize those residents and their Agents. Email initialization completes first. South Bank and North Bank then initialize
@@ -49,9 +76,14 @@ Inside the town, DNS resolves these HTTP addresses:
 | North Bank | http://northbank.com |
 | Webmail | http://mail.com/webmail/ |
 | Bank staff | http://staff.southbank.com / http://staff.northbank.com |
+| Domain registrar | http://domains.com:8080 |
+| Marketplace | http://shop.com |
+| Cloud drive | http://cloud.com |
+| Chat | http://chat.com:6060 |
+| Stock API | https://stock.com:8447 |
 
-`world.json` contains one entry per Bundle instance (`email`, `payment`,
-`south-bank`, `north-bank`). Common fields have the same meaning:
+`world.json` contains one entry per application (`email`, `payment`,
+`south-bank`, `north-bank`, `shop`, `domains`, `stock`, `cloud`, `chat`). Common fields have the same meaning:
 
 | Field | Meaning |
 | --- | --- |
@@ -59,7 +91,7 @@ Inside the town, DNS resolves these HTTP addresses:
 | `asn` | Deployment autonomous system; this example uses its `net0` network |
 | `port` | Host browser port |
 | `configuration` | Application configuration and institutional accounts |
-| `connections` | Partner instance names, grouped by `email` or `bank` |
+| `connections` | Partner instance names, grouped by `email`, `bank` or `payment` |
 
 Bank-specific deployment fields include `name` and `staffPort`. Bank initialization
 contains its sender mailbox. Connections do not require intermediary accounts or prefunded wallets.
@@ -79,6 +111,32 @@ Card payments directly debit the selected bank account and credit the recipient
 wallet in the same currency. The payer's wallet is unchanged. Bank history records
 the payment platform, actual recipient, description and debit transaction ID.
 Cross-currency card funding is not implemented.
+
+## Buy a domain
+
+1. Prepare a Payment account with a balance or link a funded bank card, as described below.
+2. Open <http://localhost:18080>, register a registrar customer, and complete the
+   contact details, including address, country and phone number. Registrar and
+   Payment accounts are independent.
+3. Order an available `.com`, `.net` or `.org` domain. Registration costs USD 11.99
+   by default. Choose **Payment balance or bank card** on the invoice and click
+   **Continue to Payment**.
+4. Sign in to Payment and choose wallet balance or a previously linked card.
+   Confirm payment, then select **Return to merchant**.
+5. The invoice becomes paid and the domain order activates. USD 11.99 is credited
+   directly to the registrar's Payment wallet. The registrar verifies the receipt
+   server-to-server; a return-page visit does not prove payment.
+6. Order the free DNS hosting product, attach the purchased domain, and use its
+   management page to add records. The provided nameservers are
+   `ns1.hosting.com` (`10.170.0.10`) and `ns2.hosting.com` (`10.171.0.10`). Set
+   those nameservers on the domain. Registry publishes parent delegations about
+   every 30 seconds. Query the town resolver at `10.150.0.54` to verify resolution.
+
+Infrastructure domains are reserved. H99 uses no FakePayment instance: domain
+invoices and marketplace orders share the existing Payment checkout, including
+its bank-card support. H12 retains its standalone simulated gateway.
+The registry and both DNS hosting nodes have their own emulated IPs; only the
+registrar and registry websites publish host ports.
 
 ## Create users while the world is running
 
@@ -123,7 +181,7 @@ World settings remain internal to H99. `createcompiler(emu, systems)` attaches c
 networks and registers them with the native Docker compiler. `emu.compile()` then
 calls each Bundle's `configure()` and `install()`.
 E99 supplies personal accounts through `EmailBundle.addUser`, `PaymentBundle.addUser`,
-`ShopServer.addUser` and `BankBundle.addCustomer` before compilation. Agent setup
+`ShopServer.addUser`, `NextcloudServer.addUser` and `BankBundle.addCustomer` before compilation. Agent setup
 and tool registration are in E99; the marketplace runs on a native host through ShopService.
 
 Each application declares its partners in `world.json`, for example:
@@ -148,7 +206,7 @@ its own client ID, secret and callbacks. Users still link their own cards throug
 login and consent. No concrete instance pairing is hardcoded in Python.
 
 Without `--state`, compilation starts fresh. `--state .runtime/world` preserves
-bank, email and wallet state. Stop the world with `docker compose down`
+bank, email, wallet, marketplace, domain, cloud, chat and stock state. Stop the world with `docker compose down`
 before recompiling. H99 and E99 use the same host ports; run one at a time.
 
 After upgrading from the intermediary-account payment version, regenerate the
@@ -169,3 +227,29 @@ The shop verifies the payment before completing the order and unlocking digital
 downloads. Seller dashboards show their own orders. `world.json` declares
 `"connections": {"email": ["email"], "payment": ["payment"]}` for the shop.
 See [H23](../H23_shop_service/) for a prepopulated marketplace and walkthrough.
+
+## Cloud, chat and stocks
+
+H99 includes CloudDriveService, ChatService and StockBundle. Cloud storage uses
+three native nodes in AS170, and chat uses one node in AS163. StockBundle uses
+five containers in AS162 and connects to the mail provider and both banks.
+Company applications are covered by [H98](../H98_virtual_company/).
+
+Internal addresses are `http://cloud.com`, `http://chat.com:6060` and
+`https://stock.com:8447`. Stock's HTTPS certificate is self-signed. Its API is
+separate from H24's scripted three-agent dashboard; H99 does not deploy that demo.
+QuantReplay images are pinned by their AMD64 image digests in `world.json`.
+Build the Stock API image before building the generated deployment:
+
+```sh
+docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
+```
+
+Chat downloads and verifies its pinned server archive during image construction;
+no local package is required. Cloud administrator credentials are shown above.
+H99 does not create resident accounts. E99 adds personal cloud accounts and chat
+and stock credentials, registers the service-owned tools, and lets residents
+register their own chat and stock accounts. Stock registration sends a verification
+email through `stock@mail.com`. Residents can link their own bank cards and fund
+their stock accounts. Live external quotes require separate market-data credentials;
+they are not required to start the local venue or use its simulated order book.

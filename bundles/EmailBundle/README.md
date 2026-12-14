@@ -31,6 +31,12 @@ initializer name to order startup when sharing a sender. The connection contains
 no consumer-specific application settings.
 `getDomains()` and `getMailboxConnection()` let consumers select the correct IMAP
 server for each customer's address. A bank declares this with `connectEmail(email)`.
+Both methods use the configured hostname by default. For deployments without
+service-domain DNS, construct `EmailBundle(..., use_internal_addresses=True)`.
+After configuration, `getMailConnection()` then returns the front container's
+internal IP, and `getMailboxConnection()` returns the IMAP container's internal
+IP. Configure the email bundle before reading these internal connections.
+Browser URLs and Agent tools still use the configured hostname.
 
 `setInitialConfiguration(path_or_dict)` supplies `domains`, `users` and optional `aliases`. The server hostname is configured separately with `setHostname()`. Users define `email`, `password`, optional `quota_bytes` and `change_password_on_login`. Aliases define `email` and a `destination` list of configured users. Each instance has `admin@<first configured domain>` / `MailAdminDemo123!`; the default example uses `admin@mail.com`. No administrator credential setter is exposed. Application mailboxes are supplied by the caller. Native Mailu APIs create the accounts at first startup. Existing mailbox passwords and data are retained on resume.
 

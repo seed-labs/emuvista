@@ -13,6 +13,7 @@ from pathlib import Path
 from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
 from bundles import urls
+from bundles.container import prepare_image
 
 from .templates import INITIALIZE
 
@@ -30,12 +31,15 @@ class EmailBundle(ContainerBundle):
     """Mailu with native SMTP/IMAP, Roundcube and API-driven mailbox setup."""
 
     def getAgentTools(self):
-        """Export mailbox tools and this provider's connection settings."""
+        """Export mailbox tools, notification receiver, and provider settings."""
         return {'name': 'email', 'source': Path(__file__).parent / 'tools',
+                'notifications': {'entrypoint': 'notifications.mjs',
+                                  'npm_requirements': ('imapflow@2.12.2',)},
                 'configuration': {self._name: {'name': self._name.replace('-', ' ').title(),
                                                'url': self.getURL(), 'hostname': self._hostname, 'domains': self.getDomains()}}}
 
-    def __init__(self, emulator=None, images=None, name='email', resolver=None):
+    def __init__(self, emulator=None, images=None, name='email', resolver=None,
+                 use_internal_addresses=False):
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,31}', name):
             raise ValueError('invalid email bundle name')
         super().__init__(emulator=emulator)
@@ -58,13 +62,15 @@ class EmailBundle(ContainerBundle):
         self._configured = False
         self._addresses = {}
         self._mail_initializers = {}
+        self._use_internal_addresses = use_internal_addresses
 
     def getDomains(self):
         return list(self._configuration['domains'])
 
     def getMailboxConnection(self):
         """Export mailbox access without a specific user's credentials."""
-        return {'host': self._hostname, 'imapPort': 143,
+        host = self.getAddress('imap') if self._use_internal_addresses else self._hostname
+        return {'host': host, 'imapPort': 143,
                 'readyServices': [self.getContainer('initialize').getHostname()]}
 
     def getMailConnection(self, username, *, initializer=None):
@@ -75,7 +81,8 @@ class EmailBundle(ContainerBundle):
             username, self.getContainer('initialize').getHostname())
         if initializer:
             self._mail_initializers[username] = initializer
-        return {'host': self._hostname, 'username': username, 'password': user['password'],
+        host = self.getAddress('front') if self._use_internal_addresses else self._hostname
+        return {'host': host, 'username': username, 'password': user['password'],
                 'port': 587, 'imapPort': 143, 'initializer': previous}
 
     def setHostname(self, hostname):
@@ -251,6 +258,7 @@ class EmailBundle(ContainerBundle):
             # The private simulation uses unsigned DNS; skip Mailu's DNSSEC gate.
             startup_commands = ["sed -i '/^test_DNS()$/d' /start.py"] if role == 'admin' else []
             c.setEntrypointWrapper('/application-start.sh', startup_commands)
+            prepare_image(c, value['image'])
         (root / 'deployment.json').write_text(json.dumps({'addresses': self._addresses, 'resolver': self._resolver,
                                                           'images': self._images, 'state_path': str(state), 'persistent': self._state_path is not None,
                                                           'hostname': self._hostname, 'browser': f'http://localhost:{self._host_port}/webmail/' if self._host_port else None}, indent=2) + '\n')

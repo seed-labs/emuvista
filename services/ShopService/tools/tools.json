@@ -118,7 +118,7 @@
   {
     "name": "shop.pay",
     "handler": "handlers:pay",
-    "description": "Pay your shop order through Payment, then retrieve the verified order status. Omit source for balance or use a linked card ID from payment.cards. Card payments debit the card directly. Retry the same order and source after a timeout; do not create another order.",
+    "description": "Pay your shop order through Payment and verify the result. Omit source for balance or use a linked card ID from payment.cards. Check shop.orders when the outcome is pending or unknown. If retrying is appropriate, keep the same order and source.",
     "input_schema": {
       "type": "object",
       "properties": {

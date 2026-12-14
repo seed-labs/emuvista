@@ -5,6 +5,7 @@ import json
 import re
 import shlex
 from pathlib import Path
+from ..state import preserve_directories
 
 
 NamingoRegistryFileTemplates = {
@@ -79,10 +80,15 @@ class NamingoRegistryServer(Server):
         self._tlds = ('com', 'net')
         self._epp_port = 700
         self._db_password = 'registry-database-password'
-        self._admin_email = 'admin@example.com'
-        self._admin_password = '123456'
+        self._admin_email = 'admin@domains.com'
+        self._admin_password = 'RegistryAdminDemo123!'
+        self._state_path = None
         self.appendClassName('NamingoRegistryService')
         self.setDisplayName('Namingo COM Registry')
+
+    def setSavePath(self, path):
+        self._state_path = Path(path).expanduser().resolve()
+        return self
 
     def setPortForwarding(self, host_port):
         """Set the host Web port; None disables forwarding."""
@@ -190,10 +196,13 @@ class NamingoRegistryServer(Server):
             if set(self._publication_tlds) - set(self._tlds):
                 raise ValueError('Publication TLDs must remain managed by Registry')
             self._installDnsPublication(node)
+        if self._state_path:
+            # A new deployment regenerates TLD zones, so rebuild its publication cache.
+            preserve_directories(node, self._state_path, {'database': '/var/lib/mysql'})
 
     def _installSoftware(self, node):
         """Install Registry and its local dependencies."""
-        node.addSoftware('ca-certificates software-properties-common git unzip openssl cron '
+        node.addSoftware('ca-certificates curl software-properties-common git unzip openssl cron '
                          'mariadb-server mariadb-client redis-server nginx')
         node.addBuildCommand('add-apt-repository --no-update -y ppa:ondrej/php')
         node.addBuildCommand(apt_install('composer'))
@@ -202,8 +211,13 @@ class NamingoRegistryServer(Server):
             'php8.5-intl php8.5-mbstring php8.5-xml php8.5-zip php8.5-swoole php8.5-imap '
             'php8.5-gd php8.5-bz2 php8.5-soap php8.5-redis'))
         node.addBuildCommand(
-            "git clone https://github.com/getnamingo/registry.git /opt/registry "
-            f"&& cd /opt/registry && git checkout a783a3c37a5614827f7141f07028e9a6a2d4f5cb"
+            'curl --fail --silent --show-error --location --retry 4 --retry-all-errors '
+            '--connect-timeout 30 --max-time 900 '
+            'https://codeload.github.com/getnamingo/registry/tar.gz/a783a3c37a5614827f7141f07028e9a6a2d4f5cb '
+            '-o /tmp/registry.tar.gz '
+            '&& mkdir -p /opt/registry '
+            '&& tar -xzf /tmp/registry.tar.gz --strip-components=1 -C /opt/registry '
+            '&& rm /tmp/registry.tar.gz'
         )
         for component in ("cp", "epp", "das", "automation"):
             node.addBuildCommand(composer_install(f'/opt/registry/{component}'))
