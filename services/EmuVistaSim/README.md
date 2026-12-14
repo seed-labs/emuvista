@@ -3,22 +3,24 @@
 EmuVistaSim runs a multiplayer Python world, with optional SEED deployment and Unreal Engine integration.
 
 - [`world/`](world/) contains the map, players, interactions, chat and HTTP server. Run `python3 world/server.py --map MAP.json --agents ROSTER.json` from this directory with Python 3.10 or later. The base world uses only the standard library. A minimal local roster is `[{"id":"alice","name":"Alice","address":"127.0.0.1"}]`.
-- [`tools/game/handlers.py`](tools/game/handlers.py) calls the resident’s [Payment tools](../../bundles/PaymentBundle/tools/) to pay for an item and verify the transfer receipt.
-- [`plugins/ue/`](plugins/ue/) contains UE position exchange, walking updates, the UnrealCV client and the Windows launcher. Only the Windows environment needs the [client dependencies](plugins/ue/requirements.txt). Without this plugin the Python world moves players directly to their destinations.
+- [`tools/game/handlers.py`](tools/game/handlers.py) uses the resident’s Shop or Payment tools to buy merchandise.
+- [`plugins/ue/`](plugins/ue/) renders Python snapshots in UE. Only the optional Windows viewer needs the [client dependencies](plugins/ue/requirements.txt). The Python server handles movement, proximity, shopping and chat independently.
+
 - [`EmuVistaSimService.py`](EmuVistaSimService.py) declares the SEED layer dependencies and creates an `EmuVistaSimServer` for each virtual node.
-- [`EmuVistaSimServer.py`](EmuVistaSimServer.py) configures the node, installs the world and selected plugins, and sets the startup command for [`world/server.py`](world/server.py). [`tools/game/`](tools/game/) exposes the resident command API to agents.
+- [`EmuVistaSimServer.py`](EmuVistaSimServer.py) configures the node, installs the Python world, and sets the startup command for [`world/server.py`](world/server.py). [`tools/game/`](tools/game/) exposes the resident command API to agents.
 
 ## SEED deployment
 
 - Import `EmuVistaSim` from `services.EmuVistaSim`. Call `install(vnode)` and bind the vnode to an emulator host.
-- On the returned server, call `setMap(path)` to use your map with the built-in server, or `setWorldDirectory(path)` to mount a custom implementation read-only.
+- On the returned server, `setMap(path)` copies the map into the image by default. E20 uses `setMap(path, mount=True)` to bind-mount the host file read-only at `/opt/world/map.json`. Keep the source file outside the compilation output. The game loads it at startup, so restart the game container after editing the file. Use `setWorldDirectory(path)` to mount a custom implementation read-only.
 - `setResidents(roster)` registers resident IDs, names and network addresses. `setHostname(address)` configures the game URL exported by `agents.addToolsFrom(server)`.
 - Resident nodes use port 8088 for `/join` and `/command`. `enableHostAccess(port)` publishes the state API on loopback (default 8090).
 - Call `connectPayment(payment, wallets)` before `agents.addToolsFrom(game)`. Map resident IDs to public Payment account IDs in `wallets`. Install the Payment tools with `agents.addToolsFrom(payment)` and allow `payment.balance`, `payment.transfer` and `payment.receipt`.
-- Place a register (local ID or type `checkout`) in the same room as the listings. Set each listing’s `owner` to a unique resident name and `price_minor` to 1–10,000 USD cents. In spatial rooms, `buy <item ID>` waits for the buyer to walk within 1.5 m of the register. Virtual rooms only require the buyer to be in the room.
-- The register supplies the seller, price and transfer UUID. The agent tool checks the committed receipt against the UUID, payer, payee, amount and currency before calling `/purchase/confirm`. The game trusts the deployed tool with a shared confirmation token and delivers once per pending transfer. This flow is for trusted simulation nodes. The game has no independent access to the wallet ledger.
+- Place a register (local ID or type `checkout`) in the same room as the listings. Set each listing’s `owner` to a unique resident name and `price_minor` to 1–10,000 USD cents. In spatial rooms, `buy <item ID>` moves the buyer within 1.5 m of the register in Python. Virtual rooms only require the buyer to be in the room.
+- With Payment alone, the register supplies the seller, price and transfer UUID. The agent tool checks the committed receipt against the UUID, payer, payee, amount and currency before calling `/purchase/confirm`. The game trusts the deployed tool with a shared confirmation token and delivers once per pending transfer. This flow is for trusted simulation nodes. The game has no independent access to the wallet ledger.
+- For one supermarket with online and in-store checkout, call `game.connectShop(shop, building_id, delivery_key)` after `connectPayment`. [E20](../../experiments/E20_emuvistasim/experiment.py) installs the corresponding [Shop loader](../../experiments/E20_emuvistasim/shop.php) and exports listings with `Supermarket.shop_store(building)`. Allow `shop.catalog`, `shop.order`, `shop.pay`, `shop.orders`, `payment.balance` and `payment.banks`. Both `buy` at the register and `buy_online` anywhere use Shop orders. Shop verifies payment and sends a keyed request to `/shop/deliver`. Only the game and Shop receive the delivery key.
 - The UE bridge keeps residents visible outdoors and inside `SpatialRoom` volumes. Legacy `Room` interiors are virtual. Leaving a virtual interior respawns the resident at the building entrance.
-- Call `enableUEBridge()` to install the server side of the plugin and obtain a key for [`plugins/ue/unrealcv_bridge.py`](plugins/ue/unrealcv_bridge.py). The client accepts `--state-url`, `--ue-port` and `--key-file`. A standalone server can enable the same plugin with `--ue-key-file` when `plugins/` is beside `world/`.
+- Start the optional viewer with [connect_ue.py](../../experiments/E20_emuvistasim/connect_ue.py). It polls `GET /api/agents` and updates UE avatars without submitting commands or positions. Use `--stop` to disconnect. Call `enableSpeechOverlay()` to generate a read-only key for speech bubbles, or supply `--speech-key-file` to the standalone server. The [UnrealCV client](plugins/ue/unrealcv_bridge.py) accepts the same file via `--key-file`.
 
 Use `game.command` with `say <message>` to speak a single line of up to 120 characters. Only listeners within 10 m at that instant can hear it. Both players must be outdoors or in the same room. New speech is delivered in the next ordinary command’s `heard` array. `listen` returns the last ten messages received by this player and `look` lists who can currently hear them. The authenticated UE bridge displays the latest line above each visible speaker for six seconds.
 
@@ -53,7 +55,7 @@ Use `Room(name="阅览室", items=[Item(name="书"), Item(name="书")])` to let 
 
 After placement, use `destination.add_item(source.remove_item(item.id))` to transfer the same instance. Its ID stays reserved while it is carried or detached. Saving a map stores the assigned IDs. Generating a new map with a different order can change the numbering.
 
-A preset fixture's `code` selects the UE component within its room. A product's `code` is the local argument to `buy`. Both are independent of the map-wide item ID. Two stores can each offer `buy apple`. Each purchased unit receives a fresh ID based on its payment transfer.
+A preset fixture's `code` selects the UE component within its room. A product's `code` is the local argument to `buy`. Both are independent of the map-wide item ID. Two stores can each offer `buy apple`. Each purchased unit receives a fresh ID based on its Shop order or payment transfer.
 
 ### Adding a building
 
@@ -130,7 +132,7 @@ def stock_shelves(rooms, rng):
     return rooms
 ```
 
-This callable replaces the preset layout. Products follow displays during placement. Generated maps store ordinary room items at their final coordinates. Prices use USD with up to two decimal places. Set `count` to limit the units for sale, or omit it for unlimited supply. A pending purchase reserves a unit. Retrying it checks the existing transfer UUID first. Stock and reservations live in the game session.
+This callable replaces the preset layout. Products follow displays during placement. Generated maps store ordinary room items at their final coordinates. Prices use USD with up to two decimal places. Set `count` to limit the units for sale, or omit it for unlimited supply. With Payment alone, a pending purchase reserves a unit. Retrying it checks the existing transfer UUID first. With direct transfers, stock and reservations live in the game session. Shop manages its own stock and reservations when connected.
 
 ### Item commands
 

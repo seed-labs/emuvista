@@ -47,13 +47,15 @@
   {
     "name": "domain_purchase.set_nameservers",
     "handler": "handlers:set_nameservers",
-    "description": "Replace the nameservers of your own active domain registration order (order_id from domain_purchase.status or the registrar portal, not a hosting order). Provide two to four distinct existing nameserver hostnames. Does not create registry host/glue objects, buy hosting, create records or prove DNS propagation. On outcome_unknown inspect the portal and DNS before retrying.",
+    "description": "Replace all nameservers for your active domain registration. Use two to four distinct existing nameserver hostnames. Does not create registry hosts, buy DNS hosting or verify propagation. If outcome_unknown, inspect the portal and DNS before retrying.",
     "input_schema": {
       "type": "object",
       "properties": {
-        "order_id": {
-          "type": "integer",
-          "minimum": 1
+        "domain": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 127,
+          "description": "Zone domain, e.g. seed.com, not www.seed.com"
         },
         "nameservers": {
           "type": "array",
@@ -62,11 +64,14 @@
             "minLength": 3,
             "maxLength": 254
           },
-          "description": "Two to four distinct nameserver hostnames, e.g. ns1.example.com and ns2.example.com"
+          "description": "Two to four distinct nameserver hostnames, e.g. ns1.example.com and ns2.example.com",
+          "minItems": 2,
+          "maxItems": 4,
+          "uniqueItems": true
         }
       },
       "required": [
-        "order_id",
+        "domain",
         "nameservers"
       ],
       "additionalProperties": false
@@ -120,7 +125,7 @@
   {
     "name": "domain_purchase.dns_list",
     "handler": "handlers:dns_list",
-    "description": "List DNS Hosting records including id, host, type, value, ttl and priority. This reads the registrar service, not a DNS resolver. Uses the configured customer account and checks the active hosting order matches domain. Does not change delegation, buy hosting, or verify DNS propagation.",
+    "description": "List your active DNS Hosting records for a zone, optionally filtered by record_name and/or record_type. Reads the registrar, not public DNS. Use the returned values to disambiguate updates and deletions.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -130,15 +135,28 @@
           "maxLength": 127,
           "description": "Zone domain, e.g. seed.com, not www.seed.com"
         },
-        "order_id": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Active DNS Hosting order ID from hosting_status or customer portal; NOT domain registration order ID"
+        "record_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "description": "Relative host (www), zone apex (@), or full name in this zone (www.seed.com)."
+        },
+        "record_type": {
+          "type": "string",
+          "enum": [
+            "A",
+            "AAAA",
+            "CNAME",
+            "MX",
+            "TXT",
+            "NS",
+            "SRV",
+            "CAA"
+          ]
         }
       },
       "required": [
-        "domain",
-        "order_id"
+        "domain"
       ],
       "additionalProperties": false
     }
@@ -146,7 +164,7 @@
   {
     "name": "domain_purchase.dns_add",
     "handler": "handlers:dns_add",
-    "description": "Add one DNS record after listing existing records to avoid duplicates. Successful means the API accepted the write; records_readback indicates whether the resulting list was fetched. On outcome_unknown, list records before any retry. Uses the configured customer account and checks the active hosting order matches domain. Does not change delegation, buy hosting, or verify DNS propagation.",
+    "description": "Add a DNS record to your zone. Check dns_list first to avoid duplicates. Requires active DNS Hosting. Acceptance does not verify propagation. If outcome_unknown, use dns_list before retrying.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -156,16 +174,11 @@
           "maxLength": 127,
           "description": "Zone domain, e.g. seed.com, not www.seed.com"
         },
-        "order_id": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Active DNS Hosting order ID from hosting_status or customer portal; NOT domain registration order ID"
-        },
         "record_name": {
           "type": "string",
           "minLength": 1,
           "maxLength": 253,
-          "description": "Relative name such as www, or @ for the zone apex"
+          "description": "Relative host (www), zone apex (@), or full name in this zone (www.seed.com)."
         },
         "record_type": {
           "type": "string",
@@ -187,22 +200,22 @@
         "record_ttl": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 2147483647
+          "maximum": 2147483647,
+          "default": 3600,
+          "description": "TTL in seconds. Defaults to 3600."
         },
         "record_priority": {
           "type": "integer",
           "minimum": 0,
           "maximum": 65535,
-          "description": "MX priority only; optional on update to preserve existing priority"
+          "description": "MX only. Defaults to 0 on add. Omit on update to keep the current priority."
         }
       },
       "required": [
         "domain",
-        "order_id",
         "record_name",
         "record_type",
-        "record_value",
-        "record_ttl"
+        "record_value"
       ],
       "additionalProperties": false
     }
@@ -210,7 +223,7 @@
   {
     "name": "domain_purchase.dns_update",
     "handler": "handlers:dns_update",
-    "description": "Update an existing record value and TTL, with optional MX priority. First use dns_list to select record_id. Name and type cannot be changed. On outcome_unknown, list records before any retry. Uses the configured customer account and checks the active hosting order matches domain. Does not change delegation, buy hosting, or verify DNS propagation.",
+    "description": "Change the value of one record by name and type. Supply old_value for multiple matches. Omitted TTL and MX priority are preserved. Requires active DNS Hosting. Acceptance does not verify propagation. If outcome_unknown, use dns_list before retrying.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -220,38 +233,53 @@
           "maxLength": 127,
           "description": "Zone domain, e.g. seed.com, not www.seed.com"
         },
-        "order_id": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Active DNS Hosting order ID from hosting_status or customer portal; NOT domain registration order ID"
+        "record_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "description": "Relative host (www), zone apex (@), or full name in this zone (www.seed.com)."
         },
-        "record_id": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Record id returned by dns_list for this hosting order"
+        "record_type": {
+          "type": "string",
+          "enum": [
+            "A",
+            "AAAA",
+            "CNAME",
+            "MX",
+            "TXT",
+            "NS",
+            "SRV",
+            "CAA"
+          ]
         },
         "record_value": {
           "type": "string",
-          "maxLength": 4096
+          "maxLength": 4096,
+          "description": "New value for the selected record."
+        },
+        "old_value": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Exact current value from dns_list. Required when name and type match several records."
         },
         "record_ttl": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 2147483647
+          "maximum": 2147483647,
+          "description": "New TTL in seconds. Omit to keep the current TTL."
         },
         "record_priority": {
           "type": "integer",
           "minimum": 0,
           "maximum": 65535,
-          "description": "MX priority only; optional on update to preserve existing priority"
+          "description": "MX only. Defaults to 0 on add. Omit on update to keep the current priority."
         }
       },
       "required": [
         "domain",
-        "order_id",
-        "record_id",
-        "record_value",
-        "record_ttl"
+        "record_name",
+        "record_type",
+        "record_value"
       ],
       "additionalProperties": false
     }
@@ -259,7 +287,7 @@
   {
     "name": "domain_purchase.dns_delete",
     "handler": "handlers:dns_delete",
-    "description": "Delete only the record selected by record_id from dns_list. Requires user authorization. On outcome_unknown, list records before any retry. Uses the configured customer account and checks the active hosting order matches domain. Does not change delegation, buy hosting, or verify DNS propagation.",
+    "description": "Delete one authorized record by name and type. Supply record_value for multiple matches. Never deletes multiple records. Requires active DNS Hosting. Acceptance does not verify propagation. If outcome_unknown, use dns_list before retrying.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -269,21 +297,35 @@
           "maxLength": 127,
           "description": "Zone domain, e.g. seed.com, not www.seed.com"
         },
-        "order_id": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Active DNS Hosting order ID from hosting_status or customer portal; NOT domain registration order ID"
+        "record_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "description": "Relative host (www), zone apex (@), or full name in this zone (www.seed.com)."
         },
-        "record_id": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Record id returned by dns_list for this hosting order"
+        "record_type": {
+          "type": "string",
+          "enum": [
+            "A",
+            "AAAA",
+            "CNAME",
+            "MX",
+            "TXT",
+            "NS",
+            "SRV",
+            "CAA"
+          ]
+        },
+        "record_value": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Exact existing value to delete. Required when name and type match several records."
         }
       },
       "required": [
         "domain",
-        "order_id",
-        "record_id"
+        "record_name",
+        "record_type"
       ],
       "additionalProperties": false
     }

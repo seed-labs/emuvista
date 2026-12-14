@@ -33,6 +33,20 @@ else:
     )
 
 
+def format_map(value, indent=""):
+    """Keep coordinate vectors and footprints inline, and give each object field its own line."""
+    inner = indent + "  "
+    if isinstance(value, dict) and value:
+        entries = (json.dumps(k, ensure_ascii=False) + ": " + format_map(v, inner) for k, v in value.items())
+        left, right = "{", "}"
+    elif isinstance(value, (list, tuple)) and any(isinstance(item, dict) for item in value):
+        entries = (format_map(item, inner) for item in value)
+        left, right = "[", "]"
+    else:
+        return json.dumps(value, ensure_ascii=False, allow_nan=False)
+    return left + "\n" + inner + (",\n" + inner).join(entries) + "\n" + indent + right
+
+
 @dataclass
 class WorldMap:
     name: str
@@ -178,7 +192,6 @@ class WorldMap:
 
     def save(self, path: str | Path) -> None:
         data = asdict(self, dict_factory=lambda pairs: {k: v for k, v in pairs if v is not None})
-        content = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False)
         output = Path(path)
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(content + "\n", encoding="utf-8")
+        output.write_text(format_map(data) + "\n", encoding="utf-8")

@@ -370,7 +370,7 @@ class Player:
             return ActionResult(
                 "success", "背包：" + ("、".join(f"{i.name}（{i.id}）" for i in self.inventory) or "空")
             )
-        if action == "buy":
+        if action in ("buy", "buy_online"):
             return ActionResult("denied", "购买需要在启用支付的多人实验中使用居民钱包。")
         if action == "stand" or action in ITEM_ACTION_METHODS:
             item_id = words[1].strip() if len(words) == 2 else None

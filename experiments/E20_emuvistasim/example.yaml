@@ -8,7 +8,7 @@ compile:
   expected: [output/docker-compose.yml, output/payment/deployment.json]
   timeout: 600
 build:
-  images: [payment]
+  images: [payment, shop]
   timeout: 3600
 runtime:
   compose: output/docker-compose.yml

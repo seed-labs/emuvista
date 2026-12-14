@@ -3,13 +3,15 @@
 This example deploys Registry, FOSSBilling, primary/secondary DNS Hosting, and FakePayment
 for domain purchases, simulated payments, and DNS configuration. The scenario defines host
 bindings, ports, accounts, TLDs, and products; the service packages generate installation
-and startup operations.
+and startup operations. The registrar runs on `hnode_150_fossbilling` at
+`10.150.0.10` and Registry runs on `hnode_151_registry` at `10.151.0.10`.
 
 ## Layout
 
 ```text
 H12_domain_name_purchase/
 ├── domain_name_purchase.py
+├── domains.example.yaml
 └── output/
 ```
 
@@ -115,8 +117,8 @@ Select fakePayment on a FOSSBilling invoice to confirm a simulated payment and v
 result inside the invoice page. Refresh the invoice afterward to check payment status.
 The checkout `/pay` endpoint accepts signed POST requests only; opening it in the address
 bar returns 404. DNS Hosting is purchased and managed through the client portal, with no
-separate management website. The [H13 example](../H13_domain_agent/README.md) provides
-the agent chat interface using Bundle tools.
+separate management website. The [agent tools](../../services/DomainService/FossBillingRegistrarService/tools/README.md)
+use the same customer API.
 
 Configure host ports with `setPortForwarding(host_port)`; pass `None` to disable forwarding.
 FOSSBilling derives its local URL from the forwarded port, preserving localhost in links
@@ -138,7 +140,7 @@ from delegation or cache problems:
 
 ```bash
 dig @10.170.0.71 www.your-domain.com A +norecurse
-dig @10.153.0.53 www.your-domain.com A
+dig @10.150.0.54 www.your-domain.com A
 ```
 
 Run these commands in a container with access to the simulation network and substitute
@@ -162,11 +164,6 @@ This removes the project's containers, networks, and managed volumes, including 
 containers. Images, build caches, and generated files remain. For a custom output directory,
 replace `output/docker-compose.yml` with the corresponding path. External volumes and host
 bind-mount directories are not removed. Nonpersistent container data is lost on removal.
-
-H12 and H13 both default to the Compose project `output` and use the same application ports;
-deploy one at a time. Generation does not clean data automatically. Check which data must
-be preserved before switching deployments. Scripts forward underlying command output and
-necessary error messages.
 
 ## Initial Domain Data Import
 
@@ -226,13 +223,3 @@ DNS, so a successful render is not proof of successful business initialization.
 Inspect `/var/log/registry-import.log` and `/var/log/fossbilling-initialize.log`, then
 verify Registry, Registrar and DNS after startup. DNS Hosting validates the unified
 BIND configuration and primary zone files with `named-checkconf -z` during startup.
-
-Run offline checks from the workspace root:
-
-```bash
-emuvista/.venv/bin/python emuvista/examples/H12_domain_name_purchase/test_domain_import.py
-```
-
-InternetMap is registered by H12's shared `configure_bundles()` function, so H13
-also includes it. Port 8081 is reserved for traffic observer control. Map components
-use the upstream InternetMap Bundle and its default external bridge network.

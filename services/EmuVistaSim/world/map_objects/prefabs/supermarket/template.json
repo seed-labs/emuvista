@@ -3,7 +3,7 @@
   "width": 12,
   "depth": 10,
   "front_yaw": 90,
-  "asset_path": "/Game/Buildings/BP_Supermarket.BP_Supermarket_C",
+  "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Supermarket.BP_Supermarket_C",
   "description": "入口朝向街道，门楣上写着 PEPPERLANE MARKET。",
   "id_prefix": "pepperlane_market",
   "rooms": [

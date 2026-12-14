@@ -5,25 +5,39 @@ from emuvista_agent.http import ServiceHTTPError, request
 
 def command(arguments, context):
     text = arguments['command']
-    body = {'command': text}
+    providers = context.tool_config['game']
+    game = providers.get('game', providers)
     words = text.split(maxsplit=1)
-    buying = bool(words) and words[0].lower() == 'buy'
-    game = context.tool_config['game']
-    if buying:
-        required = {'payment.balance', 'payment.transfer', 'payment.receipt'}
-        if not required.issubset(context.tools.allowed) or not game.get('purchase_token'):
-            return {'action_status': 'denied', 'result': '当前居民未启用钱包购物。'}
-        balance = context.tools.invoke('payment.balance', {}, source='buy')
-        body['budget_minor'] = balance['balanceMinor']
-        # Allow time for walking to the register.
-        game = {**game, 'timeout': max(game.get('timeout', 15), 60)}
+    if words and words[0].lower() in ('buy', 'buy_online'):
+        return buy(context, game, text)
+    return send_command(game, {'command': text})
+
+
+def send_command(game, body):
     try:
-        result = request(game, '/command', method='POST', body=body, read_error=True)
+        return request(game, '/command', method='POST', body=body, read_error=True)
     except ServiceHTTPError as exc:
         if exc.status == 503 and isinstance(exc.details, dict) and exc.details.get('error'):
             raise RuntimeError(exc.details['error']) from exc
         raise
-    if buying and isinstance(result, dict) and result.get('action_status') == 'payment_required':
+
+
+def buy(context, game, text):
+    if game.get('shop'):
+        required = {'payment.balance', 'payment.banks', 'shop.order', 'shop.pay'}
+    else:
+        required = {'payment.balance', 'payment.transfer', 'payment.receipt'}
+    if not required.issubset(context.tools.allowed) or not (game.get('shop') or game.get('purchase_token')):
+        return {'action_status': 'denied', 'result': '当前居民未启用钱包购物。'}
+    balance = context.tools.invoke('payment.balance', {}, source='buy')
+    result = send_command(game, {'command': text, 'budget_minor': balance['balanceMinor']})
+    if isinstance(result, dict) and result.get('action_status') == 'payment_required':
+        if game.get('shop'):
+            from .checkout import shop_purchase
+
+            return shop_purchase(result, context.name,
+                                 lambda args: context.tools.invoke('shop.order', args, source='buy'),
+                                 lambda args: context.tools.invoke('shop.pay', args, source='buy'))
         return pay(context, game, result)
     return result
 

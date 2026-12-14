@@ -42,6 +42,21 @@ class Supermarket:
         building.set_owner(owner)
         checkout.description = "营业厅内用 buy 商品ID 付款，商品自动放入背包。"
 
+    @staticmethod
+    def shop_store(building: Building) -> dict:
+        """Export the placed sales floor, keeping map IDs independent of Shop's numeric IDs."""
+        floor = building.get_room("sales_floor")
+        floor.get_item("checkout")
+        listings = []
+        for item in floor.items:
+            if item.price_minor is None:
+                continue
+            if item.owner != building.owner:
+                raise ValueError(f"{item.id} 的店主与 {building.id} 不一致。")
+            listings.append({"item": item.id, "title": item.name, "description": item.description or "",
+                             "priceMinor": item.price_minor, "stock": item.stock})
+        return {"name": building.name, "listings": listings}
+
     def add_product(self, product_id: str | None = None, name: str = "", *, display: str, price,
                     stock: int | None = None) -> Item:
         """Add a listing priced in dollars. Omit stock for unlimited supply."""

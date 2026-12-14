@@ -1,23 +1,26 @@
 #!/usr/bin/env python3
 """Observe EmuVistaSim resident processes, inventories, model errors and tool calls."""
 
+import argparse
 from http.client import HTTPException
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 from subprocess import TimeoutExpired
-from urllib.request import urlopen
 import sys
+from threading import Thread
+from urllib.parse import urlsplit
+from urllib.request import urlopen
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
-from experiments.E99_virtual_world_with_agents.monitor import Observer, main
+from experiments.E99_virtual_world_with_agents.monitor import Observer
 
 
 class GameObserver(Observer):
     def __init__(self, output):
         super().__init__(output)
         self.game_url = None
-        self.finished_walks = {}
         self._game_snapshot = self.snapshot
 
     def refresh(self):
@@ -55,41 +58,12 @@ class GameObserver(Observer):
                     inventories[player['id']] = (
                         items if isinstance(items, list) and all(isinstance(i, str) for i in items) else None)
 
-        def pending_movement(call):
-            result = call.get('result')
-            if (call.get('tool') == 'game.command' and isinstance(result, dict)
-                    and result.get('movement_status') == 'walking'
-                    and call.get('arguments', {}).get('command', '').strip().lower() != 'status'):
-                return result.get('movement_id')
-            return None
-
-        movements = {movement for agent in agents for call in agent['calls']
-                     if (movement := pending_movement(call))}
-        self.finished_walks = {k: v for k, v in self.finished_walks.items() if k in movements}
-        walks = dict(self.finished_walks)
-        if movements - walks.keys():
-            walks.update(self.game_data('movements'))
-
         def annotate(call):
             result = call.get('result')
-            if call.get('tool') != 'game.command' or not isinstance(result, dict) or call.get('error'):
-                return call
-            status = result.get('action_status') or result.get('movement_status') or (
-                'unknown' if call.get('status') == 'success' else call.get('status'))
-            movement_id = pending_movement(call)
-            if movement_id:
-                walk = walks.get(movement_id)
-                if not walk:
-                    return {**call, 'status': 'unknown'}
-                if walk['status'] != 'walking':
-                    self.finished_walks[movement_id] = walk
-                if 'response' in walk:
-                    result = walk['response']
-                    status = result['action_status']
-                else:
-                    status = walk['status']
-                    result = {**result, 'movement_status': status, 'movement_position': walk['position']}
-            return {**call, 'status': status, 'result': result} if status else call
+            if call.get('tool') == 'game.command' and isinstance(result, dict) and not call.get('error'):
+                if result.get('action_status'):
+                    return {**call, 'status': result['action_status']}
+            return call
 
         result = []
         for agent in agents:
@@ -103,6 +77,66 @@ class GameObserver(Observer):
         return result
 
 
+class DashboardHandler(BaseHTTPRequestHandler):
+    assets = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'),
+              '/style.css': ('style.css', 'text/css')}
+
+    def do_GET(self):
+        try:
+            host = urlsplit('http://' + self.headers.get('Host', '')).hostname
+            path = urlsplit(self.path).path
+        except ValueError:
+            return self.send_error(400)
+        if host not in ('127.0.0.1', 'localhost', '::1'):
+            return self.send_error(403)
+        if path == '/api/state':
+            data = json.dumps(self.server.observer.state(), allow_nan=False).encode()
+            content_type = 'application/json'
+        elif path in self.assets:
+            filename, content_type = self.assets[path]
+            data = (HERE / 'dashboard' / filename).read_bytes()
+        else:
+            return self.send_error(404)
+        self.send_response(200)
+        self.send_header('Content-Type', content_type + '; charset=utf-8')
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, default=HERE / 'output')
+    parser.add_argument('--port', type=int, default=8091)
+    args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error('port must be between 1 and 65535')
+    try:
+        observer = GameObserver(args.output)
+        server = ThreadingHTTPServer(('127.0.0.1', args.port), DashboardHandler)
+    except (OSError, ValueError, RuntimeError, TimeoutExpired) as exc:
+        parser.error(str(exc))
+    with server:
+        server.observer = observer
+        workers = [Thread(target=watch, daemon=True) for watch in (observer.watch, observer.watch_resources)]
+        for worker in workers:
+            worker.start()
+        print(f'EmuVistaSim dashboard at http://127.0.0.1:{args.port}/', flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            observer.stop.set()
+            for worker in workers:
+                worker.join(timeout=12)
+
+
 if __name__ == '__main__':
-    main(default_output=HERE / 'output', default_port=8091,
-         dashboard=HERE / 'dashboard', description=__doc__, observer_class=GameObserver)
+    main()

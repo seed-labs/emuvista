@@ -1,24 +1,26 @@
-"""One-year simulated domain registration with a durable no-repeat journal."""
+"""Simulated domain registration, nameserver management and DNS hosting."""
 
-from decimal import Decimal
-from html.parser import HTMLParser
-from http.cookiejar import CookieJar
 import fcntl
 import hashlib
 import ipaddress
 import json
 import os
-from pathlib import Path
 import re
 import time
+from decimal import Decimal
+from html.parser import HTMLParser
+from http.client import HTTPException
+from http.cookiejar import CookieJar
+from pathlib import Path
 from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import (
-    HTTPRedirectHandler,
     HTTPCookieProcessor,
+    HTTPRedirectHandler,
     ProxyHandler,
     Request,
     build_opener,
 )
+
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -298,8 +300,68 @@ def status(arguments, context):
             return result
 
 
+REGISTRAR_READ_ERRORS = (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError)
+
+
+class PrecheckError(Exception):
+    """A safe, actionable error detected before any write."""
+
+    def __init__(self, error, next_action, **details):
+        super().__init__(error)
+        self.result = {
+            "successful": False, "outcome_unknown": False, "propagation_verified": False,
+            "error": error, "next_action": next_action, **details,
+        }
+
+
+def _order_domain_hint(order):
+    # Avoid reading every zone in a large account. Localized order titles are unreliable.
+    config = order.get("config") or {}
+    if order["service_type"] == "dns":
+        return config.get("domain_name")
+    action = config.get("action", "register")
+    sld, tld = config.get(action + "_sld"), config.get(action + "_tld")
+    return sld + "." + tld.lstrip(".") if sld and tld else None
+
+
+def _active_service(customer, domain, kind):
+    """Resolve one service from the current customer, including portal orders."""
+    page = 1
+    match = None
+    while True:
+        orders = customer.api("client/order/get_list", {
+            "type": kind, "status": "active", "page": page, "per_page": 100,
+        })
+        for order in orders["list"]:
+            if order["service_type"] != kind or order["status"] != "active":
+                continue
+            hint = _order_domain_hint(order)
+            if hint and hint.lower().rstrip(".") != domain:
+                continue
+            order_id = order["id"]
+            service = customer.api("client/order/service", {"id": order_id})
+            actual = service["domain_name" if kind == "dns" else "domain"]
+            if actual.lower().rstrip(".") != domain:
+                continue
+            if match is not None and match[0] != order_id:
+                raise PrecheckError("multiple_active_orders",
+                                     "Resolve duplicate active orders in the registrar portal.")
+            match = order_id, service
+        if page >= orders["pages"]:
+            break
+        page += 1
+    if match is None:
+        if kind == "dns":
+            raise PrecheckError("hosting_not_active",
+                                 "Check the domain and DNS Hosting status for this account.")
+        raise PrecheckError("registration_not_active",
+                             "Check the domain and registration status for this account.")
+    return match
+
+
 def set_nameservers(arguments, context):
     """Replace NS for an owned active domain order; does not create glue or zones."""
+    domain = domain_name(arguments["domain"])
     nameservers = arguments["nameservers"]
     if not 2 <= len(nameservers) <= 4:
         raise ValueError("Provide two to four nameserver hostnames")
@@ -314,10 +376,15 @@ def set_nameservers(arguments, context):
         normalized.append(name)
     if len(set(normalized)) != len(normalized):
         raise ValueError("Nameserver hostnames must be distinct")
-    config = _settings(context)
-    customer = Customer(config)
-    # FOSSBilling checks customer ownership, domain service type and active status.
-    fields = {"order_id": arguments["order_id"], "ns1": normalized[0],
+    try:
+        customer = Customer(_settings(context))
+        order_id, _ = _active_service(customer, domain, "domain")
+    except PrecheckError as error:
+        return dict(error.result, domain=domain)
+    except REGISTRAR_READ_ERRORS:
+        return {"successful": False, "outcome_unknown": False,
+                "domain": domain, "error": "registration_unavailable"}
+    fields = {"order_id": order_id, "ns1": normalized[0],
               "ns2": normalized[1], "ns3": "", "ns4": ""}
     if len(normalized) >= 3:
         fields["ns3"] = normalized[2]
@@ -325,12 +392,12 @@ def set_nameservers(arguments, context):
         fields["ns4"] = normalized[3]
     try:
         accepted = customer.api("client/servicedomain/update_nameservers", fields)
-    except Exception:
+    except Exception:  # noqa: BLE001 - Never retry an uncertain write or expose response data.
         return {"successful": False, "outcome_unknown": True,
-                "order_id": arguments["order_id"], "error": "nameserver_update_not_confirmed",
+                "domain": domain, "error": "nameserver_update_not_confirmed",
                 "next_action": "Inspect the registrar portal and DNS before retrying."}
     return {"successful": accepted is True, "outcome_unknown": accepted is not True,
-            "order_id": arguments["order_id"], "nameservers": normalized,
+            "domain": domain, "nameservers": normalized,
             "propagation_verified": False}
 
 
@@ -499,76 +566,130 @@ def hosting_status(arguments, context):
             return result
 
 
-def _dns_zone(customer, arguments):
-    """Read only an owned, active DNS order; never expose provider credentials."""
-    order_id = arguments["order_id"]
-    order = customer.api("client/order/get", {"id": order_id})
-    if order.get("service_type") != "dns" or order.get("status") != "active":
-        raise ValueError("An active DNS Hosting order is required, not a domain order")
-    service = customer.api("client/order/service", {"id": order_id})
-    if domain_name(service["domain_name"]) != domain_name(arguments["domain"]):
-        raise ValueError("DNS Hosting order does not match the requested domain")
-    records = service["records"]
-    if not isinstance(records, list):
-        raise ValueError("Invalid DNS record list")
-    return {"domain": service["domain_name"], "order_id": order_id,
-            "records": [{key: row[key] for key in
-                         ("id", "host", "type", "value", "ttl", "priority") if key in row}
-                        for row in records], "propagation_verified": False}
+def _host(name, domain):
+    """Use one relative spelling for both FOSSBilling rows and agent inputs."""
+    host = name.strip().lower()
+    if host == "@" or host.removesuffix(".") == domain:
+        return "@"
+    if host.removesuffix(".").endswith("." + domain):
+        host = host.removesuffix(".").removesuffix("." + domain)
+    if (len(host + "." + domain) > 253
+            or not re.fullmatch(r"(?:\*|[a-z0-9_-]{1,63})(?:\.[a-z0-9_-]{1,63})*", host)):
+        raise PrecheckError("invalid_record_name",
+                             "Use @, a relative host, or a full name in this zone.")
+    return host
+
+
+def _records(service, domain):
+    if domain_name(service["domain_name"]) != domain or not isinstance(service["records"], list):
+        raise ValueError("Unexpected DNS Hosting service")
+    return [dict(row, host=_host(row["host"] or "@", domain), type=row["type"].upper())
+            for row in service["records"]]
+
+
+def _public_records(records):
+    return [{key: row[key] for key in ("host", "type", "value", "ttl", "priority") if key in row}
+            for row in records]
+
+
+def _matching_records(records, name, kind):
+    return [row for row in records
+            if (name is None or row["host"] == name) and (kind is None or row["type"] == kind)]
 
 
 def dns_list(arguments, context):
     """List registrar-managed records, not recursive DNS lookup results."""
+    domain = domain_name(arguments["domain"])
     try:
-        return dict(_dns_zone(Customer(_settings(context)), arguments), successful=True,
-                    outcome_unknown=False)
-    except Exception:
+        _, service = _active_service(Customer(_settings(context)), domain, "dns")
+        name = _host(arguments["record_name"], domain) if "record_name" in arguments else None
+        records = _matching_records(_records(service, domain), name, arguments.get("record_type"))
+        return {"successful": True, "outcome_unknown": False, "domain": domain,
+                "records": _public_records(records), "propagation_verified": False}
+    except PrecheckError as error:
+        return dict(error.result, domain=domain)
+    except REGISTRAR_READ_ERRORS:
         return {"successful": False, "outcome_unknown": False,
                 "error": "dns_records_unavailable", "propagation_verified": False,
-                "next_action": "Check account ownership, domain and active DNS Hosting order_id."}
+                "next_action": "Check access to the registrar and retry dns_list."}
+
+
+def _select_record(matches, arguments, selector):
+    if selector in arguments:
+        matches = [row for row in matches if row["value"] == arguments[selector]]
+    if not matches:
+        raise PrecheckError("record_not_found", "Check the current record with dns_list.")
+    if len(matches) > 1:
+        values = [row["value"] for row in matches]
+        action = (f"Specify {selector} to select one current value."
+                  if len(set(values)) > 1 else "Resolve duplicate values in the registrar portal.")
+        raise PrecheckError("multiple_records_found", action, candidates=values)
+    return matches[0]
+
+
+def _write_fields(order_id, records, domain, arguments, operation):
+    # Only send provider fields. Selectors are used locally, never passed through.
+    if ("record_id" in arguments or "order_id" in arguments
+            or not arguments.get("record_name") or not arguments.get("record_type")):
+        raise PrecheckError("invalid_selector", "Use domain, record_name and record_type without IDs.")
+    fields = {"order_id": order_id}
+    name = _host(arguments["record_name"], domain)
+    kind = arguments["record_type"]
+    if operation == "add":
+        fields.update(record_name=name, record_type=kind, record_ttl=arguments.get("record_ttl", 3600))
+    else:
+        selector = "old_value" if operation == "update" else "record_value"
+        row = _select_record(_matching_records(records, name, kind), arguments, selector)
+        fields["record_id"] = row["id"]
+        if operation == "del":
+            return fields
+        fields["record_ttl"] = arguments.get("record_ttl", row["ttl"])
+
+    value = arguments["record_value"]
+    if kind in ("A", "AAAA"):
+        try:
+            address = ipaddress.ip_address(value)
+            if address.version != (4 if kind == "A" else 6):
+                raise ValueError
+        except ValueError:
+            raise PrecheckError("invalid_record_value",
+                                 f"Provide a valid IP address for {kind}.") from None
+    if not value and kind != "TXT":
+        raise PrecheckError("invalid_record_value", "Provide a nonempty record value.")
+    fields["record_value"] = value
+    if "record_priority" in arguments:
+        if kind != "MX":
+            raise PrecheckError("invalid_record_priority", "Priority applies only to MX records.")
+        fields["record_priority"] = arguments["record_priority"]
+    return fields
 
 
 def _dns_write(arguments, context, operation):
-    submitted = False
-    accepted = False
+    domain = domain_name(arguments["domain"])
     try:
         customer = Customer(_settings(context))
-        before = _dns_zone(customer, arguments)
-        fields = {key: value for key, value in arguments.items() if key != "domain"}
-        record_type = arguments.get("record_type")
-        if operation in ("update", "del"):
-            selected = next((row for row in before["records"]
-                             if str(row["id"]) == str(arguments["record_id"])), None)
-            if selected is None:
-                raise ValueError("Record does not belong to the DNS Hosting order")
-            record_type = selected["type"]
-        if operation != "del":
-            value = arguments["record_value"]
-            if record_type in ("A", "AAAA"):
-                address = ipaddress.ip_address(value)
-                if address.version != (4 if record_type == "A" else 6):
-                    raise ValueError("IP address family does not match record type")
-            if not value and record_type != "TXT":
-                raise ValueError("Record value is required")
-            if "record_priority" in fields and record_type != "MX":
-                raise ValueError("Priority applies only to MX records")
-        submitted = True
-        accepted = customer.api("client/servicedns/" + operation, fields) is True
-        if not accepted:
-            raise ValueError("Write was not confirmed")
-    except Exception:
-        return {"successful": False, "outcome_unknown": submitted,
-                "error": "dns_write_not_confirmed" if submitted else "dns_precheck_failed",
+        order_id, service = _active_service(customer, domain, "dns")
+        fields = _write_fields(order_id, _records(service, domain), domain, arguments, operation)
+    except PrecheckError as error:
+        return dict(error.result, domain=domain)
+    except REGISTRAR_READ_ERRORS:
+        return {"successful": False, "outcome_unknown": False, "error": "dns_precheck_failed",
                 "propagation_verified": False,
-                "next_action": "Use domain_purchase.dns_list to inspect current records before retrying. Check the DNS Hosting order and record arguments."}
-    # An accepted mutation remains accepted even if the subsequent read fails.
-    result = {"successful": accepted, "outcome_unknown": False,
-              "order_id": arguments["order_id"], "domain": arguments["domain"],
-              "operation": operation, "propagation_verified": False,
-              "records_readback": False}
+                "next_action": "Check the current records with domain_purchase.dns_list."}
     try:
-        result.update(_dns_zone(customer, arguments), records_readback=True)
-    except Exception:
+        if customer.api("client/servicedns/" + operation, fields) is not True:
+            raise ValueError("Write was not confirmed")
+    except Exception:  # noqa: BLE001 - Never retry an uncertain write or expose response data.
+        return {"successful": False, "outcome_unknown": True, "error": "dns_write_not_confirmed",
+                "propagation_verified": False,
+                "next_action": "Use domain_purchase.dns_list to inspect current records before retrying."}
+    # An accepted mutation remains accepted even if the subsequent read fails.
+    result = {"successful": True, "outcome_unknown": False, "domain": domain,
+              "operation": operation, "propagation_verified": False, "records_readback": False}
+    try:
+        service = customer.api("client/order/service", {"id": order_id})
+        result.update(records=_public_records(_records(service, domain)), records_readback=True)
+    except Exception:  # noqa: BLE001 - Readback failure must not turn acceptance into failure.
         result["next_action"] = "Write accepted; use domain_purchase.dns_list to read records. Do not resubmit the write."
     return result
 

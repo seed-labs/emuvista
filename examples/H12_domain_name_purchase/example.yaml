@@ -28,8 +28,8 @@ runtime:
     - name: H12 application and DNS containers are running
       type: compose-ps
       services:
-        - fossbilling
-        - registry
+        - hnode_150_fossbilling
+        - hnode_151_registry
         - hnode_160_host_0
         - hnode_170_host_0
         - hnode_170_host_1
@@ -38,7 +38,7 @@ runtime:
       interval: 2
     - name: FOSSBilling and payment gateway initialization completed
       type: exec
-      service: fossbilling
+      service: hnode_150_fossbilling
       command: test -f /run/fossbilling-initialized && test -f /run/fake-payment-initialized && test ! -f /run/fossbilling-initialization.failed && test ! -f /run/fake-payment-initialization.failed
       retries: 120
       interval: 5
@@ -46,14 +46,19 @@ runtime:
 probes:
   - name: Registrar reaches Registry control panel
     type: exec
-    service: fossbilling
+    service: hnode_150_fossbilling
     command: curl --connect-timeout 3 --max-time 10 -fsS http://10.151.0.10:8080/ >/dev/null
     retries: 20
     interval: 3
   - name: Registrar reaches FakePayment
     type: exec
-    service: fossbilling
+    service: hnode_150_fossbilling
     command: curl --connect-timeout 3 --max-time 10 -fsS http://10.160.0.71:8080/health
     expect_stdout_contains: ok
     retries: 20
     interval: 3
+
+test_programs:
+  - name: H12 custom runtime validation
+    script: test_runtime.py
+    timeout: 3600

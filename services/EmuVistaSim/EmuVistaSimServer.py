@@ -14,11 +14,12 @@ class EmuVistaSimServer(Server):
         super().__init__()
         self._world_dir = None
         self._map = None
+        self._mount_map = False
         self._actions = None
         self._entry = "server.py"
         self._residents = []
         self._state_port = None
-        self._bridge_key = None
+        self._speech_key = None
         self._hostname = None
         self._payment = None
 
@@ -27,12 +28,13 @@ class EmuVistaSimServer(Server):
         self._residents = [dict(resident) for resident in residents]
         return self
 
-    def setMap(self, path):
-        """Install this map alongside the built-in server."""
+    def setMap(self, path, *, mount=False):
+        """Copy the map into the image or bind-mount the host file read-only."""
         map_file = Path(path).expanduser().resolve()
         if not map_file.is_file():
             raise ValueError(f'Map file does not exist: {map_file}')
         self._map = map_file
+        self._mount_map = mount
         return self
 
     def setActions(self, path):
@@ -59,11 +61,11 @@ class EmuVistaSimServer(Server):
         self._state_port = port
         return self
 
-    def enableUEBridge(self):
-        """Require UE for spatial commands and return the key for the host bridge."""
-        if self._bridge_key is None:
-            self._bridge_key = secrets.token_hex(32)
-        return self._bridge_key
+    def enableSpeechOverlay(self):
+        """Return the read-only key for adding nearby speech bubbles to avatar snapshots."""
+        if self._speech_key is None:
+            self._speech_key = secrets.token_hex(32)
+        return self._speech_key
 
     def setHostname(self, hostname):
         """Set the DNS name or IPv4 address reachable by the resident nodes."""
@@ -75,8 +77,11 @@ class EmuVistaSimServer(Server):
             raise ValueError('Set the game hostname or address before exporting agent tools')
         config = {'url': f'http://{self._hostname}:8088'}
         if self._payment:
-            config['purchase_token'] = self._payment['purchase_token']
-        return {'name': 'game', 'source': HERE / 'tools/game', 'configuration': config}
+            if 'shop' in self._payment:
+                config['shop'] = self._payment['shop']['building']
+            else:
+                config['purchase_token'] = self._payment['purchase_token']
+        return {'name': 'game', 'source': HERE / 'tools/game', 'configuration': {'game': config}}
 
     def connectPayment(self, payment, wallets, group='SEED'):
         """Resolve public wallet IDs to the recipient emails used by payment.transfer."""
@@ -89,6 +94,15 @@ class EmuVistaSimServer(Server):
         }
         return self
 
+    def connectShop(self, shop, building, delivery_key):
+        """Use Shop checkout and accept fulfillment only from its server."""
+        if not self._payment or not building or not delivery_key:
+            raise ValueError('Shop needs connectPayment(), a building ID and a delivery key')
+        self._payment['shop'] = {
+            'building': building, 'key': delivery_key, 'catalog': shop.getURL() + '/wp-json/emuvista/v1/catalog',
+        }
+        return self
+
     def install(self, node):
         node.addSoftware('python3')
         node.setFile('/etc/game-agents.json', json.dumps(self._residents))
@@ -96,10 +110,11 @@ class EmuVistaSimServer(Server):
             world = HERE / 'world'
             if self._map is None:
                 raise ValueError('Supply a map with setMap() or a custom server with setWorldDirectory()')
-            node.importFile(str(self._map), '/opt/world/map.json')
-            if self._bridge_key is not None:
-                for module in ['__init__.py', 'ue/__init__.py', 'ue/positions.py', 'ue/server.py']:
-                    node.importFile(str(HERE / 'plugins' / module), '/opt/plugins/' + module)
+            if self._mount_map:
+                node.addSharedFolder('/opt/world/map.json', str(self._map), read_only=True,
+                                     bind={'create_host_path': False})
+            else:
+                node.importFile(str(self._map), '/opt/world/map.json')
             objects = world / 'map_objects'
             files = [world / 'server.py', world / 'world_map.py',
                      *sorted(objects.rglob('*.py')), *sorted(objects.rglob('*.json'))]
@@ -115,9 +130,10 @@ class EmuVistaSimServer(Server):
             node.setFile('/etc/game-payment.json', json.dumps(self._payment))
             node.addBuildCommandAtEnd('chmod 600 /etc/game-payment.json')
             env += 'E20_PAYMENT_FILE=/etc/game-payment.json '
-        if self._bridge_key is not None:
-            node.setFile('/etc/e20-bridge.key', self._bridge_key)
-            env += 'E20_UE_KEY_FILE=/etc/e20-bridge.key '
+        if self._speech_key is not None:
+            node.setFile('/etc/e20-speech.key', self._speech_key)
+            node.addBuildCommandAtEnd('chmod 600 /etc/e20-speech.key')
+            env += 'E20_SPEECH_KEY_FILE=/etc/e20-speech.key '
         if self._actions:
             if self._world_dir is not None:
                 raise ValueError('setActions() requires the built-in server')

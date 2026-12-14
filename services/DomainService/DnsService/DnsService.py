@@ -214,6 +214,10 @@ class DnsService(DomainNameService):
         self._update_authorizations = []
         self._hosting = []
 
+    @staticmethod
+    def getAgentTools():
+        return {'name': 'dns', 'source': Path(__file__).parent / 'tools', 'software': ['dnsutils']}
+
     def _createServer(self):
         return DnsServer()
 

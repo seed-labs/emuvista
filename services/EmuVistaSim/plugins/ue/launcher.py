@@ -6,12 +6,8 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
 from contextlib import suppress
-from http.client import HTTPException
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.request import urlopen
 
 WINDOWS_PYTHON = '/mnt/c/SimWorld/.venv/Scripts/python.exe'
 CONNECTION_FILE = Path('/mnt/c/UE/EmuvistaSimWalkPreview/Windows/connection.json')
@@ -49,7 +45,7 @@ def publish_connection(path, config, port):
 def configure(args):
     args.windows_python = args.windows_python or os.getenv('EMUVISTASIM_WINDOWS_PYTHON', WINDOWS_PYTHON)
     if not Path(args.windows_python).is_file():
-        raise RuntimeError('Specify the Windows python.exe with --windows-python or run with --no-ue.')
+        raise RuntimeError('Specify the Windows python.exe with --windows-python.')
     args.connection_file = args.connection_file or CONNECTION_FILE
     args.ue_host = args.ue_host or os.getenv('UNREALCV_HOST', '127.0.0.1')
     if args.ue_port is None:
@@ -68,38 +64,13 @@ def run(args, config, port, runtime):
 
     command = [args.windows_python, '-B', windows_path(__file__), '--url', f'http://127.0.0.1:{port}',
                '--ue-host', args.ue_host, '--ue-port', str(args.ue_port), '--runtime', windows_path(runtime),
-               '--key-file', windows_path(args.output / 'ue-bridge.key')]
+               '--key-file', windows_path(args.output / 'speech.key')]
     if args.stop_helpers:
         command.append('--stop-helpers')
     else:
         publish_connection(args.connection_file, config, args.monitor_port)
         print(f'UE monitor configuration: {args.connection_file}', flush=True)
     subprocess.run(command, check=True)
-    if not args.stop_helpers:
-        wait_for_ue(port, args.timeout, runtime / f'bridge-{args.ue_port}.log')
-
-
-def wait_for_ue(port, timeout, log):
-    """Wait for the game to receive a live exchange from UE Play."""
-    print('Waiting for UE Play. Open EmuvistaSim or press Play in the editor. '
-          f'Bridge log: {log}', flush=True)
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            # Allow the server's one-second wait to finish even on the last poll.
-            with urlopen(f'http://127.0.0.1:{port}/api/ue/ready', timeout=3) as response:
-                if json.load(response).get('ready') is True and time.monotonic() <= deadline:
-                    print('UE bridge ready.', flush=True)
-                    return
-        except HTTPError as exc:
-            if exc.code == 404:
-                raise RuntimeError('This game lacks /api/ue/ready. Update the E20 deployment '
-                                   'and rebuild hnode_171_emuvistasim.') from exc
-            raise
-        except (OSError, HTTPException):
-            time.sleep(min(0.5, max(0, deadline - time.monotonic())))
-    raise RuntimeError(f'UE did not connect within {timeout}s. No new residents started. '
-                       f'Check Play and {log}, then run start.py again.')
 
 
 def windows_bridge(args):
@@ -109,7 +80,7 @@ def windows_bridge(args):
 
     script = Path(__file__).with_name('unrealcv_bridge.py').resolve()
     previous = script.parents[2] / 'host/unrealcv_bridge.py'
-    bridge_modified = script.stat().st_mtime
+    bridge_modified = max(script.stat().st_mtime, args.key_file.stat().st_mtime if args.key_file.is_file() else 0)
     matches = []
     for proc in psutil.process_iter(['name']):
         if (proc.info['name'] or '').lower() not in ('python.exe', 'pythonw.exe'):
@@ -125,11 +96,13 @@ def windows_bridge(args):
                 opts = argument_parser(proc.environ()).parse_args(argv[index + 1:])
                 if not opts.once and (opts.ue_host, opts.ue_port) == (args.ue_host, args.ue_port):
                     url_changed = opts.state_url.rstrip('/') != args.url
-                    if url_changed and (Path(proc.cwd()) / opts.key_file).resolve() != args.key_file.resolve():
+                    if opts.key_file is None or (Path(proc.cwd()) / opts.key_file).resolve().parent != args.key_file.resolve().parent:
+                        if args.stop_helpers:
+                            break
                         raise RuntimeError(f'Another EmuVistaSim world already uses UE port {args.ue_port}.')
-                    matches.append((proc, url_changed or source == previous))
+                    matches.append((proc, url_changed or source == previous or opts.key_file.name == 'ue-bridge.key'))
                 break
-    # A detached bridge can still have the old move implementation loaded.
+    # Replace a detached client if the renderer code or deployment changed.
     for proc, replace in matches.copy():
         if args.stop_helpers or replace or proc.create_time() < bridge_modified:
             with suppress(psutil.NoSuchProcess):

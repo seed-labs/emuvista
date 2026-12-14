@@ -7,7 +7,7 @@ if TYPE_CHECKING:
     from .player import Player
 
 BUILTIN_COMMANDS = frozenset(
-    ["look", "move", "enter", "exit", "inspect", "get", "sit", "stand", "inventory", "buy", "status", "say", "listen"]
+    ["look", "move", "enter", "exit", "inspect", "get", "sit", "stand", "inventory", "buy", "buy_online", "status", "say", "listen"]
 )
 
 

@@ -3,20 +3,35 @@ import json
 import os
 import runpy
 import secrets
-import sys
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address
 from math import dist, isfinite
 from pathlib import Path
 from threading import Lock, Thread
+from urllib.request import urlopen
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from xml.etree import ElementTree as ET
 
 if __package__:
-    from .map_objects import ActionResult, CashRegister, Player, Road, SpatialRoom
+    from .map_objects import (
+        ActionResult,
+        CashRegister,
+        Player,
+        Purchase,
+        Road,
+        SpatialRoom,
+    )
     from .world_map import WorldMap
 else:
-    from map_objects import ActionResult, CashRegister, Player, Road, SpatialRoom
+    from map_objects import (
+        ActionResult,
+        CashRegister,
+        Player,
+        Purchase,
+        Road,
+        SpatialRoom,
+    )
     from world_map import WorldMap
 
 
@@ -129,9 +144,13 @@ def render_players_map(world: WorldMap, markers) -> str:
     return ET.tostring(svg, encoding="unicode")
 
 
+def bearer_identity(key: UUID) -> str:
+    """Derive a public avatar ID without exposing the private Play credential."""
+    return str(uuid5(NAMESPACE_URL, f"emuvista:e20:join:{key}"))
+
+
 class AgentGame:
-    def __init__(self, map_path, roster, ue_key=None, payment=None, actions=None):
-        self.player_locks = {}
+    def __init__(self, map_path, roster, *, payment=None, actions=None):
         self.world, self.default_spawn = load_game(map_path, actions)
         self.world.player = None
         self.players = {}
@@ -141,31 +160,33 @@ class AgentGame:
         self.profiles = {}
         for entry in roster:
             identity = entry["id"]
-            address = str(IPv4Address(entry["address"]))
-            if not identity or identity in self.profiles or address in self.addresses:
-                raise ValueError("Each agent needs a unique identity and address")
+            if not identity or identity in self.profiles:
+                raise ValueError("Each player needs a unique identity")
+            # Human residents authenticate with their private bearer key only.
+            if "address" in entry:
+                address = str(IPv4Address(entry["address"]))
+                if address in self.addresses:
+                    raise ValueError("Each agent needs a unique address")
+                self.addresses[address] = identity
             point = entry.get("spawn_position")
             if point is not None and (not isinstance(point, list) or len(point) != 3 or
                                       not all(type(n) in (float, int) and isfinite(n) for n in point)):
                 raise ValueError(f"Invalid spawn_position for {identity}")
-            self.addresses[address] = identity
             self.profiles[identity] = entry
         self.lock = Lock()
-        self.bridge = None
-        # Direct execution installs optional plugins beside world/ on the SEED host.
-        packaged = __package__ and "." in __package__
-        if ue_key and not packaged:
-            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-        if ue_key:
-            if packaged:
-                from ..plugins.ue.server import UEBridge
-            else:
-                from plugins.ue.server import UEBridge
-            self.bridge = UEBridge(self, ue_key)
         self.pending = {}
+        self.shop = None
         self.purchase_token = None
         if payment:
-            self.purchase_token = payment["purchase_token"]
+            self.shop = payment.get("shop")
+            if self.shop:
+                building = self.world.building(self.shop["building"])
+                self.shop_floor = building.get_room("sales_floor")
+                self.shop_items = {i.id: i for i in self.shop_floor.items if i.price_minor is not None}
+                self.shop_products = {}
+                self.delivered_orders = set()
+            else:
+                self.purchase_token = payment["purchase_token"]
             self.wallets = payment["wallets"]
             self.emails = payment["emails"]
             self.sellers = {self.profiles[i]["name"]: account for i, account in self.wallets.items()}
@@ -174,13 +195,8 @@ class AgentGame:
             for building in self.world.all_buildings:
                 for room in building.rooms:
                     for item in room.items:
-                        if isinstance(item, CashRegister):
+                        if isinstance(item, CashRegister) and (not self.shop or room is self.shop_floor):
                             item.payment_enabled = True
-
-    @property
-    def ue(self):
-        """Position queue exposed to existing bridge clients."""
-        return self.bridge.positions if self.bridge else None
 
     def automatic_spawn(self):
         # Reserve explicitly configured positions even before those residents arrive.
@@ -220,7 +236,6 @@ class AgentGame:
             appearance = {"id": identity, "name": player.name, "spawn_position": point, "avatar_revision": 0}
             if profile.get("mesh_path"):
                 appearance["mesh_path"] = profile["mesh_path"]
-            self.player_locks[identity] = Lock()
             self.players[identity] = player
             self.appearances[identity] = appearance
         return self.players[identity]
@@ -235,8 +250,7 @@ class AgentGame:
             return None
         if scheme.lower() != "bearer" or key.version != 4:
             return None
-        # The public avatar ID cannot be used as its command credential.
-        return str(uuid5(NAMESPACE_URL, f"emuvista:e20:join:{key}"))
+        return bearer_identity(key)
 
     def join(self, address, authorization=None, name=None):
         identity = self.identify(address, authorization)
@@ -271,14 +285,12 @@ class AgentGame:
                 elif include_speech and (speech := player.bubble()):
                     entry["speech"] = speech
                 agents.append(entry)
-            return {"session": self.session, "ue_commands": self.bridge is not None,
-                    "walk_commands": self.bridge is not None, "agents": agents}
+            return {"session": self.session, "ue_commands": False, "walk_commands": False, "agents": agents}
 
-    def execute_here(self, identity, command, *, local=False, after_walk=False):
+    def execute_here(self, identity, command):
         player = self.players[identity]
         was_virtual = player.in_virtual_room(self.world)
-        outcome = (player.execute_local(command, self.world) if local
-                   else player.execute_at_position(command, self.world, after_walk=after_walk))
+        outcome = player.execute_local(command, self.world)
         if was_virtual and not player.in_virtual_room(self.world):
             self.appearances[identity]["avatar_revision"] += 1
         message = outcome.result
@@ -294,27 +306,77 @@ class AgentGame:
             message += "\n能听到你说话的人：" + ("、".join(nearby) or "无")
         return {"action_status": outcome.status, "result": message, **self.player_state(player)}
 
-    def buy(self, identity, code, budget_minor):
+    def refresh_shop(self, identity, action, arguments):
+        # WooCommerce owns prices and stock across game restarts. Never wait for it under the world lock.
+        if action not in ("buy", "buy_online"):
+            with self.lock:
+                player = self.players.get(identity)
+                entering = action == "enter" and arguments[:1] == [self.shop["building"]]
+                if not entering and not (action in ("look", "inspect", "get") and player
+                                         and player.current_room(self.world) is self.shop_floor):
+                    return
+        try:
+            with urlopen(self.shop["catalog"], timeout=4) as response:
+                products = json.load(response)["products"]
+        except (OSError, HTTPException, ValueError, KeyError, TypeError):
+            if action in ("buy", "buy_online"):
+                raise ConnectionError("暂时无法读取网店商品，未发起付款。") from None
+            return
+        with self.lock:
+            self.shop_products.clear()
+            for product in products:
+                item = self.shop_items.get(product.get("item"))
+                if item is None or product["currency"] != "USD":
+                    continue
+                self.shop_products[item.id] = product["id"]
+                previous = item.offer
+                item.price_minor = product["priceMinor"]
+                item.stock = product["stock"]
+                if previous != item.offer:
+                    for fixture in self.shop_floor.items:
+                        if fixture.price_minor is None and fixture.description:
+                            fixture.description = fixture.description.replace(previous, item.offer)
+            for item in self.shop_items.values():
+                if item.id not in self.shop_products:
+                    item.stock = 0
+
+    def buy(self, identity, code, budget_minor, *, online=False):
         player = self.players[identity]
-        if self.bridge:
-            self.bridge.refresh(identity)
+        room = self.shop_floor if online else player.current_room(self.world)
+        if self.shop and room is not self.shop_floor:
+            return {"action_status": "denied", "result": "请先进入超市营业厅，或用 buy_online 商品ID 网购。",
+                    **self.player_state(player)}
+        register = next((item for item in room.items if isinstance(item, CashRegister)), None) if room else None
+        if not register:
+            return {"action_status": "denied", "result": "请先进入有收银台的商店。", **self.player_state(player)}
+        if not any(i.price_minor is not None and i.matches(code) for i in room.items):
+            return {"action_status": "denied", "result": "当前房间没有该商品。用 look 查看商品和价格。",
+                    **self.player_state(player)}
+        if not online and not player.can_reach(register, room):
+            player.move(player.beside(register), self.world)
+        return register.buy(self, identity, code, budget_minor, online=online)
+
+    def deliver_order(self, payload):
+        """Only Shop sends this after verifying a paid parent order with Payment."""
+        identity, order, items = payload["buyer"], payload["order"], payload["items"]
+        if (identity not in self.wallets or type(order) is not int or order <= 0
+                or not isinstance(items, dict) or not items or payload["currency"] != "USD"
+                or any(code not in self.shop_items or type(qty) is not int or qty < 1
+                       for code, qty in items.items())):
+            raise ValueError
         with self.lock:
-            room = player.current_room(self.world)
-            register = next((item for item in room.items if isinstance(item, CashRegister)), None) if room else None
-            if not register:
-                return {"action_status": "denied", "result": "请先进入有收银台的商店。", **self.player_state(player)}
-            if not any(i.price_minor is not None and i.matches(code) for i in room.items):
-                return {"action_status": "denied", "result": "当前房间没有该商品。用 look 查看商品和价格。",
-                        **self.player_state(player)}
-            target = None if player.can_reach(register, room) else player.beside(register)
-            if target is not None and not self.bridge:
-                player.move(target, self.world)
-        if self.bridge:
-            failure = self.bridge.walk_to(identity, target)
-            if failure:
-                return failure
-        with self.lock:
-            return register.buy(self, identity, code, budget_minor)
+            if order in self.delivered_orders:
+                return
+            player = self._ensure_player(identity)
+            for code, qty in items.items():
+                item = self.shop_items[code]
+                key = identity, code
+                pending = self.pending.get(key)
+                if pending and pending.transfer_id == payload.get("requestId"):
+                    del self.pending[key]
+                for index in range(qty):
+                    Purchase(item, f"shop_{order}_{code}_{index}").deliver(player, reduce_stock=False)
+            self.delivered_orders.add(order)
 
     def confirm_purchase(self, identity, product, transfer_id):
         # Only the trusted game tool confirms a verified payment. Consume the
@@ -328,38 +390,28 @@ class AgentGame:
             return purchase.deliver(self.players[identity])
 
     def execute(self, identity, command, *, budget_minor=None):
-        result = self._execute(identity, command, budget_minor=budget_minor)
-        # Keep messages out of shared movement history and preserve them during wallet authorization.
-        if result.get("action_status") == "payment_required" or command.strip().lower() == "listen":
-            return result
-        with self.lock:
-            messages = self.players[identity].messages()
-        if not messages:
-            return result
-        return {**result, "heard": messages}
-
-    def _execute(self, identity, command, *, budget_minor):
         words = command.split(maxsplit=1)
         action = words[0].lower()
         arguments = words[1:] if action == "say" else command.split()[1:]
         command = " ".join([action, *arguments])
+        if self.shop:
+            self.refresh_shop(identity, action, arguments)
+        # Movement, interaction and the resulting observation share one Python world state.
         with self.lock:
             player = self._ensure_player(identity)
-            player_lock = self.player_locks[identity]
             if command == "listen":
+                return {**self.execute_here(identity, command), "heard": player.messages(history=True)}
+            if command == "status":
+                result = {"action_status": "unchanged", "result": "当前没有步行任务。", **self.player_state(player)}
+            elif (action == "buy" and self.purchase_token) or (self.shop and action in ("buy", "buy_online")):
+                result = self.buy(identity, words[1].strip() if len(words) == 2 else "", budget_minor,
+                                  online=action == "buy_online")
+                if result.get("action_status") == "payment_required":
+                    return result
+            else:
                 result = self.execute_here(identity, command)
-                return {**result, "heard": player.messages(history=True)}
-            if action == "status" and len(words) == 1:
-                status = self.bridge.status(identity) if self.bridge else None
-                return status or {
-                    "action_status": "unchanged", "result": "当前没有步行任务。", **self.player_state(player)}
-        with player_lock:
-            if action == "buy" and self.purchase_token:
-                return self.buy(identity, words[1].strip() if len(words) == 2 else "", budget_minor)
-            if self.bridge:
-                return self.bridge.execute(identity, command, words)
-            with self.lock:
-                return self.execute_here(identity, command, local=True)
+            messages = player.messages()
+            return {**result, "heard": messages} if messages else result
 
     def snapshot(self):
         with self.lock:
@@ -370,20 +422,22 @@ class AgentGame:
                     "map": render_players_map(self.world, markers)}
 
 
-def state_handler(game):
+def state_handler(game, *, speech_key=None):
     class State(ResponseHandler):
         def do_POST(self):
             self.send_error(404)
 
         def do_GET(self):
             if self.path == "/api/agents":
-                self.respond_json(game.avatars())
+                authorized = bool(speech_key) and secrets.compare_digest(
+                    self.headers.get("Authorization", "").encode(), b"Bearer " + speech_key.encode())
+                self.respond_json(game.avatars(include_speech=authorized))
             elif self.path == "/api/state":
                 self.respond_json(game.snapshot())
             else:
                 self.send_error(404)
 
-    return game.bridge.state_handler(State) if game.bridge else State
+    return State
 
 
 def command_handler(game):
@@ -403,6 +457,21 @@ def command_handler(game):
                     self.send_error(400, explain=str(exc))
                     return
                 self.respond_json(appearance)
+                return
+            if self.path == "/shop/deliver":
+                if not game.shop or not secrets.compare_digest(
+                        self.headers.get("X-Shop-Key", "").encode(), game.shop["key"].encode()):
+                    self.send_error(403)
+                    return
+                try:
+                    size = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < size <= 65536:
+                        raise ValueError
+                    game.deliver_order(json.loads(self.rfile.read(size)))
+                except (KeyError, ValueError, TypeError):
+                    self.send_error(400)
+                    return
+                self.respond_json({"delivered": True})
                 return
             if self.path not in ("/command", "/purchase/confirm"):
                 self.send_error(404)
@@ -462,17 +531,15 @@ def main():
     parser.add_argument("--port", type=int, default=8088)
     parser.add_argument("--agents", type=Path, required=True, help="多人模式的 Agent 名册，包含 id、name 和 address")
     parser.add_argument("--state-port", "--observer-port", type=int, default=8090)
-    parser.add_argument("--ue-key-file", type=Path, default=os.getenv("E20_UE_KEY_FILE"),
-                        help="Require UE confirmation for spatial commands")
+    parser.add_argument("--speech-key-file", type=Path, default=os.getenv("E20_SPEECH_KEY_FILE"),
+                        help="Optional read-only key for avatar speech bubbles")
     args = parser.parse_args()
-    key = args.ue_key_file.read_text().strip() if args.ue_key_file else None
-    if args.ue_key_file and not key:
-        parser.error("The UE bridge key file is empty")
+    speech_key = args.speech_key_file.read_text().strip() if args.speech_key_file else None
     payment_file = os.getenv("E20_PAYMENT_FILE")
     payment = json.loads(Path(payment_file).read_text()) if payment_file else None
-    game = AgentGame(args.map, json.loads(args.agents.read_text()), ue_key=key, payment=payment, actions=args.actions)
+    game = AgentGame(args.map, json.loads(args.agents.read_text()), payment=payment, actions=args.actions)
     with ThreadingHTTPServer((args.bind, args.port), command_handler(game)) as commands, \
-         ThreadingHTTPServer((args.bind, args.state_port), state_handler(game)) as state:
+         ThreadingHTTPServer((args.bind, args.state_port), state_handler(game, speech_key=speech_key)) as state:
         thread = Thread(target=commands.serve_forever, daemon=True)
         thread.start()
         try:

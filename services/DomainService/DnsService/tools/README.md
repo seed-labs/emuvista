@@ -1,7 +1,7 @@
 # DNS lookup
 
 `dns.lookup` runs `dig` in the current agent node, without a shell or Docker socket.
-Load with `ToolPackage('dns', path, software=['dnsutils'])` and allow `dns.lookup`.
+Load with `agents.addToolsFrom(dns)` using a `DnsService` instance and allow `dns.lookup`.
 
 Inputs: DNS `name`, optional `record_type` (default A), optional server IP, and
 `timeout_seconds` (default 5, at most 15). Without `server`, the node's configured

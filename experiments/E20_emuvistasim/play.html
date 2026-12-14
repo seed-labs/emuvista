@@ -45,6 +45,16 @@
     .legend.fixed::before { background: #a3cf79; width: .65rem; height: .65rem; border-radius: 50%; }
     .legend.portable::before { background: #f39ecb; width: .6rem; height: .6rem; transform: rotate(45deg); }
     .layout ol { margin-top: 0; }
+    .resident { fill: #ffb96e; stroke: #482c18; }
+    .online [data-self] { fill: #53edcc; stroke: #123b35; }
+    .online li.speech { color: #ffdaae; }
+    .speech code::before { content: "附近 · "; }
+    #connection { color: #95e2d1; }
+    #connection.error, #error { color: #ffb59e; }
+    #players { display: flex; flex-wrap: wrap; gap: .4rem; }
+    #players button { font-size: .85rem; padding: .25rem .55rem; }
+    #players button.near { border-color: #95e2d1; }
+    .online .street-map { height: clamp(15rem, 40vh, 26rem); }
     @media (max-width: 48rem) {
       .layout { grid-template-columns: 1fr; gap: 1rem; }
       .street-map { height: clamp(14rem, 36vh, 24rem); }
@@ -53,7 +63,7 @@
 </head>
 <body>
   <main>
-    <header><h1>$name</h1><span>$player</span></header>
+    <header><h1>$name</h1><span><span id="connection" role="status"></span> $player</span></header>
     <div class="layout">
     <figure>
       <figcaption>
@@ -63,9 +73,15 @@
         <span class="legend" style="--color:#71c8ba">空间房间</span>
         <span class="legend fixed">固定物品</span>
         <span class="legend portable">可拾取物品</span>
-        <span class="legend player" style="--color:#53edcc">玩家</span>
+        <span class="legend player" style="--color:#53edcc">我</span>
+        <span id="others" hidden><span class="legend player" style="--color:#ffb96e">其他居民</span></span>
       </figcaption>
-      $street_map
+      <div id="map">$street_map</div>
+      <div id="roster" hidden>
+        <p id="location" class="hint"></p>
+        <div id="players"></div>
+        <p class="hint">点击居民可填入前往其位置的指令，按回车执行。绿色边框表示同在室外或同一房间，且相距不超过 10 米，可以互相听见。</p>
+      </div>
     </figure>
     <section aria-label="文字交互">
     <ol aria-label="命令记录" tabindex="0">$log</ol>
@@ -77,13 +93,122 @@
         <button type="submit">执行</button>
       </div>
       <p id="hint" class="hint"><code>move 10 18 0</code> 移动 · <code>look</code> 观察 · <code>say 你好</code> 说话 · <code>listen</code> 回听 · <code>enter 建筑ID 房间ID</code> 进入或切换房间 · <code>exit</code> 出门 · <code>inspect 物品ID</code> 查看描述 · <code>get 物品ID</code> 拾取身边物品 · <code>sit 物品ID</code> 坐下 · <code>stand</code> 起身 · <code>inventory</code> 查看背包</p>
+      <p class="hint" $shopping><code>balance</code> 余额 · <code>buy apple</code> 到店购买 · <code>buy_online apple</code> 网购 · <code>orders</code> 订单</p>
     </form>
+    <p id="error" role="alert"></p>
     </section>
     </div>
   </main>
   <script>
     const log = document.querySelector("ol");
     log.scrollTop = log.scrollHeight;
+    if ($online) {
+      document.body.classList.add("online");
+      const byId = id => document.getElementById(id);
+      const form = document.querySelector("form");
+      const input = byId("command");
+      const connection = byId("connection");
+      const submit = form.querySelector("button");
+      byId("others").hidden = byId("roster").hidden = false;
+      connection.textContent = "连接中";
+      submit.disabled = true;
+      let timer, previousLog, generation = 0;
+
+      function render(state) {
+        document.querySelector("h1").textContent = state.world;
+        document.title = state.world + " · 联机";
+        const me = state.agents.find(p => p.id === state.me);
+        const coords = p => p.position.map(x => +x.toFixed(2)).join(", ");
+        const place = p => p.room_id ? p.building_id + " / " + p.room_id : "室外";
+        byId("location").textContent = "我的位置 · " + place(me) + " (" + coords(me) + ")";
+        const svg = new DOMParser().parseFromString(state.map, "image/svg+xml").documentElement;
+        const markers = svg.querySelectorAll(".player-marker");
+        const residents = [];
+        state.agents.forEach((p, i) => {
+          if (p.id === state.me) {
+            markers[i].setAttribute("data-self", "");
+            markers[i].parentNode.append(markers[i]);
+            return;
+          }
+          markers[i].classList.add("resident");
+          const distance = Math.hypot(...p.position.map((x, j) => x - me.position[j]));
+          const sameRoom = p.room_id === me.room_id && p.building_id === me.building_id;
+          const button = document.createElement("button");
+          button.classList.toggle("near", sameRoom && distance <= 10);
+          button.textContent = p.name + " · " + (sameRoom ? distance.toFixed(1) + " 米" : place(p));
+          button.title = place(p) + " (" + coords(p) + ")";
+          button.onclick = () => {
+            input.value = me.room_id && !sameRoom ? "exit" :
+              p.room_id && !sameRoom ? "enter " + p.building_id + " " + p.room_id :
+              "move " + p.position.join(" ");
+            input.focus();
+          };
+          residents.push(button);
+        });
+        byId("map").replaceChildren(svg);
+        byId("players").replaceChildren(...residents);
+        const currentLog = JSON.stringify(state.history);
+        if (currentLog === previousLog) return;
+        previousLog = currentLog;
+        const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+        log.replaceChildren(...state.history.map(([label, text, speech]) => {
+          const entry = document.createElement("li");
+          const title = document.createElement("code");
+          const body = document.createElement("p");
+          if (speech) entry.className = "speech";
+          title.textContent = label;
+          body.textContent = text;
+          entry.append(title, body);
+          return entry;
+        }));
+        if (follow) log.scrollTop = log.scrollHeight;
+      }
+
+      async function refresh() {
+        const request = ++generation;
+        try {
+          const state = await (await fetch("/live")).json();
+          if (request !== generation) return;
+          if (state.error) throw new Error(state.error);
+          render(state);
+          connection.textContent = "联机 ·";
+          connection.classList.remove("error");
+          submit.disabled = false;
+        } catch (error) {
+          if (request !== generation) return;
+          connection.classList.add("error");
+          connection.textContent = "连接中断，正在重试 · " + error.message;
+          submit.disabled = true;
+        } finally {
+          if (request === generation) timer = setTimeout(refresh, 2000);
+        }
+      }
+
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (submit.disabled || !input.value.trim()) return;
+        clearTimeout(timer);
+        generation++;
+        submit.disabled = true;
+        byId("error").textContent = "";
+        const command = input.value;
+        try {
+          const response = await fetch("/command", {
+            method: "POST", headers: {"X-E20-Play": "1"},
+            body: new URLSearchParams({command})
+          });
+          const result = await response.json();
+          if (result.error) throw new Error(result.error);
+          if (input.value === command) input.value = "";
+          log.scrollTop = log.scrollHeight;
+        } catch (error) {
+          byId("error").textContent = "未能确认指令结果 · " + error.message;
+        }
+        input.focus();
+        refresh();
+      };
+      refresh();
+    }
   </script>
 </body>
 </html>
