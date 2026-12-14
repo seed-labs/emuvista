@@ -71,4 +71,4 @@ Every served post, whatever the strategy, is recorded in the `emuvista_impressio
 
 Without `setSavePath`, recompilation uses fresh temporary state outside the output directory. Explicit saved state includes the database, Redis, uploaded media, development mail, initialization marker and generated secrets. Stop the stack before recompiling; resume with the same configuration and network.
 
-See [H24](../../examples/H24_social_network_service/README.md) for accounts and browser use.
+See [H25](../../examples/H25_social_network_service/README.md) for accounts and browser use.

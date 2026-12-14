@@ -52,6 +52,7 @@ The GitHub workflow compiles, builds, and starts each example:
 | H22 | Bank |
 | H23 | Shop |
 | H24 | Stock market |
+| H25 | Social network (Mastodon) |
 | H30 | Cloud Drive agents |
 | H98 | Virtual company |
 | H99 | Virtual world |
@@ -100,7 +101,10 @@ API credentials are copied. Agent decisions and tool execution are not verified.
 up → container readiness → down on pushes and PRs to `main` and `development`.
 H24 runs `python tests/run_examples.py all H24` using the selected SeedEmu ref.
 Its smoke deployment checks container readiness and successful initialization
-without preparing demo accounts or requiring Alpaca or model credentials. Each
+without preparing demo accounts or requiring Alpaca or model credentials.
+H25 builds Mastodon's development image from the upstream commit pinned in its
+manifest, so it needs no local Mastodon checkout; its startup includes the
+account initializer and Mastodon's health checks. Each
 example runs in a separate Ubuntu job, and logs are uploaded on failure.
 
 Use **Actions → Example smoke tests → Run workflow** to choose:

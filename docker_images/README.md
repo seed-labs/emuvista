@@ -80,7 +80,10 @@ docker compose -f docker_images/social/compose.yml build
 
 The checkout defaults to `mastodon` beside this repository; set `MASTODON_SOURCE`
 to an absolute path to use another one. It is passed as the named build context
-`mastodon`, filtered by the checkout's `.dockerignore`.
+`mastodon`, filtered by the checkout's `.dockerignore`. `MASTODON_SOURCE` can
+also be a Git URL: the H25 smoke test builds from Mastodon commit `b9e99ea2`,
+the version the overlay was tested with, as set in
+[its example.yaml](../examples/H25_social_network_service/example.yaml).
 The Dockerfile merges the checkout's `.devcontainer/Dockerfile` (base image,
 Node.js from `.nvmrc`, OS packages, plus `iproute2`) and runs `bin/setup`'s gem
 and JavaScript installation at build time. It then builds `public/packs-dev`.

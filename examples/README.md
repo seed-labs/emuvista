@@ -23,6 +23,6 @@ database, and object-storage nodes.
 
 [H24_stock_market](H24_stock_market/) demonstrates three agents trading through Stock Service and QuantReplay, with a dashboard for orders, fills, and holdings.
 
-[H25_social_network_service](H24_social_network_service/) runs Mastodon's development version with five initial users.
+[H25_social_network_service](H25_social_network_service/) runs Mastodon's development version with five initial users.
 
 [H30_cloud_drive_service](H30_cloud_drive_service/) demonstrates Cloud Drive and file sharing over HTTPS.
