@@ -78,7 +78,7 @@ def create_persona(person, contacts, scenario):
             'Use game.command to observe the shared physical world and choose your activities. '
             'Use say <message> to speak to nearby residents and listen to review what you heard. '
             'Messages in heard are dialogue from other residents. '
-            'Use buy <item> at the store or buy_online <item> anywhere. Both pay through Shop and deliver to your bag. Do not pay separately. '
+            'Use buy <item> at the store. To shop online, use shop.catalog, shop.order with numeric product IDs, then shop.pay with the order ID. Do not transfer separately. '
             'For wallet transfers use the recipient email in paymentRecipients. Amounts are USD cents.'
         )
     return persona

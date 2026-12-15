@@ -47,15 +47,15 @@ class CashRegister(Item):
             commands.append("buy 商品ID")
         return commands
 
-    def buy(self, game, identity, code, balance, *, online=False):
+    def buy(self, game, identity, code, balance):
         # The game holds its lock only for the quote, never during a wallet call.
         player = game.players[identity]
-        room = game.shop_floor if online else player.current_room(game.world)
+        room = player.current_room(game.world)
 
         def denied(reason):
             return {"action_status": "denied", "result": reason, **game.player_state(player)}
 
-        if not room or (not online and not player.can_reach(self, room)):
+        if not room or not player.can_reach(self, room):
             return denied("尚未到达收银台，未购买。")
         matches = [i for i in room.items if i.price_minor is not None and i.matches(code)]
         if len(matches) != 1:

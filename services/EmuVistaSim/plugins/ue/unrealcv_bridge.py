@@ -7,6 +7,7 @@ import math
 import os
 import re
 import time
+from dataclasses import dataclass
 from http.client import HTTPException
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -59,7 +60,55 @@ def request(client, command):
     return reply.strip()
 
 
-def synchronize(client, avatars, configured):
+@dataclass
+class AvatarState:
+    label: str | None = None
+    speech_id: str | None = None
+    point: tuple | None = None
+    walk_id: str | None = None
+    clock_sent: float = 0.0
+    legacy: bool = False
+
+
+def sync_motion(client, name, agent, point, state, sampled_at):
+    walk = agent.get('walk')
+    walk_id = walk.get('id') if walk and walk.get('path') else None
+    now = time.monotonic()
+    if not state.legacy and (walk_id or not walk):
+        try:
+            if walk_id:
+                # Account for time spent synchronizing other actors in this snapshot.
+                seconds = max(0.0, walk['remaining_seconds'] - (now - sampled_at))
+                if walk_id != state.walk_id:
+                    points = [dict(zip('XYZ', to_cm(p))) for p in walk['path']]
+                    invoke(client, name, 'SetWalkPath', Id=walk_id, Points=points,
+                           Speed=walk['speed'] * 100, RemainingSeconds=seconds)
+                    state.clock_sent = now
+                elif now - state.clock_sent >= 1.0:
+                    invoke(client, name, 'SyncWalkTime', Id=walk_id, RemainingSeconds=seconds)
+                    state.clock_sent = now
+            elif state.walk_id or point != state.point:
+                # A single point cancels any path, even on reconnect to an existing actor.
+                invoke(client, name, 'SetWalkPath', Id='idle', Points=[dict(zip('XYZ', to_cm(point)))],
+                       Speed=0, RemainingSeconds=0)
+            state.walk_id = walk_id
+            return
+        except RuntimeError as exc:
+            if "Function 'SetWalkPath' was not found" not in str(exc) and "No handler found for URI 'vreflect " not in str(exc):
+                raise
+            state.legacy = True
+            print(f"{agent['name']}: UE lacks SetWalkPath, using position updates.", flush=True)
+
+    # Older viewers and servers can still render position snapshots.
+    if point != state.point:
+        x, y, z = point
+        coords = centimeters((x, y, z + CAPSULE_HALF_HEIGHT_M))
+        request(client, f'vset /object/{name}/location {coords}')
+
+
+def synchronize(client, avatars, configured, *, sampled_at=None):
+    if sampled_at is None:
+        sampled_at = time.monotonic()
     objects = set(request(client, 'vget /objects').split())
     # UnrealCV also serves the editor world while PIE is stopped.
     if not any(name.startswith('UnrealcvWorldController_') for name in objects):
@@ -79,16 +128,13 @@ def synchronize(client, avatars, configured):
         speech = agent.get('speech')
         speech_id = speech['id'] if speech else None
         point = tuple(agent.get('position', agent.get('spawn_position')))
-        old_label, old_speech, old_point = configured.get(name, (None, None, None))
+        state = configured.get(name) or AvatarState()
         if name not in present:
             request(client, f'vset /objects/spawn E20Avatar {name} {centimeters(point)}')
-        elif old_point != point:
-            x, y, z = point
-            coords = centimeters((x, y, z + CAPSULE_HALF_HEIGHT_M))
-            request(client, f'vset /object/{name}/location {coords}')
         if name not in configured and agent.get('mesh_path'):
             request(client, f"vbp {name} ApplyMesh {agent['mesh_path']}")
-        if label != old_label:
+        sync_motion(client, name, agent, point, state, sampled_at)
+        if label != state.label:
             try:
                 invoke(client, name, 'SetResidentName', Name=label)
             except RuntimeError as exc:
@@ -99,7 +145,7 @@ def synchronize(client, avatars, configured):
                     raise
                 print(f"{agent['name']}: this UE build does not support nameplates.", flush=True)
             print(f"{agent['name']} ({agent['id']}) -> {name}", flush=True)
-        if old_speech != speech_id:
+        if state.speech_id != speech_id:
             try:
                 invoke(client, name, 'ShowSpeech', Message=speech['text'] if speech else '',
                        Seconds=speech['seconds'] if speech else 0, RadiusMeters=speech['radius'] if speech else 0)
@@ -108,14 +154,19 @@ def synchronize(client, avatars, configured):
                     raise
                 if speech:
                     print('This UE build does not support speech bubbles.', flush=True)
-        configured[name] = (label, speech_id, point)
+        state.label, state.speech_id, state.point = label, speech_id, point
+        configured[name] = state
 
 
-def centimeters(point):
+def to_cm(point):
     if (not isinstance(point, (tuple, list)) or len(point) != 3 or
             not all(type(n) in (int, float) and math.isfinite(n) and abs(n) * 100 <= 3.4e38 for n in point)):
         raise ValueError('Coordinates exceed the range of the UnrealCV location command.')
-    return ' '.join(f'{n * 100:.6f}' for n in point)
+    return tuple(n * 100 for n in point)
+
+
+def centimeters(point):
+    return ' '.join(f'{n:.6f}' for n in to_cm(point))
 
 
 def invoke(client, actor, function, **arguments):
@@ -151,13 +202,18 @@ def main(*, default_key_file=None):
                     if not client.connect():
                         raise ConnectionError(f'Waiting for UnrealCV at {args.ue_host}:{args.ue_port}')
                     configured.clear()
-                synchronize(client, read_agents(args.state_url, key), configured)
+                before = time.monotonic()
+                avatars = read_agents(args.state_url, key)
+                sampled_at = (before + time.monotonic()) / 2
+                synchronize(client, avatars, configured, sampled_at=sampled_at)
+                delay = 0.1 if any(agent.get('walk') for agent in avatars.values()) else 0.2
                 if previous_error:
                     print('EmuVistaSim rendering resumed.', flush=True)
                 previous_error = None
                 if args.once:
                     break
             except (HTTPException, OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+                delay = 1
                 if args.once:
                     parser.exit(1, f'{exc}\n')
                 if str(exc) != previous_error:
@@ -166,7 +222,7 @@ def main(*, default_key_file=None):
                 if client and not client.isconnected():
                     client.disconnect()
                     client = None
-            time.sleep(1 if previous_error else 0.25)
+            time.sleep(delay)
     except KeyboardInterrupt:
         pass
     finally:

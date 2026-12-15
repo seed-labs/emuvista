@@ -16,7 +16,7 @@ Alice、Bob、Carol、Dave 和 Erin 沿用 E99 的居民 ID 和钱包登录信�
 
 每人只知道共同情境和自己的个人打算。预算是居民自定的本次累计消费上限，钱包余额沿用原配置。顾客可以改选或放弃购买。每次集合只采购一轮，休息后继续之前的活动。
 
-**观察方法**　在监控面板里按时间查看 Erin 的 `say`、Dave 返回值中的 `heard` 和他的 `buy` 或 `buy_online` 结果。确认他在下单前是否听见绕路提议，再对照最终的 `inventory` 和 Alice 的 `payment.history`。按默认价格，水单买为 $1.00，水加苹果为 $2.25。比较多次运行时，区分没听到提议、听到后仍走短线和决定绕路这三种情况。
+**观察方法**　在监控面板里按时间查看 Erin 的 `say`、Dave 返回值中的 `heard` 和他的到店 `buy` 或网购 `shop.order`、`shop.pay` 结果。确认他在下单前是否听见绕路提议，再对照最终的 `inventory` 和 Alice 的 `payment.history`。按默认价格，水单买为 $1.00，水加苹果为 $2.25。比较多次运行时，区分没听到提议、听到后仍走短线和决定绕路这三种情况。
 
 要调整角色，修改 [shopping.json](shopping.json) 中对应居民的 `background`、`interests`、`intent` 和以美分计的 `budget_minor`，再按下方的重新编译说明更新镜像。更换地图时，实验仍会加载这份角色配置。只有未在 `residents` 中列出的居民使用通用活动指令。
 
@@ -111,7 +111,7 @@ python3 experiments/E20_emuvistasim/connect_ue.py \
 
 启动后打开终端打印的 Play 地址，默认是 [浏览器 Play](http://127.0.0.1:8088/)。重复运行 `start.py` 会复用同一网页服务。
 
-默认联机角色“玩家”有独立的 Shop 账号和 **100 模拟美元**，在 Play 中自动登录。输入 `enter pepperlane_market sales_floor` 进入 Alice 的超市，再输入 `buy apple`。也可以直接用 `buy_online apple` 网购。用 `balance` 查余额、`orders` 查订单、`inventory` 查背包。
+默认联机角色“玩家”有独立的 Shop 账号和 **100 模拟美元**，在 Play 中自动登录。输入 `enter pepperlane_market sales_floor` 进入 Alice 的超市，再输入 `buy apple`。真人玩家也可以用 Play 网页专用的快捷指令 `buy_online apple` 网购。用 `balance` 查余额、`orders` 查订单、`inventory` 查背包。
 
 | 玩家账号 | 登录邮箱 | 演示密码 |
 | --- | --- | --- |
@@ -151,7 +151,7 @@ python3 experiments/E20_emuvistasim/play.py
 ### 操作和聊天
 
 - 在地图下点击居民，检查自动填入的指令，按回车执行。需要先离开房间时，执行 `exit` 后再点击对方。也可以直接输入 `enter pepperlane_market sales_floor` 去 Alice 的超市。
-- 输入 `look` 查看谁能听见你，输入 `say 早上好！` 说话。绿色边框表示处于听力范围内。页面每两秒更新位置和新消息，`listen` 回看最近十条。居民是否回应取决于其行动和休息状态。自定义昵称的访客有独立背包，没有绑定钱包。
+- 输入 `look` 查看谁能听见你，输入 `say 早上好！` 说话。绿色边框表示处于听力范围内。联机页面通常每两秒刷新，检测到有人步行时每 0.25 秒刷新。用 `listen` 回看最近十条。居民是否回应取决于其行动和休息状态。自定义昵称的访客有独立背包，没有绑定钱包。
 - 同一个 Play 进程中的浏览器标签页共用一个角色。昵称对应的私有凭证保存在本机 `.runtime/play-*.key`。重启 Play 时沿用昵称，即可在同一游戏会话中继续。第二名真人玩家可以用不同的 `--name` 和 `--port 8089` 再运行一份 `--online`。
 
 ## 停止实验
@@ -182,7 +182,7 @@ docker compose -f experiments/E20_emuvistasim/output/docker-compose.yml down
 
 打开启动日志中打印的 Monitor 地址（默认 [http://127.0.0.1:8091/](http://127.0.0.1:8091/)）查看居民状态和最近 100 条工具调用。页面每两秒读取 monitor 的 `/api/state`，显示工具名、参数、执行状态、耗时和返回结果或错误，涵盖 `game.command`、`life.rest` 等工具。
 
-居民表的「背包」列显示游戏服务中每个人实际持有的物品和总件数。同名物品合并显示，例如「红苹果 ×2」。页面打开后，数量增加的物品会高亮约 8 秒并标注「新增」，包括购买和拾取所得。对照下方的 `buy`、`buy_online` 或 `shop.pay` 记录即可核对是否到账，无需让居民执行 `inventory`。「空」表示已确认没有物品，「尚未接入」表示游戏中还没有该居民，「暂时无法读取」表示当前没有可用的背包数据。
+居民表的「背包」列显示游戏服务中每个人实际持有的物品和总件数。同名物品合并显示，例如「红苹果 ×2」。页面打开后，数量增加的物品会高亮约 8 秒并标注「新增」，包括购买和拾取所得。对照下方的 `buy` 或 `shop.pay` 记录即可核对是否到账，无需让居民执行 `inventory`。「空」表示已确认没有物品，「尚未接入」表示游戏中还没有该居民，「暂时无法读取」表示当前没有可用的背包数据。
 
 游戏状态由 EmuVistaSim 服务提供。[游戏状态 API](http://127.0.0.1:8090/api/state) 返回地图、已接入玩家最近确认的坐标和背包，[角色 API](http://127.0.0.1:8090/api/agents) 返回会话、出生点和角色外观。游戏状态保存在游戏进程内，重启游戏会重新加载初始地图。
 
@@ -204,22 +204,23 @@ docker compose -f experiments/E20_emuvistasim/output/docker-compose.yml build --
 
 ## 在 Alice 的超市购物
 
-Alice 在第一家超市 `pepperlane_market` 经营 Pepperlane 社区超市，其他超市保持公共属性。线上和线下共用商品、价格、库存、订单和收款钱包。居民通过 `game.command` 每次购买一件，付款成功立即放入本人背包，无运费或配送等待。
+Alice 在第一家超市 `pepperlane_market` 经营 Pepperlane 社区超市，其他超市保持公共属性。线上和线下共用商品、价格、库存、订单和收款钱包。居民到店时用 `game.command` 每次购买一件，网购时直接调用 Shop 工具。付款成功后商品发到本人背包，无运费或配送等待。
 
-| 商品 | 价格（模拟美元） | 到店购买 | 网上购买 |
+| 商品 | 价格（模拟美元） | 到店购买 | 真人 Play 网购快捷指令 |
 | --- | ---: | --- | --- |
 | 红苹果 | 1.25 | `buy apple` | `buy_online apple` |
 | 全麦面包 | 3.00 | `buy loaf` | `buy_online loaf` |
 | 鲜牛奶 | 2.50 | `buy milk` | `buy_online milk` |
 | 瓶装水 | 1.00 | `buy water` | `buy_online water` |
 
-- **到店**　执行 `enter pepperlane_market sales_floor`，用 `look` 查看货架，再执行 `buy apple`。角色自动走到收银台旁，在 1.5 米范围内结账。
-- **网购**　用 `shop.catalog` 查找商品的 `item`，例如 `apple`。在任何地点执行 `buy_online apple`，位置保持不变。
+- **到店**　执行 `enter pepperlane_market sales_floor`，到达后用 `look` 查看货架，再执行一次 `buy apple`。角色走到收银台的 1.5 米范围内后由客户端结账。途中停下或改道会取消此次购买。
+- **Agent 网购**　用 `shop.catalog` 查找商品，将商品的数字 `id` 填入 `shop.order` 的 `items[].product`，并为每笔新订单选择唯一的 `requestId`。核对商品、数量和总价后，将订单的 `id` 填入 `shop.pay` 的 `order` 付款。网购无需移动。
+- **真人 Play 网购**　联机网页里的 `buy_online apple` 会用商品码查找商品并自动下单付款。该快捷指令只由 Play 客户端处理。
 - **网页**　打开启动器打印的 [Shop 地址](http://127.0.0.1:8449/my-account/)，使用名册中的居民邮箱登录。默认演示密码是居民名加 `ShopDemo123!`，例如 `BobShopDemo123!`。付款时用该居民的 Payment 账户。商品发给登录网店的居民。默认联机玩家也可付款，自定义昵称的访客和单人预览没有钱包。
 
-两个购买指令都会调用 `shop.order` 和 `shop.pay`，无需另行转账。也可以直接用 `shop.order` 下单，此时 `items[].product` 使用目录里的数字 `id`，再用 `shop.pay` 支付订单。Shop 核验 Payment 回执后，按订单号一次性发放各行对应数量的物品。Alice 用 `shop.sales` 查看两种来源的销售记录，用 `payment.history` 核对收款。
+到店 `buy` 和真人网页快捷购买都自动下单付款，无需另行转账。Shop 核验 Payment 回执后，按订单号一次性发放各行对应数量的物品。Alice 用 `shop.sales` 查看两种来源的销售记录，用 `payment.history` 核对收款。
 
-若返回 `pending`，先查 `shop.orders`、`inventory` 和 `payment.history`。查询订单会重试已付款但尚未送达的订单。同一会话内重试未完成的购买会复用原请求号。收货后再次购买会生成新订单。游戏重启清空背包，已发货的历史订单不会重新发货。
+若返回 `pending`，先查 `shop.orders`、`inventory` 和 `payment.history`。查询订单会重试已付款但尚未送达的订单。Agent 网购下单超时应复用原 `requestId`，付款结果不明时应核对原订单。到店购买和 Play 快捷购买分别在游戏服务和 Play 进程中保留未确认的请求号。重启后先查订单再决定是否重试。游戏重启清空背包，已发货的历史订单不会重新发货。
 
 ### 用预设开店
 
@@ -246,9 +247,24 @@ market.add_product(name='梨', display='produce', price=1.50, stock=20)
 
 ## 游戏指令
 
-五个 agent 通过内网的 `game.command` 发送 `look`、`move x y z`、`enter 建筑ID 房间ID`、`exit`、`inspect 物品ID`、`get 物品ID` 或 `inventory`。服务根据名册中的固定节点地址识别玩家。`move` 在 Python 中立即更新位置并返回 `arrived`，`look` 读取 Python 的当前坐标。`life.rest` 使用 E99 的休息机制。
+五个 agent 通过内网的 `game.command` 发送指令。服务根据名册中的固定节点地址识别玩家。`life.rest` 使用 E99 的休息机制。
 
-街上执行 `look` 可查看附近建筑的入口坐标、房间数、名称和 ID。用 `enter 建筑ID 房间ID` 进入指定房间。距离入口超过 1.5 米时会自动走到入口，到达后再进入。在同一建筑内可用同一命令换房，`exit` 返回建筑入口。室内的 `look` 显示本房间的物品和同室居民，`inspect` 和 `get` 可操作本房间的物品。虚拟房间（`kind: virtual`）沿用建筑底面中心作为观察坐标；旧地图省略 `kind` 时也按虚拟房间读取。
+`move x y z` 由 Python 寻路并沿路线匀速走向目标，默认每个现实秒走 1.75 米。单人预览和联机服务都读取 [map.json](map.json) 顶层的 `walk_speed`，改为正数后重启对应服务。步行由 Python 计时，关闭网页或断开 UE 后仍会继续，Play 地图上的黄色虚线表示剩余路线。
+
+- 例如从 `(20, 0, 0)` 执行 `move 37.5 0 0`，返回 `walking`，约 10 秒后到达。目标就是当前位置时直接返回 `arrived`。
+- `status` 查询进度。行走时返回的 `position` 是当前坐标，`walk` 包含目标 `target`、速度 `speed`、剩余路程（米）`remaining_distance` 和预计剩余秒数 `remaining_seconds`。到达后 `status` 返回 `arrived`。再次执行 `move` 可从当前位置改道，`stop` 原地停下。
+- 途中可用 `look`、`inspect`、`say`、`listen` 和 `inventory`，也可通过 Shop 网购。要发起新的实体交互，请先停下或等角色抵达。
+- `enter`、`exit`、`get`、`sit` 和自定义物品动作需要靠近目标时会返回 `walking`。角色自动沿路走到目标附近，再检查条件并执行一次动作。用 `status` 查看结果。途中 `stop` 或成功改道会取消原动作。
+
+街上执行 `look` 可查看附近建筑的入口坐标、房间数、名称和 ID。用 `enter 建筑ID 房间ID` 进入指定房间。角色先走到门口，再进入房间。在同一建筑内可用同一命令换房，`exit` 返回建筑入口。室内的 `look` 显示本房间的物品和同室居民，`inspect` 和 `get` 可操作本房间的物品。虚拟房间（`kind: virtual`）没有室内路径。角色在门口切换房间状态，坐标保留在入口，出门时原地显示。旧地图省略 `kind` 时也按虚拟房间读取。
+
+### 步行寻路
+
+从默认出生点执行 `enter pepperlane_market sales_floor`，可以看到角色绕开沿途建筑，从 Pepperlane 超市正门进入营业厅。目标落在障碍物内或没有可通行路线时，指令返回 `denied`，原来的步行路线仍然有效。前往虚拟房间时可先移动到 `look` 列出的入口，再用 `enter` 进入。
+
+[Python 寻路模块](../../services/EmuVistaSim/world/navigation.py) 在服务启动时把互相可见的障碍物拐角连成一张图，所有居民共用。能直达时直接行走，受阻时用 A* 搜索。角色按累计路程匀速前进，刷新地图和查询进度都不会重新寻路。
+
+寻路使用水平面上的矩形包围盒，建筑外墙预留 0.35 米间距。实体房间用靠近 `entry_point` 的墙面开门，长椅和超市固定陈设按近似尺寸避让。空地和道路都可通行。高度随路程线性变化，不模拟地形、楼层或行人之间的避让。
 
 ### 附近聊天
 
@@ -350,7 +366,7 @@ docker compose -f experiments/E20_emuvistasim/output/docker-compose.yml restart 
 
 `SpatialRoom` 在建筑模板中使用局部坐标，生成后按建筑朝向和位置转换为世界坐标（米）。目前支持 90 度的整数倍旋转。`bounds_min`、`bounds_max` 定义含下界、不含上界的空间范围，`entry_point` 是门内落点，建筑的 `entrance` 在门外。
 
-执行 `enter pepperlane_market sales_floor` 会立即进入门内，`exit` 会回到门外。也可以用 `move` 走进房间范围。进入空间房间后保留角色坐标，`look` 显示当前位置、房间边界和观察半径内的物品。试玩地图用青绿色标出空间房间。
+执行 `enter pepperlane_market sales_floor` 会寻路走到门内的 `entry_point`，`exit` 会走到门外的 `entrance`。也可以用 `move` 走进房间范围。进入空间房间后保留角色坐标，`look` 显示当前位置、房间边界和观察半径内的物品。试玩地图用青绿色标出空间房间。
 
 街边长椅和住宅楼公共客厅的沙发各有两个座位。`look` 和 `inspect 物品ID` 显示空位数和在座居民。执行 `sit 物品ID` 会走近室外长椅再尝试坐下；在沙发所在房间可直接坐下，`stand` 起身。移动、换房或出门时也会释放座位。UE 用角色头顶的文字显示室外就座状态；工具面板可查看坐下与起身的命令结果。
 
@@ -396,7 +412,9 @@ Alice 和其他居民共用出生规则，默认从地图的初始玩家位置�
 }
 ```
 
-重复接入沿用同一角色。Python 直接计算目的地和交互结果，UE 根据快照更新角色位置、姓名、座位和聊天气泡。角色位置会直接切换，不经过 UE 导航或碰撞判定。快速连续动作可能只显示最后一个位置。游戏服务重启后，渲染器会清除上一会话的角色。自定义网格须随 UE 程序一起打包。
+重复接入沿用同一角色。Python 负责寻路、计时和判定到达。执行 `move` 时，`/api/agents` 的 `walk.id` 标识本次移动，`walk.path` 依次列出当前脚下坐标、剩余拐点和终点，单位为米。起步、改道或重新连接时，桥接程序将剩余路线、速度和剩余时间一次发给 UE。UE 每帧沿路线移动、转身并播放走路动画，途中约每秒校准一次剩余时间，无需 UE 导航。
+
+桥接程序在下一次轮询时同步起步、改道和 `stop`，画面可能略晚于游戏状态。交互指令自动靠近目标时也会发送步行路线。旧版 UE 缺少 `SetWalkPath` 时，桥接程序会退回逐次同步坐标。游戏服务重启后，渲染器会清除上一会话的角色。自定义网格须随 UE 程序一起打包，走路动画需要兼容的骨骼。
 
 ### 独立行走预览
 

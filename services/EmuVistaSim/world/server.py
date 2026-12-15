@@ -9,6 +9,7 @@ from ipaddress import IPv4Address
 from math import dist, isfinite
 from pathlib import Path
 from threading import Lock, Thread
+from time import monotonic
 from urllib.request import urlopen
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from xml.etree import ElementTree as ET
@@ -54,6 +55,7 @@ def load_game(path: Path, actions: Path | None = None):
         # Only the operator selects trusted Python code. Map data cannot import handlers.
         setup = runpy.run_path(str(actions), init_globals={"ActionResult": ActionResult})["setup"]
         setup(world)
+    world.build_navigation()
     places = {}
     for place in [*world.roads, *world.all_buildings]:
         if place.id in places:
@@ -75,14 +77,14 @@ def load_game(path: Path, actions: Path | None = None):
         else:
             position = place.midpoint if isinstance(place, Road) else place.transform.base_center
     if player.in_virtual_room(world):
-        player.position = tuple(places[player.location_id].transform.base_center)
+        player.position = places[player.location_id].doorway
     else:
-        player.move(position, world)
+        player.teleport(position, world)
     world.player = player
     return world, player
 
 
-def render_players_map(world: WorldMap, markers) -> str:
+def render_players_map(world: WorldMap, markers, paths=()) -> str:
     svg = ET.Element("svg", {"xmlns": "http://www.w3.org/2000/svg", "class": "street-map",
                              "role": "img", "aria-label": "道路、建筑、物品与玩家位置的 XY 俯视图"})
     # World +Y points up on the map.
@@ -137,6 +139,10 @@ def render_players_map(world: WorldMap, markers) -> str:
     width, height = max(xs) - min(xs), max(ys) - min(ys)
     padding = max(3, max(width, height) * 0.06)
     svg.set("viewBox", f"{min(xs)-padding} {-max(ys)-padding} {width+2*padding} {height+2*padding}")
+    for path in paths:
+        if path:
+            ET.SubElement(layer, "polyline", {"class": "walk-route", "fill": "none",
+                                             "points": " ".join(f"{x},{y}" for x, y in path)})
     for name, position in markers:
         marker = ET.SubElement(layer, "circle", {"class": "player-marker", "cx": str(position[0]),
                                                  "cy": str(position[1]), "r": str(padding * 0.23)})
@@ -174,6 +180,7 @@ class AgentGame:
                 raise ValueError(f"Invalid spawn_position for {identity}")
             self.profiles[identity] = entry
         self.lock = Lock()
+        self.checkout_walks = {}
         self.pending = {}
         self.shop = None
         self.purchase_token = None
@@ -232,7 +239,7 @@ class AgentGame:
             profile = self.profiles[identity]
             point = tuple(profile.get("spawn_position") or self.automatic_spawn())
             player = Player(profile["name"], look_radius=self.default_spawn.look_radius)
-            player.move(point, self.world)
+            player.teleport(point, self.world)
             appearance = {"id": identity, "name": player.name, "spawn_position": point, "avatar_revision": 0}
             if profile.get("mesh_path"):
                 appearance["mesh_path"] = profile["mesh_path"]
@@ -264,8 +271,16 @@ class AgentGame:
             self._ensure_player(identity)
             return dict(self.appearances[identity])
 
-    def player_state(self, player):
+    def advance_walks(self):
+        # Sample everyone at the same instant under the world lock, including listeners.
+        now = monotonic()
+        for player in self.players.values():
+            player.advance(self.world, now)
+
+    def player_state(self, player, *, include_path=False):
         state = {"position": player.position}
+        if walk := player.walk_info(include_path=include_path):
+            state["walk"] = walk
         seat = self.world.seat_for(player)
         if seat:
             state["seated_on"] = {"id": seat.id, "name": seat.name}
@@ -276,10 +291,11 @@ class AgentGame:
 
     def avatars(self, *, include_speech=False):
         with self.lock:
+            self.advance_walks()
             agents = []
             for identity, avatar in self.appearances.items():
                 player = self.players[identity]
-                entry = {**avatar, **self.player_state(player)}
+                entry = {**avatar, **self.player_state(player, include_path=True)}
                 if player.in_virtual_room(self.world):
                     entry["exterior_position"] = self.world.building(player.location_id).doorway
                 elif include_speech and (speech := player.bubble()):
@@ -290,7 +306,7 @@ class AgentGame:
     def execute_here(self, identity, command):
         player = self.players[identity]
         was_virtual = player.in_virtual_room(self.world)
-        outcome = player.execute_local(command, self.world)
+        outcome = player.execute_local(command, self.world, sampled=True)
         if was_virtual and not player.in_virtual_room(self.world):
             self.appearances[identity]["avatar_revision"] += 1
         message = outcome.result
@@ -308,9 +324,11 @@ class AgentGame:
 
     def refresh_shop(self, identity, action, arguments):
         # WooCommerce owns prices and stock across game restarts. Never wait for it under the world lock.
-        if action not in ("buy", "buy_online"):
+        if action != "buy":
             with self.lock:
                 player = self.players.get(identity)
+                if player:
+                    player.advance(self.world, monotonic())
                 entering = action == "enter" and arguments[:1] == [self.shop["building"]]
                 if not entering and not (action in ("look", "inspect", "get") and player
                                          and player.current_room(self.world) is self.shop_floor):
@@ -319,7 +337,7 @@ class AgentGame:
             with urlopen(self.shop["catalog"], timeout=4) as response:
                 products = json.load(response)["products"]
         except (OSError, HTTPException, ValueError, KeyError, TypeError):
-            if action in ("buy", "buy_online"):
+            if action == "buy":
                 raise ConnectionError("暂时无法读取网店商品，未发起付款。") from None
             return
         with self.lock:
@@ -340,11 +358,23 @@ class AgentGame:
                 if item.id not in self.shop_products:
                     item.stock = 0
 
-    def buy(self, identity, code, budget_minor, *, online=False):
+    def buy(self, identity, code, budget_minor, checkout_walk_id=None):
         player = self.players[identity]
-        room = self.shop_floor if online else player.current_room(self.world)
+        # Only resume the same product and walk. A cancelled or superseded
+        # approach must never start another walk or issue a payment quote.
+        if checkout_walk_id is not None and (
+            self.checkout_walks.get(identity) != (checkout_walk_id, code)
+            or player.walk_id != checkout_walk_id or player.walking
+        ):
+            return {"action_status": "denied", "result": "前往收银台的步行已取消或未完成，未付款。",
+                    **self.player_state(player)}
+        if player.walking:
+            return {"action_status": "denied", "result": "正在步行，请到达后再购买，或用 stop 原地停下。",
+                    **self.player_state(player)}
+        self.checkout_walks.pop(identity, None)
+        room = player.current_room(self.world)
         if self.shop and room is not self.shop_floor:
-            return {"action_status": "denied", "result": "请先进入超市营业厅，或用 buy_online 商品ID 网购。",
+            return {"action_status": "denied", "result": "到店购买请先进入超市营业厅。网购请使用 Shop 工具。",
                     **self.player_state(player)}
         register = next((item for item in room.items if isinstance(item, CashRegister)), None) if room else None
         if not register:
@@ -352,9 +382,15 @@ class AgentGame:
         if not any(i.price_minor is not None and i.matches(code) for i in room.items):
             return {"action_status": "denied", "result": "当前房间没有该商品。用 look 查看商品和价格。",
                     **self.player_state(player)}
-        if not online and not player.can_reach(register, room):
-            player.move(player.beside(register), self.world)
-        return register.buy(self, identity, code, budget_minor, online=online)
+        if checkout_walk_id is None and not player.can_reach(register, room):
+            outcome = player.move(player.beside(register), self.world)
+            reply = {"action_status": outcome.status, "result": outcome.result, **self.player_state(player)}
+            if player.walking:
+                self.checkout_walks[identity] = (player.walk_id, code)
+                reply["checkout_walk_id"] = player.walk_id
+                reply["result"] += " 到达收银台后结账，途中可用 stop 取消。"
+            return reply
+        return register.buy(self, identity, code, budget_minor)
 
     def deliver_order(self, payload):
         """Only Shop sends this after verifying a paid parent order with Payment."""
@@ -389,7 +425,7 @@ class AgentGame:
             del self.pending[key]
             return purchase.deliver(self.players[identity])
 
-    def execute(self, identity, command, *, budget_minor=None):
+    def execute(self, identity, command, *, budget_minor=None, checkout_walk_id=None):
         words = command.split(maxsplit=1)
         action = words[0].lower()
         arguments = words[1:] if action == "say" else command.split()[1:]
@@ -399,13 +435,11 @@ class AgentGame:
         # Movement, interaction and the resulting observation share one Python world state.
         with self.lock:
             player = self._ensure_player(identity)
+            self.advance_walks()
             if command == "listen":
                 return {**self.execute_here(identity, command), "heard": player.messages(history=True)}
-            if command == "status":
-                result = {"action_status": "unchanged", "result": "当前没有步行任务。", **self.player_state(player)}
-            elif (action == "buy" and self.purchase_token) or (self.shop and action in ("buy", "buy_online")):
-                result = self.buy(identity, words[1].strip() if len(words) == 2 else "", budget_minor,
-                                  online=action == "buy_online")
+            if action == "buy" and (self.purchase_token or self.shop):
+                result = self.buy(identity, words[1].strip() if len(words) == 2 else "", budget_minor, checkout_walk_id)
                 if result.get("action_status") == "payment_required":
                     return result
             else:
@@ -415,11 +449,13 @@ class AgentGame:
 
     def snapshot(self):
         with self.lock:
+            self.advance_walks()
             agents = [{"id": identity, "name": p.name, **self.player_state(p),
                        "inventory": [item.name for item in p.inventory]} for identity, p in self.players.items()]
             markers = [(p.name, p.position) for p in self.players.values()]
+            paths = [p.remaining_path() for p in self.players.values() if p.walking]
             return {"world": self.world.name, "unit": self.world.unit, "agents": agents,
-                    "map": render_players_map(self.world, markers)}
+                    "map": render_players_map(self.world, markers, paths)}
 
 
 def state_handler(game, *, speech_key=None):
@@ -497,6 +533,9 @@ def command_handler(game):
                 if self.path == "/command":
                     command = payload["command"]
                     budget = payload.get("budget_minor")
+                    checkout_walk_id = payload.get("checkout_walk_id")
+                    if checkout_walk_id is not None and not isinstance(checkout_walk_id, str):
+                        raise ValueError
                     if budget is not None and (type(budget) is not int or budget < 0):
                         raise ValueError
                     if not isinstance(command, str) or not 0 < len(command.strip()) <= 256:
@@ -511,7 +550,7 @@ def command_handler(game):
                 return
             try:
                 if self.path == "/command":
-                    result = game.execute(identity, command.strip(), budget_minor=budget)
+                    result = game.execute(identity, command.strip(), budget_minor=budget, checkout_walk_id=checkout_walk_id)
                 else:
                     result = game.confirm_purchase(identity, product, transfer_id)
             except (ConnectionError, TimeoutError) as exc:

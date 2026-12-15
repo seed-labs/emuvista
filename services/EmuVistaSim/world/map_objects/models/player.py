@@ -1,5 +1,7 @@
+from bisect import bisect_right
 from collections import deque
 from dataclasses import dataclass, field
+from itertools import accumulate, pairwise
 from math import cos, dist, hypot, isfinite, radians, sin
 from time import monotonic
 from typing import TYPE_CHECKING
@@ -28,6 +30,50 @@ def format_coords(point: Vector3) -> str:
 
 
 @dataclass
+class Walk:
+    origin: Vector3
+    target: Vector3
+    path: list[tuple[float, float]]
+    speed: float
+    started: float
+    on_arrival: str | None = None
+    outcome: ActionResult | None = field(default=None, init=False)
+
+    def __post_init__(self):
+        self.id = uuid4().hex
+        self.distances = list(accumulate((dist(a, b) for a, b in pairwise(self.path)), initial=0.0))
+        self.length = hypot(self.distances[-1], self.target[2] - self.origin[2])
+        self.duration = self.length / self.speed
+        self.progress = 0.0 if self.duration else 1.0
+        self.next_index = 1
+
+    def height(self, progress: float) -> float:
+        return self.origin[2] + (self.target[2] - self.origin[2]) * progress
+
+    def remaining_points(self, position: Vector3) -> list[Vector3]:
+        # Preserve the same slope at every turn, including a mid-walk viewer join.
+        points = [position]
+        for i in range(self.next_index, len(self.path) - 1):
+            points.append((*self.path[i], self.height(self.distances[i] / self.distances[-1])))
+        points.append(self.target)
+        return points
+
+    def position_at(self, now: float) -> Vector3:
+        self.progress = min(1.0, max(0.0, now - self.started) / self.duration) if self.duration else 1.0
+        if self.progress >= 1:
+            return self.target
+        # Interpolate height across the whole route and XY along the current segment.
+        z = self.height(self.progress)
+        if not self.distances[-1]:
+            return self.origin[0], self.origin[1], z
+        distance = self.progress * self.distances[-1]
+        i = self.next_index = bisect_right(self.distances, distance, hi=len(self.path) - 1)
+        t = (distance - self.distances[i - 1]) / (self.distances[i] - self.distances[i - 1])
+        (x, y), (u, v) = self.path[i - 1], self.path[i]
+        return x + (u - x) * t, y + (v - y) * t, z
+
+
+@dataclass
 class Player:
     name: str
     location_id: str | None = None
@@ -43,6 +89,7 @@ class Player:
         return cls(**fields)
 
     def __post_init__(self):
+        self._walk: Walk | None = None
         # Transient, per-listener history must never enter the map or other players' snapshots.
         self._heard = deque(maxlen=10)
         self._unread = 0
@@ -121,52 +168,42 @@ class Player:
         if room is None:
             return ActionResult("denied", f"{building.name}有 {building.room_list()}")
         if isinstance(room, SpatialRoom):
-            if self.in_virtual_room(world):
-                world.release_seat(self)
-                self._speech = None
-                self.room_id = None
-                self.move(room.entry_point, world)
-            elif self.position is None or not room.contains(self.position):
+            if self.position is None or not room.contains(self.position):
                 return ActionResult("denied", "尚未走进目标房间。")
-            elif not after_walk:
+            if not after_walk:
                 return ActionResult("unchanged", f"你已在{room.name}。\n{self.look(world)}")
             return ActionResult("completed", f"已进入{room.name}。\n{self.look(world)}")
         if self.location_id == building.id and self.room_id == room.id:
             return ActionResult("unchanged", f"你已在{building.name}的{room.name}。\n{self.look(world)}")
-        inside_building = self.location_id == building.id and self.room_id is not None
-        if not inside_building and (
-            self.position is None or dist(self.position, building.doorway) > INTERACTION_RADIUS
-        ):
-            return ActionResult("denied", "尚未到达建筑入口的交互范围。")
+        if self.position != building.doorway:
+            return ActionResult("denied", "尚未到达建筑入口。")
         world.release_seat(self)
         self._speech = None
         self.location_id = building.id
         self.room_id = room.id
-        self.position = tuple(building.transform.base_center)
         return ActionResult("completed", f"已进入{building.name}的{room.name}。\n{self.look(world)}")
 
-    def approach(self, command: str, world: "WorldMap", *, redirect=False) -> Vector3 | ActionResult | None:
-        """Choose a world-space interaction target. Recheck the interaction on arrival."""
+    def _approach_target(self, command: str, world: "WorldMap") -> Vector3 | ActionResult | None:
+        """Find the point to walk to before performing a physical interaction."""
         room = self.current_room(world)
-        if room and not isinstance(room, SpatialRoom):
-            return None
         words = command.split()
         action = words[0].lower() if words else ""
+        if self.walking and action not in ("look", "listen", "say", "inventory", "inspect", "move", "status", "stop"):
+            return ActionResult("denied", "正在步行，请到达后再操作，或用 stop 原地停下。")
+        virtual = room is not None and not isinstance(room, SpatialRoom)
+        if virtual and action != "enter":
+            return None
         if action == "exit" and len(words) == 1 and room:
             return world.building(self.location_id).doorway
         if action == "enter" and len(words) == 3:
             building = world.building(words[1])
             requested = next((r for r in building.rooms if r.id == words[2]), None) if building else None
-            if requested is None:
+            if requested is None or requested is room:
                 return None
-            if isinstance(requested, SpatialRoom):
-                if requested is room:
-                    return self.position if redirect else None
-                return requested.entry_point
-            if room and self.location_id == building.id:
+            if virtual and self.location_id != building.id:
                 return None
-            target = building.doorway
-        elif len(words) == 2 and (action in ("get", "sit") or action not in BUILTIN_COMMANDS):
+            return requested.entry_point if isinstance(requested, SpatialRoom) else building.doorway
+        if len(words) == 2 and (action in ("get", "sit") or action not in BUILTIN_COMMANDS):
             item = next((i for i in (room.items if room else world.items) if i.matches(words[1])), None)
             if item is None:
                 return None
@@ -176,14 +213,9 @@ class Player:
                     return obstacle
             elif not item.handler(action):
                 return None
-            target = item.transform.base_center
-        else:
-            return None
-        if dist(self.position, target) <= INTERACTION_RADIUS:
-            return self.position if redirect and action in ("enter", "sit") else None
-        if action == "enter":
-            return target
-        return self.beside(item)
+            if dist(self.position, item.transform.base_center) > INTERACTION_RADIUS:
+                return self.beside(item)
+        return None
 
     def can_reach(self, item: Item, room: Room) -> bool:
         return any(i is item for i in room.items) and (
@@ -201,30 +233,84 @@ class Player:
         length = hypot(dx, dy)
         return (x + dx / length, y + dy / length, z) if length else target
 
-    def leave(self, world: "WorldMap") -> str:
-        if self.room_id is None:
-            return "你已经在室外。"
-        doorway = world.building(self.location_id).doorway
+    def teleport(self, position: Vector3, world: "WorldMap") -> None:
+        """Place a player immediately for spawning or explicit relocation."""
+        if len(position) != 3 or not all(isfinite(n) for n in position):
+            raise ValueError("定位需要三个有限坐标。")
         world.release_seat(self)
-        self._speech = None
-        self.room_id = None
-        return self.move(doorway, world)
+        self._walk = None
+        self._update_position(position, world)
 
-    def move(self, position: Vector3, world: "WorldMap", *, observation: bool = False) -> str:
-        if len(position) != 3 or not all(isfinite(v) for v in position):
-            raise ValueError("移动需要三个有限坐标。")
-        if self.in_virtual_room(world):
-            return "请用 enter 切换房间，或先用 exit 回到街道再移动。"
-        seat = world.seat_for(self)
-        if seat and (
-            (not observation and tuple(position) != self.position)
-            or (seat.transform and dist(position, seat.transform.base_center) > INTERACTION_RADIUS)
-        ):
+    @property
+    def walk_id(self) -> str | None:
+        return self._walk.id if self._walk else None
+
+    @property
+    def walking(self) -> bool:
+        return self._walk is not None and self._walk.progress < 1
+
+    def remaining_path(self) -> list[tuple[float, float]]:
+        if self.walking:
+            return [self.position[:2], *self._walk.path[self._walk.next_index:]]
+        return []
+
+    def advance(self, world: "WorldMap", now: float) -> None:
+        if self.walking:
+            walk = self._walk
+            self._update_position(walk.position_at(now), world)
+            # Mark the walk finished before running the action. Repeated snapshots
+            # and status queries must never execute a pickup or callback twice.
+            if walk.progress == 1 and walk.on_arrival:
+                walk.outcome = self._execute_at_position(walk.on_arrival, world, after_walk=True)
+
+    def walk_info(self, *, include_path=False) -> dict | None:
+        if self.walking:
+            walk = self._walk
+            info = {"target": walk.target, "speed": walk.speed,
+                    "remaining_distance": walk.length * (1 - walk.progress),
+                    "remaining_seconds": walk.duration * (1 - walk.progress)}
+            if include_path:
+                info.update(id=walk.id, path=walk.remaining_points(self.position))
+            return info
+        return None
+
+    def walk_status(self) -> ActionResult:
+        if self._walk is None:
+            return ActionResult("unchanged", "当前没有步行任务。")
+        if self._walk.outcome is not None:
+            return self._walk.outcome
+        info = self.walk_info()
+        if info is None:
+            return ActionResult("arrived", f"已到达 {format_coords(self.position)}。")
+        return ActionResult(
+            "walking",
+            f"正以 {info['speed']:g} 米/秒走向 {format_coords(info['target'])}，"
+            f"剩余 {info['remaining_distance']:.1f} 米，预计还需 {info['remaining_seconds']:.1f} 秒。",
+        )
+
+    def move(self, target: Vector3, world: "WorldMap", *, on_arrival: str | None = None) -> ActionResult:
+        """Plan a timed walk. Only a successful route replaces the current walk."""
+        if len(target) != 3 or not all(isfinite(n) for n in target):
+            return ActionResult("denied", self.MOVE_USAGE)
+        target = tuple(target)
+        leaving_virtual = self.in_virtual_room(world)
+        if leaving_virtual and not on_arrival:
+            return ActionResult("denied", "请用 enter 切换房间，或先用 exit 回到街道再移动。")
+        path = world.navigation.route(self.position, target)
+        if path is None:
+            return ActionResult("denied", "无法步行到该坐标，请选择空地或建筑入口。进入虚拟房间请用 enter。")
+        walk = Walk(self.position, target, path, world.walk_speed, monotonic(), on_arrival)
+        if not isfinite(walk.duration):
+            return ActionResult("denied", "移动距离过大。")
+        if target != self.position:
             world.release_seat(self)
-        self.set_position(position, world)
-        return self.look(world)
+        if leaving_virtual:
+            # Switching to a spatial room starts at the same physical doorway.
+            self._update_position(self.position, world)
+        self._walk = walk
+        return self.walk_status()
 
-    def set_position(self, position: Vector3, world: "WorldMap") -> None:
+    def _update_position(self, position: Vector3, world: "WorldMap") -> None:
         self.position = tuple(position)
         place, room = world.locate(position)
         if room is not self.current_room(world):
@@ -341,15 +427,20 @@ class Player:
     def execute(self, command: str, world: "WorldMap") -> str:
         return self.execute_local(command, world).result
 
-    def execute_local(self, command: str, world: "WorldMap") -> ActionResult:
-        target = self.approach(command, world)
+    def execute_local(self, command: str, world: "WorldMap", *, sampled=False) -> ActionResult:
+        if not sampled:
+            self.advance(world, monotonic())
+        target = self._approach_target(command, world)
         if isinstance(target, ActionResult):
             return target
-        if target is not None:
-            self.move(target, world)
-        return self.execute_at_position(command, world, after_walk=target is not None)
+        if target is not None and target != self.position:
+            return self.move(target, world, on_arrival=command)
+        result = self._execute_at_position(command, world)
+        if result.status == "completed" and self._walk and command.split()[0].lower() not in ("say", "status"):
+            self._walk = None
+        return result
 
-    def execute_at_position(self, command: str, world: "WorldMap", *, after_walk=False) -> ActionResult:
+    def _execute_at_position(self, command: str, world: "WorldMap", *, after_walk=False) -> ActionResult:
         words = command.split(maxsplit=1)
         action = words[0].lower() if words else ""
         if action == "say":
@@ -358,6 +449,13 @@ class Player:
             return ActionResult("success", self.listen())
         if action == "look" and len(words) == 1:
             return ActionResult("success", self.look(world))
+        if action == "status" and len(words) == 1:
+            return self.walk_status()
+        if action == "stop" and len(words) == 1:
+            if not self.walking:
+                return ActionResult("unchanged", "当前没有步行任务。")
+            self._walk = None
+            return ActionResult("completed", f"已停在 {format_coords(self.position)}。")
         if action == "enter":
             return self.enter(command.split()[1:], world, after_walk=after_walk)
         if action == "exit" and len(words) == 1:
@@ -365,27 +463,29 @@ class Player:
                 return ActionResult("completed", "已走出房间。")
             if isinstance(self.current_room(world), SpatialRoom):
                 return ActionResult("denied", "尚未走出房间。")
-            return ActionResult("unchanged" if self.room_id is None else "completed", self.leave(world))
+            if self.room_id is None:
+                return ActionResult("unchanged", "你已经在室外。")
+            world.release_seat(self)
+            self._update_position(self.position, world)
+            return ActionResult("completed", self.look(world))
         if action == "inventory" and len(words) == 1:
             return ActionResult(
                 "success", "背包：" + ("、".join(f"{i.name}（{i.id}）" for i in self.inventory) or "空")
             )
-        if action in ("buy", "buy_online"):
+        if action == "buy":
             return ActionResult("denied", "购买需要在启用支付的多人实验中使用居民钱包。")
         if action == "stand" or action in ITEM_ACTION_METHODS:
             item_id = words[1].strip() if len(words) == 2 else None
             return self.interact(action, world, item_id)
         if action == "move":
             try:
-                return ActionResult(
-                    "denied" if self.in_virtual_room(world) else "arrived",
-                    self.move(self.move_target(words), world),
-                )
+                target = self.move_target(words)
             except ValueError:
                 return ActionResult("denied", self.MOVE_USAGE)
+            return self.move(target, world)
         if action not in BUILTIN_COMMANDS and len(words) == 2:
             return self.interact(action, world, words[1].strip())
         return ActionResult(
             "denied",
-            "可用命令：look、say 内容、listen、move x y z、enter 建筑ID 房间ID、exit、inspect 物品ID、get 物品ID、sit 物品ID、stand、inventory。",
+            "可用命令：look、say 内容、listen、move x y z、status、stop、enter 建筑ID 房间ID、exit、inspect 物品ID、get 物品ID、sit 物品ID、stand、inventory。",
         )

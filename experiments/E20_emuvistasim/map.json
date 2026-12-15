@@ -6,305 +6,368 @@
       "id": "road_1",
       "name": "道路 1",
       "start": [0.0, 0.0, 0],
-      "end": [40.0, 0.0, 0],
+      "end": [13.3535077594001, 0.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
       "id": "road_2",
       "name": "道路 2",
-      "start": [0.0, 0.0, 0],
-      "end": [0.0, 40.0, 0],
+      "start": [0.0, -40.0, 0],
+      "end": [40.0, -40.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
       "id": "road_3",
       "name": "道路 3",
-      "start": [0.0, 0.0, 0],
-      "end": [0.0, -12.31862963682833, 0],
+      "start": [0.0, -40.0, 0],
+      "end": [0.0, 0.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
       "id": "road_4",
       "name": "道路 4",
-      "start": [0.0, 40.0, 0],
-      "end": [0.0, 80.0, 0],
+      "start": [0.0, -40.0, 0],
+      "end": [-19.60860372919297, -40.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
       "id": "road_5",
       "name": "道路 5",
-      "start": [-40.0, 40.0, 0],
-      "end": [0.0, 40.0, 0],
+      "start": [40.0, -40.0, 0],
+      "end": [80.0, -40.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
       "id": "road_6",
       "name": "道路 6",
-      "start": [-40.0, 40.0, 0],
-      "end": [-40.0, 80.0, 0],
+      "start": [40.0, -80.0, 0],
+      "end": [80.0, -80.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
       "id": "road_7",
       "name": "道路 7",
-      "start": [-40.0, 80.0, 0],
-      "end": [0.0, 80.0, 0],
+      "start": [40.0, -80.0, 0],
+      "end": [40.0, -40.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
       "id": "road_8",
       "name": "道路 8",
-      "start": [-40.0, 80.0, 0],
-      "end": [-40.0, 96.4922561571704, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_9",
-      "name": "道路 9",
-      "start": [40.0, 0.0, 0],
-      "end": [80.0, 0.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_10",
-      "name": "道路 10",
-      "start": [40.0, 0.0, 0],
-      "end": [40.0, -16.856550495783893, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_11",
-      "name": "道路 11",
-      "start": [40.0, 0.0, 0],
-      "end": [40.0, 14.870080448270913, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_12",
-      "name": "道路 12",
       "start": [-40.0, 0.0, 0],
       "end": [0.0, 0.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
+      "id": "road_9",
+      "name": "道路 9",
+      "start": [-40.0, 0.0, 0],
+      "end": [-40.0, -19.633157837008632, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_10",
+      "name": "道路 10",
+      "start": [-40.0, 0.0, 0],
+      "end": [-40.0, 12.108339920868502, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_11",
+      "name": "道路 11",
+      "start": [80.0, -80.0, 0],
+      "end": [120.0, -80.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_12",
+      "name": "道路 12",
+      "start": [80.0, -80.0, 0],
+      "end": [80.0, -40.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
       "id": "road_13",
       "name": "道路 13",
-      "start": [-40.0, 0.0, 0],
-      "end": [-40.0, 40.0, 0],
+      "start": [80.0, -80.0, 0],
+      "end": [80.0, -99.01152042987393, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
       "id": "road_14",
       "name": "道路 14",
-      "start": [-40.0, -40.0, 0],
-      "end": [-40.0, 0.0, 0],
+      "start": [80.0, -40.0, 0],
+      "end": [91.80647417945005, -40.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
       "id": "road_15",
       "name": "道路 15",
-      "start": [-40.0, -40.0, 0],
-      "end": [-25.0833152859994, -40.0, 0],
+      "start": [80.0, -40.0, 0],
+      "end": [80.0, -23.972378418183613, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
       "id": "road_16",
       "name": "道路 16",
-      "start": [-40.0, -40.0, 0],
-      "end": [-58.609822704622246, -40.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_17",
-      "name": "道路 17",
-      "start": [0.0, 80.0, 0],
-      "end": [0.0, 120.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_18",
-      "name": "道路 18",
-      "start": [0.0, 80.0, 0],
-      "end": [18.202806632946682, 80.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_19",
-      "name": "道路 19",
-      "start": [-80.0, 80.0, 0],
-      "end": [-40.0, 80.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_20",
-      "name": "道路 20",
-      "start": [-80.0, 80.0, 0],
-      "end": [-80.0, 120.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_21",
-      "name": "道路 21",
-      "start": [-80.0, 120.0, 0],
-      "end": [-97.93650531197551, 120.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_22",
-      "name": "道路 22",
-      "start": [-80.0, 120.0, 0],
-      "end": [-80.0, 131.45668036618002, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_23",
-      "name": "道路 23",
-      "start": [80.0, 0.0, 0],
-      "end": [80.0, 40.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_24",
-      "name": "道路 24",
-      "start": [80.0, 0.0, 0],
-      "end": [95.80097645350725, 0.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_25",
-      "name": "道路 25",
-      "start": [-80.0, 40.0, 0],
-      "end": [-40.0, 40.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_26",
-      "name": "道路 26",
-      "start": [-80.0, 40.0, 0],
-      "end": [-80.0, 80.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_27",
-      "name": "道路 27",
-      "start": [-80.0, 40.0, 0],
-      "end": [-99.86035953982412, 40.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_28",
-      "name": "道路 28",
-      "start": [0.0, 120.0, 0],
-      "end": [-18.814705700873255, 120.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_29",
-      "name": "道路 29",
-      "start": [0.0, 120.0, 0],
-      "end": [0.0, 131.05633446556013, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_30",
-      "name": "道路 30",
-      "start": [0.0, 120.0, 0],
-      "end": [17.16347257175333, 120.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_31",
-      "name": "道路 31",
-      "start": [80.0, 40.0, 0],
-      "end": [61.743670704443204, 40.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_32",
-      "name": "道路 32",
-      "start": [80.0, 40.0, 0],
-      "end": [80.0, 58.14341263900252, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_33",
-      "name": "道路 33",
-      "start": [80.0, 40.0, 0],
-      "end": [97.14540045817611, 40.0, 0],
-      "width": 8,
-      "description": "路面铺着灰色石砖。"
-    },
-    {
-      "id": "road_34",
-      "name": "道路 34",
       "start": [-80.0, 0.0, 0],
       "end": [-40.0, 0.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
+      "id": "road_17",
+      "name": "道路 17",
+      "start": [-80.0, 0.0, 0],
+      "end": [-80.0, 11.926406559870733, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_18",
+      "name": "道路 18",
+      "start": [120.0, -80.0, 0],
+      "end": [160.0, -80.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_19",
+      "name": "道路 19",
+      "start": [120.0, -80.0, 0],
+      "end": [120.0, -60.29857609807011, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_20",
+      "name": "道路 20",
+      "start": [160.0, -80.0, 0],
+      "end": [160.0, -40.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_21",
+      "name": "道路 21",
+      "start": [160.0, -80.0, 0],
+      "end": [176.23872425809142, -80.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_22",
+      "name": "道路 22",
+      "start": [0.0, -80.0, 0],
+      "end": [40.0, -80.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_23",
+      "name": "道路 23",
+      "start": [0.0, -80.0, 0],
+      "end": [0.0, -40.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_24",
+      "name": "道路 24",
+      "start": [0.0, -80.0, 0],
+      "end": [-17.17304077884819, -80.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_25",
+      "name": "道路 25",
+      "start": [160.0, -120.0, 0],
+      "end": [160.0, -80.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_26",
+      "name": "道路 26",
+      "start": [160.0, -120.0, 0],
+      "end": [160.0, -135.42480460212914, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_27",
+      "name": "道路 27",
+      "start": [160.0, -120.0, 0],
+      "end": [140.56649615146227, -120.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_28",
+      "name": "道路 28",
+      "start": [160.0, -120.0, 0],
+      "end": [179.9844524624619, -120.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_29",
+      "name": "道路 29",
+      "start": [40.0, -120.0, 0],
+      "end": [40.0, -80.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_30",
+      "name": "道路 30",
+      "start": [40.0, -120.0, 0],
+      "end": [56.51506732660967, -120.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_31",
+      "name": "道路 31",
+      "start": [40.0, -120.0, 0],
+      "end": [40.0, -132.52532916067517, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_32",
+      "name": "道路 32",
+      "start": [40.0, -120.0, 0],
+      "end": [21.526274917722233, -120.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_33",
+      "name": "道路 33",
+      "start": [160.0, -40.0, 0],
+      "end": [148.52811343534148, -40.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_34",
+      "name": "道路 34",
+      "start": [160.0, -40.0, 0],
+      "end": [160.0, -23.24024315287529, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
       "id": "road_35",
       "name": "道路 35",
-      "start": [-80.0, 0.0, 0],
-      "end": [-80.0, 40.0, 0],
+      "start": [160.0, -40.0, 0],
+      "end": [178.61341061642455, -40.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
       "id": "road_36",
       "name": "道路 36",
-      "start": [-80.0, 0.0, 0],
-      "end": [-95.28993101446528, 0.0, 0],
+      "start": [-80.0, -40.0, 0],
+      "end": [-80.0, 0.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     },
     {
       "id": "road_37",
       "name": "道路 37",
-      "start": [-80.0, 0.0, 0],
-      "end": [-80.0, -13.077629112455826, 0],
+      "start": [-80.0, -40.0, 0],
+      "end": [-62.9381793963924, -40.0, 0],
+      "width": 8,
+      "description": "路面铺着灰色石砖。"
+    },
+    {
+      "id": "road_38",
+      "name": "道路 38",
+      "start": [-80.0, -40.0, 0],
+      "end": [-91.21003186090319, -40.0, 0],
       "width": 8,
       "description": "路面铺着灰色石砖。"
     }
   ],
   "buildings": [
     {
+      "id": "office",
+      "name": "办公楼",
+      "transform": {
+        "base_center": [-12.0, -66.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 0.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Commercial/BP_Office.BP_Office_C",
+      "description": "NORTHPOINT PLAZA 的五层立面上排列着宽窗。",
+      "footprint": [[-6.0, -8.0], [6.0, -8.0], [6.0, 8.0], [-6.0, 8.0]],
+      "rooms": [
+        {
+          "id": "lobby",
+          "name": "接待大厅",
+          "items": [
+            {
+              "id": "楼层索引",
+              "name": "楼层索引",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "meeting",
+          "name": "会议室",
+          "items": [
+            {
+              "id": "白板",
+              "name": "白板",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "会议椅",
+              "name": "会议椅",
+              "pickable": false,
+              "seats": 6,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [-5.4, -66.0, 0.0],
+      "owner": "public"
+    },
+    {
       "id": "cinema",
       "name": "电影院",
       "transform": {
-        "base_center": [-28.0, 14.0, 0.0],
+        "base_center": [92.0, -66.0, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 180.0,
@@ -359,72 +422,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-34.6, 14.0, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "office",
-      "name": "办公楼",
-      "transform": {
-        "base_center": [-92.0, 94.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 0.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Commercial/BP_Office.BP_Office_C",
-      "description": "NORTHPOINT PLAZA 的五层立面上排列着宽窗。",
-      "footprint": [[-6.0, -8.0], [6.0, -8.0], [6.0, 8.0], [-6.0, 8.0]],
-      "rooms": [
-        {
-          "id": "lobby",
-          "name": "接待大厅",
-          "items": [
-            {
-              "id": "楼层索引",
-              "name": "楼层索引",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        },
-        {
-          "id": "meeting",
-          "name": "会议室",
-          "items": [
-            {
-              "id": "白板",
-              "name": "白板",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            },
-            {
-              "id": "会议椅",
-              "name": "会议椅",
-              "pickable": false,
-              "seats": 6,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [-85.4, 94.0, 0.0],
+      "entrance": [85.4, -66.0, 0.0],
       "owner": "public"
     },
     {
       "id": "hotel",
       "name": "酒店",
       "transform": {
-        "base_center": [-67.0, 52.0, 0.0],
+        "base_center": [52.0, -107.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 270.0,
+          "yaw": 180.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -476,17 +484,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-67.0, 45.4, 0.0],
+      "entrance": [45.4, -107.0, 0.0],
       "owner": "public"
     },
     {
       "id": "hotel_2",
       "name": "酒店",
       "transform": {
-        "base_center": [92.0, 13.0, 0.0],
+        "base_center": [28.0, -107.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 180.0,
+          "yaw": 0.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -538,17 +546,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [85.4, 13.0, 0.0],
+      "entrance": [34.6, -107.0, 0.0],
       "owner": "public"
     },
     {
       "id": "bank",
       "name": "银行",
       "transform": {
-        "base_center": [-27.0, 69.0, 0.0],
+        "base_center": [133.0, -69.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 90.0,
+          "yaw": 270.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -593,266 +601,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-27.0, 74.6, 0.0],
+      "entrance": [133.0, -74.6, 0.0],
       "owner": "public"
-    },
-    {
-      "id": "pepperlane_market",
-      "name": "Pepperlane 社区超市",
-      "transform": {
-        "base_center": [-69.0, 92.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 90.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Supermarket.BP_Supermarket_C",
-      "description": "入口朝向街道，门楣上写着 PEPPERLANE MARKET。",
-      "footprint": [[6.0, -5.0], [6.0, 5.0], [-6.0, 5.0], [-6.0, -5.0]],
-      "rooms": [
-        {
-          "id": "sales_floor",
-          "name": "营业厅",
-          "description": "玻璃门面朝街，货架之间留有通道。",
-          "items": [
-            {
-              "id": "checkout",
-              "name": "收银台",
-              "transform": {
-                "base_center": [-72.275, 96.3, 0.01],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "description": "营业厅内用 buy 商品ID 付款，商品自动放入背包。",
-              "pickable": false,
-              "seats": 0,
-              "owner": "Alice",
-              "code": "checkout"
-            },
-            {
-              "id": "produce",
-              "name": "果蔬架",
-              "transform": {
-                "base_center": [-71.5, 87.25, 0.04],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "description": "红苹果 USD 1.25 · buy apple",
-              "pickable": false,
-              "seats": 0,
-              "owner": "Alice",
-              "code": "produce"
-            },
-            {
-              "id": "bread",
-              "name": "面包架",
-              "transform": {
-                "base_center": [-64.95, 93.95, 0.01],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "description": "全麦面包 USD 3.00 · buy loaf",
-              "pickable": false,
-              "seats": 0,
-              "owner": "Alice",
-              "code": "bread"
-            },
-            {
-              "id": "fridge_1",
-              "name": "冷藏柜",
-              "transform": {
-                "base_center": [-64.95, 90.05, 0.01],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "description": "鲜牛奶 USD 2.50 · buy milk",
-              "pickable": false,
-              "seats": 0,
-              "owner": "Alice",
-              "code": "fridge_1"
-            },
-            {
-              "id": "shelf_1",
-              "name": "商品货架",
-              "transform": {
-                "base_center": [-68.05, 87.45, 0.01],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "pickable": false,
-              "seats": 0,
-              "owner": "Alice",
-              "code": "shelf_1"
-            },
-            {
-              "id": "stock_1",
-              "name": "货架商品",
-              "transform": {
-                "base_center": [-68.39, 87.45, 1.0],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "description": "瓶装水 USD 1.00 · buy water",
-              "pickable": false,
-              "seats": 0,
-              "owner": "Alice",
-              "code": "stock_1"
-            },
-            {
-              "id": "shelf_2",
-              "name": "商品货架",
-              "transform": {
-                "base_center": [-68.05, 96.55, 0.01],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "pickable": false,
-              "seats": 0,
-              "owner": "Alice",
-              "code": "shelf_2"
-            },
-            {
-              "id": "stock_2",
-              "name": "货架商品",
-              "transform": {
-                "base_center": [-68.39, 96.55, 1.0],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "pickable": false,
-              "seats": 0,
-              "owner": "Alice",
-              "code": "stock_2"
-            },
-            {
-              "id": "apple",
-              "name": "红苹果",
-              "transform": {
-                "base_center": [-71.5, 87.25, 0.04],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "description": "来自Pepperlane 社区超市的果蔬架。",
-              "pickable": false,
-              "seats": 0,
-              "owner": "Alice",
-              "price_minor": 125,
-              "code": "apple"
-            },
-            {
-              "id": "loaf",
-              "name": "全麦面包",
-              "transform": {
-                "base_center": [-64.95, 93.95, 0.01],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "description": "来自Pepperlane 社区超市的面包架。",
-              "pickable": false,
-              "seats": 0,
-              "owner": "Alice",
-              "price_minor": 300,
-              "code": "loaf"
-            },
-            {
-              "id": "milk",
-              "name": "鲜牛奶",
-              "transform": {
-                "base_center": [-64.95, 90.05, 0.01],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "description": "来自Pepperlane 社区超市的冷藏柜。",
-              "pickable": false,
-              "seats": 0,
-              "owner": "Alice",
-              "price_minor": 250,
-              "code": "milk"
-            },
-            {
-              "id": "water",
-              "name": "瓶装水",
-              "transform": {
-                "base_center": [-68.39, 87.45, 1.0],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "description": "来自Pepperlane 社区超市的货架商品。",
-              "pickable": false,
-              "seats": 0,
-              "owner": "Alice",
-              "price_minor": 100,
-              "code": "water"
-            }
-          ],
-          "owner": "Alice",
-          "kind": "spatial",
-          "bounds_min": [-74.0, 86.0, 0.0],
-          "bounds_max": [-64.0, 98.0, 4.01],
-          "entry_point": [-73.0, 92.0, 0.01]
-        }
-      ],
-      "entrance": [-74.6, 92.0, 0.0],
-      "owner": "Alice"
     },
     {
       "id": "building_1",
       "name": "住宅楼",
       "transform": {
-        "base_center": [52.0, 11.0, 0.0],
+        "base_center": [171.0, -108.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 270.0,
+          "yaw": 180.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -890,14 +649,14 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [52.0, 5.4, 0.0],
+      "entrance": [165.4, -108.0, 0.0],
       "owner": "public"
     },
     {
       "id": "building_2",
       "name": "住宅楼",
       "transform": {
-        "base_center": [-68.0, -11.0, 0.0],
+        "base_center": [92.0, -91.0, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 90.0,
@@ -938,17 +697,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-68.0, -5.4, 0.0],
+      "entrance": [92.0, -85.4, 0.0],
       "owner": "public"
     },
     {
       "id": "building_3",
       "name": "住宅楼",
       "transform": {
-        "base_center": [-68.0, 29.0, 0.0],
+        "base_center": [-28.0, 11.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 90.0,
+          "yaw": 270.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -986,17 +745,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-68.0, 34.6, 0.0],
+      "entrance": [-28.0, 5.4, 0.0],
       "owner": "public"
     },
     {
       "id": "building_4",
       "name": "住宅楼",
       "transform": {
-        "base_center": [11.0, 12.0, 0.0],
+        "base_center": [-68.0, -11.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 180.0,
+          "yaw": 90.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1034,14 +793,14 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [5.4, 12.0, 0.0],
+      "entrance": [-68.0, -5.4, 0.0],
       "owner": "public"
     },
     {
       "id": "building_5",
       "name": "住宅楼",
       "transform": {
-        "base_center": [11.0, 92.0, 0.0],
+        "base_center": [11.0, -28.0, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 180.0,
@@ -1082,17 +841,283 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [5.4, 92.0, 0.0],
+      "entrance": [5.4, -28.0, 0.0],
       "owner": "public"
+    },
+    {
+      "id": "pepperlane_market",
+      "name": "Pepperlane 社区超市",
+      "transform": {
+        "base_center": [132.0, -91.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 0.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Supermarket.BP_Supermarket_C",
+      "description": "入口朝向街道，门楣上写着 PEPPERLANE MARKET。",
+      "footprint": [[6.0, -5.0], [6.0, 5.0], [-6.0, 5.0], [-6.0, -5.0]],
+      "rooms": [
+        {
+          "id": "sales_floor",
+          "name": "营业厅",
+          "description": "玻璃门面朝街，货架之间留有通道。",
+          "items": [
+            {
+              "id": "checkout",
+              "name": "收银台",
+              "transform": {
+                "base_center": [136.3, -87.725, 0.01],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "description": "营业厅内用 buy 商品ID 付款，商品自动放入背包。",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "checkout"
+            },
+            {
+              "id": "produce",
+              "name": "果蔬架",
+              "transform": {
+                "base_center": [127.25, -87.7, 0.04],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "description": "红苹果 USD 1.25 · buy apple",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "produce"
+            },
+            {
+              "id": "bread",
+              "name": "面包架",
+              "transform": {
+                "base_center": [136.55, -95.05, 0.01],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "description": "全麦面包 USD 3.00 · buy loaf",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "bread"
+            },
+            {
+              "id": "fridge_1",
+              "name": "冷藏柜",
+              "transform": {
+                "base_center": [130.05, -95.05, 0.01],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "description": "鲜牛奶 USD 2.50 · buy milk",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "fridge_1"
+            },
+            {
+              "id": "fridge_2",
+              "name": "冷藏柜",
+              "transform": {
+                "base_center": [133.95, -95.05, 0.01],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "fridge_2"
+            },
+            {
+              "id": "shelf_1",
+              "name": "商品货架",
+              "transform": {
+                "base_center": [136.55, -91.95, 0.01],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "shelf_1"
+            },
+            {
+              "id": "stock_1",
+              "name": "货架商品",
+              "transform": {
+                "base_center": [136.55, -91.61, 1.0],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "description": "瓶装水 USD 1.00 · buy water",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "stock_1"
+            },
+            {
+              "id": "shelf_2",
+              "name": "商品货架",
+              "transform": {
+                "base_center": [129.8, -90.75, 0.01],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "shelf_2"
+            },
+            {
+              "id": "stock_2",
+              "name": "货架商品",
+              "transform": {
+                "base_center": [129.8, -90.41, 1.0],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "code": "stock_2"
+            },
+            {
+              "id": "apple",
+              "name": "红苹果",
+              "transform": {
+                "base_center": [127.25, -87.7, 0.04],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "description": "来自Pepperlane 社区超市的果蔬架。",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "price_minor": 125,
+              "code": "apple"
+            },
+            {
+              "id": "loaf",
+              "name": "全麦面包",
+              "transform": {
+                "base_center": [136.55, -95.05, 0.01],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "description": "来自Pepperlane 社区超市的面包架。",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "price_minor": 300,
+              "code": "loaf"
+            },
+            {
+              "id": "milk",
+              "name": "鲜牛奶",
+              "transform": {
+                "base_center": [130.05, -95.05, 0.01],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "description": "来自Pepperlane 社区超市的冷藏柜。",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "price_minor": 250,
+              "code": "milk"
+            },
+            {
+              "id": "water",
+              "name": "瓶装水",
+              "transform": {
+                "base_center": [136.55, -91.61, 1.0],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 0.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "description": "来自Pepperlane 社区超市的货架商品。",
+              "pickable": false,
+              "seats": 0,
+              "owner": "Alice",
+              "price_minor": 100,
+              "code": "water"
+            }
+          ],
+          "owner": "Alice",
+          "kind": "spatial",
+          "bounds_min": [126.0, -96.0, 0.0],
+          "bounds_max": [138.0, -86.0, 4.01],
+          "entry_point": [132.0, -87.0, 0.01]
+        }
+      ],
+      "entrance": [132.0, -85.4, 0.0],
+      "owner": "Alice"
     },
     {
       "id": "bistro",
       "name": "餐馆",
       "transform": {
-        "base_center": [-28.0, 90.0, 0.0],
+        "base_center": [10.0, -68.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 270.0,
+          "yaw": 180.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1144,17 +1169,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-28.0, 85.4, 0.0],
+      "entrance": [5.4, -68.0, 0.0],
       "owner": "public"
     },
     {
       "id": "bistro_2",
       "name": "餐馆",
       "transform": {
-        "base_center": [-50.0, -28.0, 0.0],
+        "base_center": [-70.0, -28.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 0.0,
+          "yaw": 180.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1206,58 +1231,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-45.4, -28.0, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "post_office",
-      "name": "邮局",
-      "transform": {
-        "base_center": [10.0, 106.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 180.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Services/BP_PostOffice.BP_PostOffice_C",
-      "description": "蓝色雨棚下是邮局的正门。",
-      "footprint": [[-4.0, -5.0], [4.0, -5.0], [4.0, 5.0], [-4.0, 5.0]],
-      "rooms": [
-        {
-          "id": "lobby",
-          "name": "邮政大厅",
-          "items": [
-            {
-              "id": "邮筒",
-              "name": "邮筒",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            },
-            {
-              "id": "包裹架",
-              "name": "包裹架",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [5.4, 106.0, 0.0],
+      "entrance": [-74.6, -28.0, 0.0],
       "owner": "public"
     },
     {
       "id": "pharmacy",
       "name": "药房",
       "transform": {
-        "base_center": [-29.0, 30.0, 0.0],
+        "base_center": [26.0, -70.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 90.0,
+          "yaw": 270.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1288,17 +1272,58 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-29.0, 34.6, 0.0],
+      "entrance": [26.0, -74.6, 0.0],
+      "owner": "public"
+    },
+    {
+      "id": "post_office",
+      "name": "邮局",
+      "transform": {
+        "base_center": [30.0, -54.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 0.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Services/BP_PostOffice.BP_PostOffice_C",
+      "description": "蓝色雨棚下是邮局的正门。",
+      "footprint": [[-4.0, -5.0], [4.0, -5.0], [4.0, 5.0], [-4.0, 5.0]],
+      "rooms": [
+        {
+          "id": "lobby",
+          "name": "邮政大厅",
+          "items": [
+            {
+              "id": "邮筒",
+              "name": "邮筒",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "包裹架",
+              "name": "包裹架",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [34.6, -54.0, 0.0],
       "owner": "public"
     },
     {
       "id": "townhouse",
       "name": "联排住宅",
       "transform": {
-        "base_center": [-54.0, -11.0, 0.0],
+        "base_center": [171.0, -70.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 90.0,
+          "yaw": 180.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1343,17 +1368,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-54.0, -5.4, 0.0],
+      "entrance": [165.4, -70.0, 0.0],
       "owner": "public"
     },
     {
       "id": "townhouse_2",
       "name": "联排住宅",
       "transform": {
-        "base_center": [69.0, 10.0, 0.0],
+        "base_center": [51.0, -90.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 0.0,
+          "yaw": 180.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1398,17 +1423,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [74.6, 10.0, 0.0],
+      "entrance": [45.4, -90.0, 0.0],
       "owner": "public"
     },
     {
       "id": "townhouse_3",
       "name": "联排住宅",
       "transform": {
-        "base_center": [-69.0, 10.0, 0.0],
+        "base_center": [-54.0, -11.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 180.0,
+          "yaw": 90.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1453,14 +1478,14 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-74.6, 10.0, 0.0],
+      "entrance": [-54.0, -5.4, 0.0],
       "owner": "public"
     },
     {
       "id": "townhouse_4",
       "name": "联排住宅",
       "transform": {
-        "base_center": [10.0, -11.0, 0.0],
+        "base_center": [146.0, -91.0, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 90.0,
@@ -1508,17 +1533,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [10.0, -5.4, 0.0],
+      "entrance": [146.0, -85.4, 0.0],
       "owner": "public"
     },
     {
       "id": "townhouse_5",
       "name": "联排住宅",
       "transform": {
-        "base_center": [-30.0, 51.0, 0.0],
+        "base_center": [69.0, -70.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 270.0,
+          "yaw": 0.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1563,17 +1588,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-30.0, 45.4, 0.0],
+      "entrance": [74.6, -70.0, 0.0],
       "owner": "public"
     },
     {
       "id": "townhouse_6",
       "name": "联排住宅",
       "transform": {
-        "base_center": [-11.0, 10.0, 0.0],
+        "base_center": [50.0, -51.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 0.0,
+          "yaw": 90.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1618,17 +1643,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-5.4, 10.0, 0.0],
+      "entrance": [50.0, -45.4, 0.0],
       "owner": "public"
     },
     {
       "id": "bakery",
       "name": "面包店",
       "transform": {
-        "base_center": [26.0, 10.0, 0.0],
+        "base_center": [170.0, -94.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 270.0,
+          "yaw": 180.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1659,17 +1684,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [26.0, 5.4, 0.0],
+      "entrance": [165.4, -94.0, 0.0],
       "owner": "public"
     },
     {
       "id": "bakery_2",
       "name": "面包店",
       "transform": {
-        "base_center": [-70.0, 106.0, 0.0],
+        "base_center": [-10.0, -50.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 180.0,
+          "yaw": 0.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1700,96 +1725,14 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-74.6, 106.0, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "florist",
-      "name": "花店",
-      "transform": {
-        "base_center": [-10.0, 71.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 90.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Florist.BP_Florist_C",
-      "description": "FERN & BLOOM 的橱窗前排着两列盆花。",
-      "footprint": [[-3.0, -4.0], [3.0, -4.0], [3.0, 4.0], [-3.0, 4.0]],
-      "rooms": [
-        {
-          "id": "shop",
-          "name": "花艺间",
-          "items": [
-            {
-              "id": "鲜花桶",
-              "name": "鲜花桶",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            },
-            {
-              "id": "包装台",
-              "name": "包装台",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [-10.0, 74.6, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "florist_2",
-      "name": "花店",
-      "transform": {
-        "base_center": [-9.0, 22.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 0.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Florist.BP_Florist_C",
-      "description": "FERN & BLOOM 的橱窗前排着两列盆花。",
-      "footprint": [[-3.0, -4.0], [3.0, -4.0], [3.0, 4.0], [-3.0, 4.0]],
-      "rooms": [
-        {
-          "id": "shop",
-          "name": "花艺间",
-          "items": [
-            {
-              "id": "鲜花桶_2",
-              "name": "鲜花桶",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            },
-            {
-              "id": "包装台_2",
-              "name": "包装台",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [-5.4, 22.0, 0.0],
+      "entrance": [-5.4, -50.0, 0.0],
       "owner": "public"
     },
     {
       "id": "building_6",
       "name": "书店",
       "transform": {
-        "base_center": [-9.0, 130.0, 0.0],
+        "base_center": [-16.0, 10.0, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 270.0,
@@ -1830,17 +1773,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-9.0, 125.4, 0.0],
+      "entrance": [-16.0, 5.4, 0.0],
       "owner": "public"
     },
     {
       "id": "building_7",
       "name": "书店",
       "transform": {
-        "base_center": [70.0, 49.0, 0.0],
+        "base_center": [31.0, -130.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 0.0,
+          "yaw": 90.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1878,17 +1821,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [74.6, 49.0, 0.0],
+      "entrance": [31.0, -125.4, 0.0],
       "owner": "public"
     },
     {
       "id": "building_8",
       "name": "咖啡馆",
       "transform": {
-        "base_center": [-31.0, -30.0, 0.0],
+        "base_center": [-9.0, -30.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 180.0,
+          "yaw": 0.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1928,17 +1871,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-34.6, -30.0, 0.0],
+      "entrance": [-5.4, -30.0, 0.0],
       "owner": "public"
     },
     {
       "id": "building_9",
       "name": "咖啡馆",
       "transform": {
-        "base_center": [-89.0, 10.0, 0.0],
+        "base_center": [-30.0, -9.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 0.0,
+          "yaw": 90.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -1978,14 +1921,274 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-85.4, 10.0, 0.0],
+      "entrance": [-30.0, -5.4, 0.0],
+      "owner": "public"
+    },
+    {
+      "id": "florist",
+      "name": "花店",
+      "transform": {
+        "base_center": [9.0, -14.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 180.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Florist.BP_Florist_C",
+      "description": "FERN & BLOOM 的橱窗前排着两列盆花。",
+      "footprint": [[-3.0, -4.0], [3.0, -4.0], [3.0, 4.0], [-3.0, 4.0]],
+      "rooms": [
+        {
+          "id": "shop",
+          "name": "花艺间",
+          "items": [
+            {
+              "id": "鲜花桶",
+              "name": "鲜花桶",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "包装台",
+              "name": "包装台",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [5.4, -14.0, 0.0],
+      "owner": "public"
+    },
+    {
+      "id": "florist_2",
+      "name": "花店",
+      "transform": {
+        "base_center": [89.0, -50.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 180.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Florist.BP_Florist_C",
+      "description": "FERN & BLOOM 的橱窗前排着两列盆花。",
+      "footprint": [[-3.0, -4.0], [3.0, -4.0], [3.0, 4.0], [-3.0, 4.0]],
+      "rooms": [
+        {
+          "id": "shop",
+          "name": "花艺间",
+          "items": [
+            {
+              "id": "鲜花桶_2",
+              "name": "鲜花桶",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "包装台_2",
+              "name": "包装台",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [85.4, -50.0, 0.0],
+      "owner": "public"
+    },
+    {
+      "id": "pharmacy_2",
+      "name": "药房",
+      "transform": {
+        "base_center": [11.0, -50.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 90.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Pharmacy.BP_Pharmacy_C",
+      "description": "绿色招牌两端有白色十字标记。",
+      "footprint": [[-4.0, -5.0], [4.0, -5.0], [4.0, 5.0], [-4.0, 5.0]],
+      "rooms": [
+        {
+          "id": "shop",
+          "name": "药房大厅",
+          "items": [
+            {
+              "id": "药品柜_2",
+              "name": "药品柜",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "咨询台_2",
+              "name": "咨询台",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [11.0, -45.4, 0.0],
+      "owner": "public"
+    },
+    {
+      "id": "florist_3",
+      "name": "花店",
+      "transform": {
+        "base_center": [25.0, -31.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 270.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Florist.BP_Florist_C",
+      "description": "FERN & BLOOM 的橱窗前排着两列盆花。",
+      "footprint": [[-3.0, -4.0], [3.0, -4.0], [3.0, 4.0], [-3.0, 4.0]],
+      "rooms": [
+        {
+          "id": "shop",
+          "name": "花艺间",
+          "items": [
+            {
+              "id": "鲜花桶_3",
+              "name": "鲜花桶",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "包装台_3",
+              "name": "包装台",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [25.0, -34.6, 0.0],
+      "owner": "public"
+    },
+    {
+      "id": "building_10",
+      "name": "书店",
+      "transform": {
+        "base_center": [-10.0, -19.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 0.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Bookstore.BP_Bookstore_C",
+      "description": "PAPER & INK 书店在一栋两层红砖楼里，二楼的拱窗朝向街道。",
+      "footprint": [[-4.0, -3.0], [4.0, -3.0], [4.0, 3.0], [-4.0, 3.0]],
+      "rooms": [
+        {
+          "id": "售书厅",
+          "name": "售书厅",
+          "items": [
+            {
+              "id": "新书架_3",
+              "name": "新书架",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "阅览室",
+          "name": "阅览室",
+          "items": [
+            {
+              "id": "街区游记_3",
+              "name": "街区游记",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [-5.4, -19.0, 0.0],
+      "owner": "public"
+    },
+    {
+      "id": "building_11",
+      "name": "书店",
+      "transform": {
+        "base_center": [-10.0, -10.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 0.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Bookstore.BP_Bookstore_C",
+      "description": "PAPER & INK 书店在一栋两层红砖楼里，二楼的拱窗朝向街道。",
+      "footprint": [[-4.0, -3.0], [4.0, -3.0], [4.0, 3.0], [-4.0, 3.0]],
+      "rooms": [
+        {
+          "id": "售书厅",
+          "name": "售书厅",
+          "items": [
+            {
+              "id": "新书架_4",
+              "name": "新书架",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "阅览室",
+          "name": "阅览室",
+          "items": [
+            {
+              "id": "街区游记_4",
+              "name": "街区游记",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [-5.4, -10.0, 0.0],
       "owner": "public"
     },
     {
       "id": "office_2",
       "name": "办公楼",
       "transform": {
-        "base_center": [26.0, -12.0, 0.0],
+        "base_center": [66.0, -52.0, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 90.0,
@@ -2033,267 +2236,33 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [26.0, -5.4, 0.0],
+      "entrance": [66.0, -45.4, 0.0],
       "owner": "public"
     },
     {
-      "id": "florist_3",
-      "name": "花店",
+      "id": "office_3",
+      "name": "办公楼",
       "transform": {
-        "base_center": [9.0, 25.0, 0.0],
+        "base_center": [54.0, -28.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 180.0,
+          "yaw": 270.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
       },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Florist.BP_Florist_C",
-      "description": "FERN & BLOOM 的橱窗前排着两列盆花。",
-      "footprint": [[-3.0, -4.0], [3.0, -4.0], [3.0, 4.0], [-3.0, 4.0]],
+      "asset_path": "/Game/EmuVistaSim/Buildings/Commercial/BP_Office.BP_Office_C",
+      "description": "NORTHPOINT PLAZA 的五层立面上排列着宽窗。",
+      "footprint": [[-6.0, -8.0], [6.0, -8.0], [6.0, 8.0], [-6.0, 8.0]],
       "rooms": [
         {
-          "id": "shop",
-          "name": "花艺间",
+          "id": "lobby",
+          "name": "接待大厅",
           "items": [
             {
-              "id": "鲜花桶_3",
-              "name": "鲜花桶",
+              "id": "楼层索引_3",
+              "name": "楼层索引",
               "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            },
-            {
-              "id": "包装台_3",
-              "name": "包装台",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [5.4, 25.0, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "bakery_3",
-      "name": "面包店",
-      "transform": {
-        "base_center": [10.0, 50.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 180.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Food/BP_Bakery.BP_Bakery_C",
-      "description": "GOLDEN LOAF 的条纹遮阳篷下飘出面包香。",
-      "footprint": [[-4.0, -4.0], [4.0, -4.0], [4.0, 4.0], [-4.0, 4.0]],
-      "rooms": [
-        {
-          "id": "shop",
-          "name": "面包房",
-          "items": [
-            {
-              "id": "面包篮_3",
-              "name": "面包篮",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            },
-            {
-              "id": "糕点柜_3",
-              "name": "糕点柜",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [5.4, 50.0, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "pepperlane_market_2",
-      "name": "Pepperlane 社区超市",
-      "transform": {
-        "base_center": [11.0, 63.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 90.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Supermarket.BP_Supermarket_C",
-      "description": "入口朝向街道，门楣上写着 PEPPERLANE MARKET。",
-      "footprint": [[6.0, -5.0], [6.0, 5.0], [-6.0, 5.0], [-6.0, -5.0]],
-      "rooms": [
-        {
-          "id": "sales_floor",
-          "name": "营业厅",
-          "description": "玻璃门面朝街，货架之间留有通道。",
-          "items": [
-            {
-              "id": "checkout_2",
-              "name": "收银台",
-              "transform": {
-                "base_center": [7.725, 67.3, 0.01],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "description": "入口旁的结账柜台。",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public",
-              "code": "checkout"
-            },
-            {
-              "id": "produce_2",
-              "name": "果蔬架",
-              "transform": {
-                "base_center": [7.7, 59.5, 0.04],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "pickable": false,
-              "seats": 0,
-              "owner": "public",
-              "code": "produce"
-            },
-            {
-              "id": "bread_2",
-              "name": "面包架",
-              "transform": {
-                "base_center": [15.05, 64.95, 0.01],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "pickable": false,
-              "seats": 0,
-              "owner": "public",
-              "code": "bread"
-            },
-            {
-              "id": "fridge_1_2",
-              "name": "冷藏柜",
-              "transform": {
-                "base_center": [15.05, 67.55, 0.01],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "pickable": false,
-              "seats": 0,
-              "owner": "public",
-              "code": "fridge_1"
-            },
-            {
-              "id": "fridge_2",
-              "name": "冷藏柜",
-              "transform": {
-                "base_center": [15.05, 58.45, 0.01],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "pickable": false,
-              "seats": 0,
-              "owner": "public",
-              "code": "fridge_2"
-            },
-            {
-              "id": "shelf_1_2",
-              "name": "商品货架",
-              "transform": {
-                "base_center": [10.75, 67.55, 0.01],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "pickable": false,
-              "seats": 0,
-              "owner": "public",
-              "code": "shelf_1"
-            },
-            {
-              "id": "stock_1_2",
-              "name": "货架商品",
-              "transform": {
-                "base_center": [10.41, 67.55, 1.0],
-                "rotation": {
-                  "pitch": 0,
-                  "yaw": 90.0,
-                  "roll": 0
-                },
-                "scale": [1.0, 1.0, 1.0]
-              },
-              "pickable": false,
-              "seats": 0,
-              "owner": "public",
-              "code": "stock_1"
-            }
-          ],
-          "kind": "spatial",
-          "bounds_min": [6.0, 57.0, 0.0],
-          "bounds_max": [16.0, 69.0, 4.01],
-          "entry_point": [7.0, 63.0, 0.01]
-        }
-      ],
-      "entrance": [5.4, 63.0, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "building_10",
-      "name": "咖啡馆",
-      "transform": {
-        "base_center": [-9.0, 50.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 0.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Food/BP_Cafe.BP_Cafe_C",
-      "description": "CORNER CAFE 的门口两侧各有一顶红色遮阳篷，窗边摆着几张小桌。",
-      "footprint": [[-3.0, -4.0], [3.0, -4.0], [3.0, 4.0], [-3.0, 4.0]],
-      "rooms": [
-        {
-          "id": "客座区",
-          "name": "客座区",
-          "description": "窗边摆着小桌。",
-          "items": [
-            {
-              "id": "饮品单_3",
-              "name": "饮品单",
-              "pickable": true,
               "seats": 0,
               "owner": "public"
             }
@@ -2301,32 +2270,38 @@
           "kind": "virtual"
         },
         {
-          "id": "吧台间",
-          "name": "吧台间",
-          "description": "空气里有烘焙的香味。",
+          "id": "meeting",
+          "name": "会议室",
           "items": [
             {
-              "id": "咖啡机_3",
-              "name": "咖啡机",
+              "id": "白板_3",
+              "name": "白板",
               "pickable": false,
               "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "会议椅_3",
+              "name": "会议椅",
+              "pickable": false,
+              "seats": 6,
               "owner": "public"
             }
           ],
           "kind": "virtual"
         }
       ],
-      "entrance": [-5.4, 50.0, 0.0],
+      "entrance": [54.0, -34.6, 0.0],
       "owner": "public"
     },
     {
       "id": "townhouse_7",
       "name": "联排住宅",
       "transform": {
-        "base_center": [-11.0, 61.0, 0.0],
+        "base_center": [69.0, -29.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 0.0,
+          "yaw": 270.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -2371,47 +2346,40 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-5.4, 61.0, 0.0],
+      "entrance": [69.0, -34.6, 0.0],
       "owner": "public"
     },
     {
-      "id": "building_11",
-      "name": "书店",
+      "id": "bakery_3",
+      "name": "面包店",
       "transform": {
-        "base_center": [-19.0, 50.0, 0.0],
+        "base_center": [66.0, -90.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 270.0,
+          "yaw": 90.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
       },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Bookstore.BP_Bookstore_C",
-      "description": "PAPER & INK 书店在一栋两层红砖楼里，二楼的拱窗朝向街道。",
-      "footprint": [[-4.0, -3.0], [4.0, -3.0], [4.0, 3.0], [-4.0, 3.0]],
+      "asset_path": "/Game/EmuVistaSim/Buildings/Food/BP_Bakery.BP_Bakery_C",
+      "description": "GOLDEN LOAF 的条纹遮阳篷下飘出面包香。",
+      "footprint": [[-4.0, -4.0], [4.0, -4.0], [4.0, 4.0], [-4.0, 4.0]],
       "rooms": [
         {
-          "id": "售书厅",
-          "name": "售书厅",
+          "id": "shop",
+          "name": "面包房",
           "items": [
             {
-              "id": "新书架_3",
-              "name": "新书架",
+              "id": "面包篮_3",
+              "name": "面包篮",
               "pickable": false,
               "seats": 0,
               "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        },
-        {
-          "id": "阅览室",
-          "name": "阅览室",
-          "items": [
+            },
             {
-              "id": "街区游记_3",
-              "name": "街区游记",
-              "pickable": true,
+              "id": "糕点柜_3",
+              "name": "糕点柜",
+              "pickable": false,
               "seats": 0,
               "owner": "public"
             }
@@ -2419,17 +2387,72 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-19.0, 45.4, 0.0],
+      "entrance": [66.0, -85.4, 0.0],
+      "owner": "public"
+    },
+    {
+      "id": "townhouse_8",
+      "name": "联排住宅",
+      "transform": {
+        "base_center": [50.0, -69.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 270.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Residential/BP_Townhouse.BP_Townhouse_C",
+      "description": "两层砖房，门前有两盆常绿灌木。",
+      "footprint": [[-5.0, -4.0], [5.0, -4.0], [5.0, 4.0], [-5.0, 4.0]],
+      "rooms": [
+        {
+          "id": "living",
+          "name": "客厅",
+          "items": [
+            {
+              "id": "双人沙发_8",
+              "name": "双人沙发",
+              "pickable": false,
+              "seats": 2,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "study",
+          "name": "书房",
+          "items": [
+            {
+              "id": "写字台_8",
+              "name": "写字台",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "书椅_8",
+              "name": "书椅",
+              "pickable": false,
+              "seats": 1,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [50.0, -74.6, 0.0],
       "owner": "public"
     },
     {
       "id": "bistro_3",
       "name": "餐馆",
       "transform": {
-        "base_center": [-50.0, 52.0, 0.0],
+        "base_center": [108.0, -90.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 0.0,
+          "yaw": 90.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -2481,32 +2504,94 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-45.4, 52.0, 0.0],
+      "entrance": [108.0, -85.4, 0.0],
       "owner": "public"
     },
     {
-      "id": "building_12",
-      "name": "住宅楼",
+      "id": "townhouse_9",
+      "name": "联排住宅",
       "transform": {
-        "base_center": [-51.0, 67.0, 0.0],
+        "base_center": [106.0, -69.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 0.0,
+          "yaw": 270.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
       },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Residential/BP_Apartments.BP_Apartments_C",
-      "description": "三层住宅楼，一楼是红色窗框，楼上两排木框凸窗朝向街道。",
-      "footprint": [[-5.0, -6.0], [5.0, -6.0], [5.0, 6.0], [-5.0, 6.0]],
+      "asset_path": "/Game/EmuVistaSim/Buildings/Residential/BP_Townhouse.BP_Townhouse_C",
+      "description": "两层砖房，门前有两盆常绿灌木。",
+      "footprint": [[-5.0, -4.0], [5.0, -4.0], [5.0, 4.0], [-5.0, 4.0]],
       "rooms": [
         {
-          "id": "门厅",
-          "name": "门厅",
+          "id": "living",
+          "name": "客厅",
           "items": [
             {
-              "id": "信箱_6",
-              "name": "信箱",
+              "id": "双人沙发_9",
+              "name": "双人沙发",
+              "pickable": false,
+              "seats": 2,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "study",
+          "name": "书房",
+          "items": [
+            {
+              "id": "写字台_9",
+              "name": "写字台",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "书椅_9",
+              "name": "书椅",
+              "pickable": false,
+              "seats": 1,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [106.0, -74.6, 0.0],
+      "owner": "public"
+    },
+    {
+      "id": "cinema_2",
+      "name": "电影院",
+      "transform": {
+        "base_center": [-66.0, 12.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 270.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Commercial/BP_Cinema.BP_Cinema_C",
+      "description": "RIALTO 影院的门廊上写着正在上映的影片 The Last Train。",
+      "footprint": [[-6.0, -8.0], [6.0, -8.0], [6.0, 8.0], [-6.0, 8.0]],
+      "rooms": [
+        {
+          "id": "lobby",
+          "name": "售票厅",
+          "items": [
+            {
+              "id": "电影海报_2",
+              "name": "电影海报",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "票房窗口_2",
+              "name": "票房窗口",
               "pickable": false,
               "seats": 0,
               "owner": "public"
@@ -2515,28 +2600,85 @@
           "kind": "virtual"
         },
         {
-          "id": "公共客厅",
-          "name": "公共客厅",
+          "id": "theater",
+          "name": "放映厅",
           "items": [
             {
-              "id": "沙发_6",
-              "name": "沙发",
+              "id": "银幕_2",
+              "name": "银幕",
               "pickable": false,
-              "seats": 2,
+              "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "观众席_2",
+              "name": "观众席",
+              "pickable": false,
+              "seats": 12,
               "owner": "public"
             }
           ],
           "kind": "virtual"
         }
       ],
-      "entrance": [-45.4, 67.0, 0.0],
+      "entrance": [-66.0, 5.4, 0.0],
+      "owner": "public"
+    },
+    {
+      "id": "building_12",
+      "name": "咖啡馆",
+      "transform": {
+        "base_center": [-51.0, 9.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 270.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Food/BP_Cafe.BP_Cafe_C",
+      "description": "CORNER CAFE 的门口两侧各有一顶红色遮阳篷，窗边摆着几张小桌。",
+      "footprint": [[-3.0, -4.0], [3.0, -4.0], [3.0, 4.0], [-3.0, 4.0]],
+      "rooms": [
+        {
+          "id": "客座区",
+          "name": "客座区",
+          "description": "窗边摆着小桌。",
+          "items": [
+            {
+              "id": "饮品单_3",
+              "name": "饮品单",
+              "pickable": true,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "吧台间",
+          "name": "吧台间",
+          "description": "空气里有烘焙的香味。",
+          "items": [
+            {
+              "id": "咖啡机_3",
+              "name": "咖啡机",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [-51.0, 5.4, 0.0],
       "owner": "public"
     },
     {
       "id": "building_13",
       "name": "咖啡馆",
       "transform": {
-        "base_center": [-15.0, 89.0, 0.0],
+        "base_center": [150.0, -71.0, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 270.0,
@@ -2579,168 +2721,17 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-15.0, 85.4, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "bank_2",
-      "name": "银行",
-      "transform": {
-        "base_center": [53.0, -11.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 90.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Services/BP_Bank.BP_Bank_C",
-      "description": "SOUTH BANK 的石柱之间挂着蓝色招牌。",
-      "footprint": [[-5.0, -7.0], [5.0, -7.0], [5.0, 7.0], [-5.0, 7.0]],
-      "rooms": [
-        {
-          "id": "lobby",
-          "name": "营业大厅",
-          "items": [
-            {
-              "id": "取号机_2",
-              "name": "取号机",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            },
-            {
-              "id": "等候椅_2",
-              "name": "等候椅",
-              "pickable": false,
-              "seats": 4,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        },
-        {
-          "id": "office",
-          "name": "咨询室",
-          "items": [
-            {
-              "id": "办公桌_2",
-              "name": "办公桌",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [53.0, -5.4, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "building_14",
-      "name": "书店",
-      "transform": {
-        "base_center": [66.0, -10.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 90.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Bookstore.BP_Bookstore_C",
-      "description": "PAPER & INK 书店在一栋两层红砖楼里，二楼的拱窗朝向街道。",
-      "footprint": [[-4.0, -3.0], [4.0, -3.0], [4.0, 3.0], [-4.0, 3.0]],
-      "rooms": [
-        {
-          "id": "售书厅",
-          "name": "售书厅",
-          "items": [
-            {
-              "id": "新书架_4",
-              "name": "新书架",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        },
-        {
-          "id": "阅览室",
-          "name": "阅览室",
-          "items": [
-            {
-              "id": "街区游记_4",
-              "name": "街区游记",
-              "pickable": true,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [66.0, -5.4, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "building_15",
-      "name": "住宅楼",
-      "transform": {
-        "base_center": [-28.0, -11.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 90.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Residential/BP_Apartments.BP_Apartments_C",
-      "description": "三层住宅楼，一楼是红色窗框，楼上两排木框凸窗朝向街道。",
-      "footprint": [[-5.0, -6.0], [5.0, -6.0], [5.0, 6.0], [-5.0, 6.0]],
-      "rooms": [
-        {
-          "id": "门厅",
-          "name": "门厅",
-          "items": [
-            {
-              "id": "信箱_7",
-              "name": "信箱",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        },
-        {
-          "id": "公共客厅",
-          "name": "公共客厅",
-          "items": [
-            {
-              "id": "沙发_7",
-              "name": "沙发",
-              "pickable": false,
-              "seats": 2,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [-28.0, -5.4, 0.0],
+      "entrance": [150.0, -74.6, 0.0],
       "owner": "public"
     },
     {
       "id": "post_office_2",
       "name": "邮局",
       "transform": {
-        "base_center": [-14.0, -10.0, 0.0],
+        "base_center": [170.0, -57.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 90.0,
+          "yaw": 180.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -2771,72 +2762,213 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-14.0, -5.4, 0.0],
+      "entrance": [165.4, -57.0, 0.0],
       "owner": "public"
     },
     {
-      "id": "office_3",
-      "name": "办公楼",
+      "id": "pepperlane_market_2",
+      "name": "Pepperlane 社区超市",
       "transform": {
-        "base_center": [-52.0, 14.0, 0.0],
+        "base_center": [149.0, -56.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 0.0,
+          "yaw": 270.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
       },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Commercial/BP_Office.BP_Office_C",
-      "description": "NORTHPOINT PLAZA 的五层立面上排列着宽窗。",
-      "footprint": [[-6.0, -8.0], [6.0, -8.0], [6.0, 8.0], [-6.0, 8.0]],
+      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Supermarket.BP_Supermarket_C",
+      "description": "入口朝向街道，门楣上写着 PEPPERLANE MARKET。",
+      "footprint": [[6.0, -5.0], [6.0, 5.0], [-6.0, 5.0], [-6.0, -5.0]],
       "rooms": [
         {
-          "id": "lobby",
-          "name": "接待大厅",
+          "id": "sales_floor",
+          "name": "营业厅",
+          "description": "玻璃门面朝街，货架之间留有通道。",
           "items": [
             {
-              "id": "楼层索引_3",
-              "name": "楼层索引",
+              "id": "checkout_2",
+              "name": "收银台",
+              "transform": {
+                "base_center": [152.275, -60.3, 0.01],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 270.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "description": "入口旁的结账柜台。",
               "pickable": false,
               "seats": 0,
+              "owner": "public",
+              "code": "checkout"
+            },
+            {
+              "id": "produce_2",
+              "name": "果蔬架",
+              "transform": {
+                "base_center": [152.3, -52.5, 0.04],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 270.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "public",
+              "code": "produce"
+            },
+            {
+              "id": "bread_2",
+              "name": "面包架",
+              "transform": {
+                "base_center": [144.95, -60.55, 0.01],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 270.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "public",
+              "code": "bread"
+            },
+            {
+              "id": "fridge_1_2",
+              "name": "冷藏柜",
+              "transform": {
+                "base_center": [144.95, -54.05, 0.01],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 270.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "public",
+              "code": "fridge_1"
+            },
+            {
+              "id": "shelf_1_2",
+              "name": "商品货架",
+              "transform": {
+                "base_center": [148.05, -58.2, 0.01],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 270.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "public",
+              "code": "shelf_1"
+            },
+            {
+              "id": "stock_1_2",
+              "name": "货架商品",
+              "transform": {
+                "base_center": [148.39, -58.2, 1.0],
+                "rotation": {
+                  "pitch": 0,
+                  "yaw": 270.0,
+                  "roll": 0
+                },
+                "scale": [1.0, 1.0, 1.0]
+              },
+              "pickable": false,
+              "seats": 0,
+              "owner": "public",
+              "code": "stock_1"
+            }
+          ],
+          "kind": "spatial",
+          "bounds_min": [144.0, -62.0, 0.0],
+          "bounds_max": [154.0, -50.0, 4.01],
+          "entry_point": [153.0, -56.0, 0.01]
+        }
+      ],
+      "entrance": [154.6, -56.0, 0.0],
+      "owner": "public"
+    },
+    {
+      "id": "bistro_4",
+      "name": "餐馆",
+      "transform": {
+        "base_center": [12.0, -90.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 90.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Food/BP_Bistro.BP_Bistro_C",
+      "description": "OLIVE 小餐馆的绿篷下，玻璃门两边各有一盆灌木。",
+      "footprint": [[-4.0, -6.0], [4.0, -6.0], [4.0, 6.0], [-4.0, 6.0]],
+      "rooms": [
+        {
+          "id": "dining",
+          "name": "用餐区",
+          "items": [
+            {
+              "id": "菜单_4",
+              "name": "菜单",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "窗边卡座_4",
+              "name": "窗边卡座",
+              "pickable": false,
+              "seats": 4,
               "owner": "public"
             }
           ],
           "kind": "virtual"
         },
         {
-          "id": "meeting",
-          "name": "会议室",
+          "id": "kitchen",
+          "name": "厨房",
           "items": [
             {
-              "id": "白板_3",
-              "name": "白板",
+              "id": "烤箱_4",
+              "name": "烤箱",
               "pickable": false,
               "seats": 0,
               "owner": "public"
             },
             {
-              "id": "会议椅_3",
-              "name": "会议椅",
+              "id": "备餐台_4",
+              "name": "备餐台",
               "pickable": false,
-              "seats": 6,
+              "seats": 0,
               "owner": "public"
             }
           ],
           "kind": "virtual"
         }
       ],
-      "entrance": [-45.4, 14.0, 0.0],
+      "entrance": [12.0, -85.4, 0.0],
       "owner": "public"
     },
     {
-      "id": "townhouse_8",
+      "id": "townhouse_10",
       "name": "联排住宅",
       "transform": {
-        "base_center": [-51.0, 29.0, 0.0],
+        "base_center": [25.0, -91.0, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 0.0,
+          "yaw": 90.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -2850,7 +2982,7 @@
           "name": "客厅",
           "items": [
             {
-              "id": "双人沙发_8",
+              "id": "双人沙发_10",
               "name": "双人沙发",
               "pickable": false,
               "seats": 2,
@@ -2864,14 +2996,14 @@
           "name": "书房",
           "items": [
             {
-              "id": "写字台_8",
+              "id": "写字台_10",
               "name": "写字台",
               "pickable": false,
               "seats": 0,
               "owner": "public"
             },
             {
-              "id": "书椅_8",
+              "id": "书椅_10",
               "name": "书椅",
               "pickable": false,
               "seats": 1,
@@ -2881,14 +3013,14 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-45.4, 29.0, 0.0],
+      "entrance": [25.0, -85.4, 0.0],
       "owner": "public"
     },
     {
       "id": "hotel_3",
       "name": "酒店",
       "transform": {
-        "base_center": [-12.0, 105.0, 0.0],
+        "base_center": [148.0, -107.0, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 0.0,
@@ -2943,371 +3075,14 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-5.4, 105.0, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "building_16",
-      "name": "住宅楼",
-      "transform": {
-        "base_center": [-68.0, 69.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 90.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Residential/BP_Apartments.BP_Apartments_C",
-      "description": "三层住宅楼，一楼是红色窗框，楼上两排木框凸窗朝向街道。",
-      "footprint": [[-5.0, -6.0], [5.0, -6.0], [5.0, 6.0], [-5.0, 6.0]],
-      "rooms": [
-        {
-          "id": "门厅",
-          "name": "门厅",
-          "items": [
-            {
-              "id": "信箱_8",
-              "name": "信箱",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        },
-        {
-          "id": "公共客厅",
-          "name": "公共客厅",
-          "items": [
-            {
-              "id": "沙发_8",
-              "name": "沙发",
-              "pickable": false,
-              "seats": 2,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [-68.0, 74.6, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "bistro_4",
-      "name": "餐馆",
-      "transform": {
-        "base_center": [-52.0, 90.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 270.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Food/BP_Bistro.BP_Bistro_C",
-      "description": "OLIVE 小餐馆的绿篷下，玻璃门两边各有一盆灌木。",
-      "footprint": [[-4.0, -6.0], [4.0, -6.0], [4.0, 6.0], [-4.0, 6.0]],
-      "rooms": [
-        {
-          "id": "dining",
-          "name": "用餐区",
-          "items": [
-            {
-              "id": "菜单_4",
-              "name": "菜单",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            },
-            {
-              "id": "窗边卡座_4",
-              "name": "窗边卡座",
-              "pickable": false,
-              "seats": 4,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        },
-        {
-          "id": "kitchen",
-          "name": "厨房",
-          "items": [
-            {
-              "id": "烤箱_4",
-              "name": "烤箱",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            },
-            {
-              "id": "备餐台_4",
-              "name": "备餐台",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [-52.0, 85.4, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "townhouse_9",
-      "name": "联排住宅",
-      "transform": {
-        "base_center": [-91.0, 110.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 0.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Residential/BP_Townhouse.BP_Townhouse_C",
-      "description": "两层砖房，门前有两盆常绿灌木。",
-      "footprint": [[-5.0, -4.0], [5.0, -4.0], [5.0, 4.0], [-5.0, 4.0]],
-      "rooms": [
-        {
-          "id": "living",
-          "name": "客厅",
-          "items": [
-            {
-              "id": "双人沙发_9",
-              "name": "双人沙发",
-              "pickable": false,
-              "seats": 2,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        },
-        {
-          "id": "study",
-          "name": "书房",
-          "items": [
-            {
-              "id": "写字台_9",
-              "name": "写字台",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            },
-            {
-              "id": "书椅_9",
-              "name": "书椅",
-              "pickable": false,
-              "seats": 1,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [-85.4, 110.0, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "townhouse_10",
-      "name": "联排住宅",
-      "transform": {
-        "base_center": [91.0, 30.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 180.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Residential/BP_Townhouse.BP_Townhouse_C",
-      "description": "两层砖房，门前有两盆常绿灌木。",
-      "footprint": [[-5.0, -4.0], [5.0, -4.0], [5.0, 4.0], [-5.0, 4.0]],
-      "rooms": [
-        {
-          "id": "living",
-          "name": "客厅",
-          "items": [
-            {
-              "id": "双人沙发_10",
-              "name": "双人沙发",
-              "pickable": false,
-              "seats": 2,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        },
-        {
-          "id": "study",
-          "name": "书房",
-          "items": [
-            {
-              "id": "写字台_10",
-              "name": "写字台",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            },
-            {
-              "id": "书椅_10",
-              "name": "书椅",
-              "pickable": false,
-              "seats": 1,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [85.4, 30.0, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "building_17",
-      "name": "住宅楼",
-      "transform": {
-        "base_center": [69.0, 24.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 0.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Residential/BP_Apartments.BP_Apartments_C",
-      "description": "三层住宅楼，一楼是红色窗框，楼上两排木框凸窗朝向街道。",
-      "footprint": [[-5.0, -6.0], [5.0, -6.0], [5.0, 6.0], [-5.0, 6.0]],
-      "rooms": [
-        {
-          "id": "门厅",
-          "name": "门厅",
-          "items": [
-            {
-              "id": "信箱_9",
-              "name": "信箱",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        },
-        {
-          "id": "公共客厅",
-          "name": "公共客厅",
-          "items": [
-            {
-              "id": "沙发_9",
-              "name": "沙发",
-              "pickable": false,
-              "seats": 2,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [74.6, 24.0, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "pharmacy_2",
-      "name": "药房",
-      "transform": {
-        "base_center": [-90.0, 51.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 0.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Pharmacy.BP_Pharmacy_C",
-      "description": "绿色招牌两端有白色十字标记。",
-      "footprint": [[-4.0, -5.0], [4.0, -5.0], [4.0, 5.0], [-4.0, 5.0]],
-      "rooms": [
-        {
-          "id": "shop",
-          "name": "药房大厅",
-          "items": [
-            {
-              "id": "药品柜_2",
-              "name": "药品柜",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            },
-            {
-              "id": "咨询台_2",
-              "name": "咨询台",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [-85.4, 51.0, 0.0],
-      "owner": "public"
-    },
-    {
-      "id": "building_18",
-      "name": "住宅楼",
-      "transform": {
-        "base_center": [-91.0, 65.0, 0.0],
-        "rotation": {
-          "pitch": 0,
-          "yaw": 0.0,
-          "roll": 0
-        },
-        "scale": [1.0, 1.0, 1.0]
-      },
-      "asset_path": "/Game/EmuVistaSim/Buildings/Residential/BP_Apartments.BP_Apartments_C",
-      "description": "三层住宅楼，一楼是红色窗框，楼上两排木框凸窗朝向街道。",
-      "footprint": [[-5.0, -6.0], [5.0, -6.0], [5.0, 6.0], [-5.0, 6.0]],
-      "rooms": [
-        {
-          "id": "门厅",
-          "name": "门厅",
-          "items": [
-            {
-              "id": "信箱_10",
-              "name": "信箱",
-              "pickable": false,
-              "seats": 0,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        },
-        {
-          "id": "公共客厅",
-          "name": "公共客厅",
-          "items": [
-            {
-              "id": "沙发_10",
-              "name": "沙发",
-              "pickable": false,
-              "seats": 2,
-              "owner": "public"
-            }
-          ],
-          "kind": "virtual"
-        }
-      ],
-      "entrance": [-85.4, 65.0, 0.0],
+      "entrance": [154.6, -107.0, 0.0],
       "owner": "public"
     },
     {
       "id": "office_4",
       "name": "办公楼",
       "transform": {
-        "base_center": [-92.0, 26.0, 0.0],
+        "base_center": [-92.0, -26.0, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 0.0,
@@ -3355,7 +3130,62 @@
           "kind": "virtual"
         }
       ],
-      "entrance": [-85.4, 26.0, 0.0],
+      "entrance": [-85.4, -26.0, 0.0],
+      "owner": "public"
+    },
+    {
+      "id": "townhouse_11",
+      "name": "联排住宅",
+      "transform": {
+        "base_center": [-91.0, -11.0, 0.0],
+        "rotation": {
+          "pitch": 0,
+          "yaw": 0.0,
+          "roll": 0
+        },
+        "scale": [1.0, 1.0, 1.0]
+      },
+      "asset_path": "/Game/EmuVistaSim/Buildings/Residential/BP_Townhouse.BP_Townhouse_C",
+      "description": "两层砖房，门前有两盆常绿灌木。",
+      "footprint": [[-5.0, -4.0], [5.0, -4.0], [5.0, 4.0], [-5.0, 4.0]],
+      "rooms": [
+        {
+          "id": "living",
+          "name": "客厅",
+          "items": [
+            {
+              "id": "双人沙发_11",
+              "name": "双人沙发",
+              "pickable": false,
+              "seats": 2,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        },
+        {
+          "id": "study",
+          "name": "书房",
+          "items": [
+            {
+              "id": "写字台_11",
+              "name": "写字台",
+              "pickable": false,
+              "seats": 0,
+              "owner": "public"
+            },
+            {
+              "id": "书椅_11",
+              "name": "书椅",
+              "pickable": false,
+              "seats": 1,
+              "owner": "public"
+            }
+          ],
+          "kind": "virtual"
+        }
+      ],
+      "entrance": [-85.4, -11.0, 0.0],
       "owner": "public"
     }
   ],
@@ -3364,10 +3194,10 @@
       "id": "item_1",
       "name": "街边长椅",
       "transform": {
-        "base_center": [34.099353987045596, 10.16138851264771, 0.0],
+        "base_center": [152.32318719015726, -46.350722620094295, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": -0.0,
+          "yaw": 90.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -3382,10 +3212,10 @@
       "id": "item_2",
       "name": "街边长椅",
       "transform": {
-        "base_center": [71.40711146809065, 34.092732639710256, 0.0],
+        "base_center": [152.9971774820997, -131.11840978114523, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 90.0,
+          "yaw": 0.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -3400,10 +3230,10 @@
       "id": "item_3",
       "name": "街边长椅",
       "transform": {
-        "base_center": [84.8916673845141, -5.455784965605912, 0.0],
+        "base_center": [86.57149493729865, -26.72700248967009, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 90.0,
+          "yaw": 180.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -3418,7 +3248,7 @@
       "id": "item_4",
       "name": "街边长椅",
       "transform": {
-        "base_center": [9.653736700251336, 114.35925209455014, 0.0],
+        "base_center": [-20.920559167486836, -6.6961913546338785, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 90.0,
@@ -3436,7 +3266,7 @@
       "id": "item_5",
       "name": "街边长椅",
       "transform": {
-        "base_center": [-53.14034565287947, -46.139193015431005, 0.0],
+        "base_center": [-84.30651020849204, -45.460658957889486, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 90.0,
@@ -3454,7 +3284,7 @@
       "id": "item_6",
       "name": "街边长椅",
       "transform": {
-        "base_center": [-54.6780840317034, 34.52740868124206, 0.0],
+        "base_center": [8.674383012300828, -6.666237339195725, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 90.0,
@@ -3472,7 +3302,7 @@
       "id": "item_7",
       "name": "街边长椅",
       "transform": {
-        "base_center": [-49.14705579531913, -46.684862415624785, 0.0],
+        "base_center": [50.13421439911884, -126.1874187771401, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 90.0,
@@ -3490,10 +3320,10 @@
       "id": "item_8",
       "name": "街边长椅",
       "transform": {
-        "base_center": [6.467914029009677, 36.219874679033126, 0.0],
+        "base_center": [-17.028038180125066, -5.484858661207164, 0.0],
         "rotation": {
           "pitch": 0,
-          "yaw": 180.0,
+          "yaw": 90.0,
           "roll": 0
         },
         "scale": [1.0, 1.0, 1.0]
@@ -3508,7 +3338,7 @@
       "id": "item_9",
       "name": "街边长椅",
       "transform": {
-        "base_center": [-58.66704879045385, 34.526408572746845, 0.0],
+        "base_center": [-76.53749755372908, -46.64027360647411, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 90.0,
@@ -3526,7 +3356,7 @@
       "id": "item_10",
       "name": "街边长椅",
       "transform": {
-        "base_center": [-85.57522553781533, -8.54465669827379, 0.0],
+        "base_center": [-46.72728429779815, -9.289398250566828, 0.0],
         "rotation": {
           "pitch": 0,
           "yaw": 0.0,
@@ -3545,225 +3375,232 @@
     {
       "road_id": "road_1",
       "start": [0.0, 0.0, 0.0],
-      "end": [40.0, 0.0, 0.0],
+      "end": [13.3535077594001, 0.0, 0.0],
       "width": 8
     },
     {
       "road_id": "road_2",
-      "start": [0.0, 4.0, 0.0],
-      "end": [0.0, 40.0, 0.0],
+      "start": [0.0, -40.0, 0.0],
+      "end": [40.0, -40.0, 0.0],
       "width": 8
     },
     {
       "road_id": "road_3",
-      "start": [0.0, -4.0, 0.0],
-      "end": [0.0, -12.31862963682833, 0.0],
+      "start": [0.0, -36.0, 0.0],
+      "end": [0.0, -4.0, 0.0],
       "width": 8
     },
     {
       "road_id": "road_4",
-      "start": [0.0, 40.0, 0.0],
-      "end": [0.0, 76.0, 0.0],
+      "start": [0.0, -40.0, 0.0],
+      "end": [-19.60860372919297, -40.0, 0.0],
       "width": 8
     },
     {
       "road_id": "road_5",
-      "start": [-40.0, 40.0, 0.0],
-      "end": [-4.0, 40.0, 0.0],
+      "start": [40.0, -40.0, 0.0],
+      "end": [80.0, -40.0, 0.0],
       "width": 8
     },
     {
       "road_id": "road_6",
-      "start": [-40.0, 44.0, 0.0],
-      "end": [-40.0, 76.0, 0.0],
+      "start": [40.0, -80.0, 0.0],
+      "end": [80.0, -80.0, 0.0],
       "width": 8
     },
     {
       "road_id": "road_7",
-      "start": [-40.0, 80.0, 0.0],
-      "end": [0.0, 80.0, 0.0],
+      "start": [40.0, -76.0, 0.0],
+      "end": [40.0, -44.0, 0.0],
       "width": 8
     },
     {
       "road_id": "road_8",
-      "start": [-40.0, 84.0, 0.0],
-      "end": [-40.0, 96.4922561571704, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_9",
-      "start": [40.0, 0.0, 0.0],
-      "end": [80.0, 0.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_10",
-      "start": [40.0, -4.0, 0.0],
-      "end": [40.0, -16.856550495783893, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_11",
-      "start": [40.0, 4.0, 0.0],
-      "end": [40.0, 14.870080448270913, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_12",
       "start": [-40.0, 0.0, 0.0],
       "end": [0.0, 0.0, 0.0],
       "width": 8
     },
     {
-      "road_id": "road_13",
+      "road_id": "road_9",
+      "start": [-40.0, -4.0, 0.0],
+      "end": [-40.0, -19.633157837008632, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_10",
       "start": [-40.0, 4.0, 0.0],
-      "end": [-40.0, 36.0, 0.0],
+      "end": [-40.0, 12.108339920868502, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_11",
+      "start": [80.0, -80.0, 0.0],
+      "end": [120.0, -80.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_12",
+      "start": [80.0, -76.0, 0.0],
+      "end": [80.0, -44.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_13",
+      "start": [80.0, -84.0, 0.0],
+      "end": [80.0, -99.01152042987393, 0.0],
       "width": 8
     },
     {
       "road_id": "road_14",
-      "start": [-40.0, -36.0, 0.0],
-      "end": [-40.0, -4.0, 0.0],
+      "start": [80.0, -40.0, 0.0],
+      "end": [91.80647417945005, -40.0, 0.0],
       "width": 8
     },
     {
       "road_id": "road_15",
-      "start": [-40.0, -40.0, 0.0],
-      "end": [-25.0833152859994, -40.0, 0.0],
+      "start": [80.0, -36.0, 0.0],
+      "end": [80.0, -23.972378418183613, 0.0],
       "width": 8
     },
     {
       "road_id": "road_16",
-      "start": [-40.0, -40.0, 0.0],
-      "end": [-58.609822704622246, -40.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_17",
-      "start": [0.0, 84.0, 0.0],
-      "end": [0.0, 116.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_18",
-      "start": [0.0, 80.0, 0.0],
-      "end": [18.202806632946682, 80.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_19",
-      "start": [-76.0, 80.0, 0.0],
-      "end": [-40.0, 80.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_20",
-      "start": [-80.0, 80.0, 0.0],
-      "end": [-80.0, 120.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_21",
-      "start": [-84.0, 120.0, 0.0],
-      "end": [-97.93650531197551, 120.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_22",
-      "start": [-80.0, 120.0, 0.0],
-      "end": [-80.0, 131.45668036618002, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_23",
-      "start": [80.0, 4.0, 0.0],
-      "end": [80.0, 36.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_24",
-      "start": [80.0, 0.0, 0.0],
-      "end": [95.80097645350725, 0.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_25",
-      "start": [-80.0, 40.0, 0.0],
-      "end": [-40.0, 40.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_26",
-      "start": [-80.0, 44.0, 0.0],
-      "end": [-80.0, 80.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_27",
-      "start": [-80.0, 40.0, 0.0],
-      "end": [-99.86035953982412, 40.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_28",
-      "start": [0.0, 120.0, 0.0],
-      "end": [-18.814705700873255, 120.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_29",
-      "start": [0.0, 124.0, 0.0],
-      "end": [0.0, 131.05633446556013, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_30",
-      "start": [0.0, 120.0, 0.0],
-      "end": [17.16347257175333, 120.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_31",
-      "start": [80.0, 40.0, 0.0],
-      "end": [61.743670704443204, 40.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_32",
-      "start": [80.0, 44.0, 0.0],
-      "end": [80.0, 58.14341263900252, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_33",
-      "start": [80.0, 40.0, 0.0],
-      "end": [97.14540045817611, 40.0, 0.0],
-      "width": 8
-    },
-    {
-      "road_id": "road_34",
-      "start": [-80.0, 0.0, 0.0],
+      "start": [-76.0, 0.0, 0.0],
       "end": [-40.0, 0.0, 0.0],
       "width": 8
     },
     {
+      "road_id": "road_17",
+      "start": [-80.0, 0.0, 0.0],
+      "end": [-80.0, 11.926406559870733, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_18",
+      "start": [120.0, -80.0, 0.0],
+      "end": [160.0, -80.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_19",
+      "start": [120.0, -76.0, 0.0],
+      "end": [120.0, -60.29857609807011, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_20",
+      "start": [160.0, -76.0, 0.0],
+      "end": [160.0, -44.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_21",
+      "start": [160.0, -80.0, 0.0],
+      "end": [176.23872425809142, -80.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_22",
+      "start": [0.0, -80.0, 0.0],
+      "end": [40.0, -80.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_23",
+      "start": [0.0, -76.0, 0.0],
+      "end": [0.0, -44.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_24",
+      "start": [0.0, -80.0, 0.0],
+      "end": [-17.17304077884819, -80.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_25",
+      "start": [160.0, -116.0, 0.0],
+      "end": [160.0, -84.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_26",
+      "start": [160.0, -124.0, 0.0],
+      "end": [160.0, -135.42480460212914, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_27",
+      "start": [160.0, -120.0, 0.0],
+      "end": [140.56649615146227, -120.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_28",
+      "start": [160.0, -120.0, 0.0],
+      "end": [179.9844524624619, -120.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_29",
+      "start": [40.0, -116.0, 0.0],
+      "end": [40.0, -84.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_30",
+      "start": [40.0, -120.0, 0.0],
+      "end": [56.51506732660967, -120.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_31",
+      "start": [40.0, -124.0, 0.0],
+      "end": [40.0, -132.52532916067517, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_32",
+      "start": [40.0, -120.0, 0.0],
+      "end": [21.526274917722233, -120.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_33",
+      "start": [160.0, -40.0, 0.0],
+      "end": [148.52811343534148, -40.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_34",
+      "start": [160.0, -36.0, 0.0],
+      "end": [160.0, -23.24024315287529, 0.0],
+      "width": 8
+    },
+    {
       "road_id": "road_35",
-      "start": [-80.0, 4.0, 0.0],
-      "end": [-80.0, 36.0, 0.0],
+      "start": [160.0, -40.0, 0.0],
+      "end": [178.61341061642455, -40.0, 0.0],
       "width": 8
     },
     {
       "road_id": "road_36",
-      "start": [-80.0, 0.0, 0.0],
-      "end": [-95.28993101446528, 0.0, 0.0],
+      "start": [-80.0, -36.0, 0.0],
+      "end": [-80.0, 0.0, 0.0],
       "width": 8
     },
     {
       "road_id": "road_37",
-      "start": [-80.0, -4.0, 0.0],
-      "end": [-80.0, -13.077629112455826, 0.0],
+      "start": [-80.0, -40.0, 0.0],
+      "end": [-62.9381793963924, -40.0, 0.0],
+      "width": 8
+    },
+    {
+      "road_id": "road_38",
+      "start": [-80.0, -40.0, 0.0],
+      "end": [-91.21003186090319, -40.0, 0.0],
       "width": 8
     }
   ],
-  "level_buildings": []
+  "level_buildings": [],
+  "walk_speed": 1.75
 }

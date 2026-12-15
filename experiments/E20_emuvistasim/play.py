@@ -11,7 +11,8 @@ from http.client import HTTPConnection, HTTPException
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from string import Template
-from threading import Lock
+from threading import Lock, Timer
+from time import monotonic
 from urllib.parse import parse_qs
 from uuid import UUID, uuid4
 
@@ -77,14 +78,18 @@ class PlayWallet:
         self.request = request
         self.shop = shop_client
         self.purchase = shop_purchase
+        self.online_quotes = {}
         self.store = partial(shop_client.shop_request, {"url": f"http://127.0.0.1:{ports.get('shop', 8449)}"},
                              {"email": email, "password": accounts["shop"]["password"]})
 
-    def execute(self, player, command):
+    def execute(self, player, command, *, checkout_walk_id=None):
         if player.identity != self.identity:
             raise RuntimeError("游戏角色与钱包不匹配。")
         if command.lower() == "orders":
             orders = self.shop.orders({}, self.store)["orders"]
+            delivered = {order["id"] for order in orders if order.get("delivered")}
+            self.online_quotes = {code: quote for code, quote in self.online_quotes.items()
+                                  if quote.get("order") not in delivered}
             lines = []
             for order in orders:
                 status = "已收货" if order.get("delivered") else "已付款，待收货" if order["paid"] else "待付款"
@@ -97,11 +102,41 @@ class PlayWallet:
         balance = account["data"]["attributes"]["balance"]
         if command.lower() == "balance":
             return {"result": f"钱包余额 USD {balance / 100:.2f}。"}
-        quote = player.request("/command", {"command": command, "budget_minor": balance})
+        words = command.split()
+        if words[0].lower() == "buy_online":
+            if len(words) != 2:
+                return {"result": "用法：buy_online 商品ID。"}
+            return self.buy_online(words[1], balance, session)
+        body = {"command": command, "budget_minor": balance}
+        if checkout_walk_id:
+            body["checkout_walk_id"] = checkout_walk_id
+        quote = player.request("/command", body)
         if quote.get("action_status") != "payment_required":
             return quote
+        return self.checkout(quote, session)
+
+    def checkout(self, quote, session):
         return self.purchase(quote, self.name, lambda args: self.shop.order(args, self.store),
                              lambda args: self.shop.pay(args, self.store, lambda: session))
+
+    def buy_online(self, code, balance, session):
+        """Play-only shortcut. Keep the same Shop request ID if checkout is uncertain."""
+        quote = self.online_quotes.get(code)
+        if quote is None:
+            products = self.shop.catalog({}, self.store)["products"]
+            product = next((p for p in products if p.get("item") == code and p["currency"] == "USD"), None)
+            if product is None or product["stock"] == 0:
+                return {"result": "找不到该商品或已售罄。"}
+            if balance < product["priceMinor"]:
+                return {"result": "钱包余额不足，未购买。"}
+            quote = {"requestId": str(uuid4()), "product": product["id"], "amountMinor": product["priceMinor"]}
+            self.online_quotes[code] = quote
+        result = self.checkout(quote, session)
+        if result["action_status"] != "pending":
+            del self.online_quotes[code]
+        elif "order" in result:
+            quote["order"] = result["order"]
+        return result
 
 
 class OnlinePlayer:
@@ -140,14 +175,14 @@ class OnlinePlayer:
         self.history.clear()
         self.history.append(("联机", "已加入街区，输入 look 查看附近居民，输入 say 你好 打招呼。"))
 
-    def execute(self, command=None):
-        # status collects unread speech without moving the player.
+    def execute(self, command=None, *, checkout_walk_id=None):
+        # Polling status collects unread speech without interrupting a walk.
         if command and (command.split()[0].lower() in ("buy", "buy_online") or command.lower() in ("balance", "orders")):
             if not self.wallet:
                 self.history.append((command, "当前角色没有绑定钱包，请使用已配置账号的默认玩家。"))
                 return
             try:
-                reply = self.wallet.execute(self, command)
+                reply = self.wallet.execute(self, command, checkout_walk_id=checkout_walk_id)
             except (OSError, HTTPException, RuntimeError, KeyError, ValueError, TypeError):
                 reply = {"result": "暂时无法确认购物或钱包状态，请用 orders 和 inventory 核对，避免重复购买。"}
         else:
@@ -157,6 +192,7 @@ class OnlinePlayer:
                 self.history.append((line["name"], line["text"], True))
         if command:
             self.history.append((command, reply["result"]))
+        return reply
 
     def snapshot(self):
         state = self.request("/api/state")
@@ -174,8 +210,15 @@ def game_handler(path=None, actions=None, *, online=None):
     if not online:
         world, player = load_game(path, actions)
         history = deque([("look", player.look(world))], maxlen=30)
+
+        def local_map():
+            return render_players_map(world, [("玩家位置", player.position)], [player.remaining_path()])
     page = Template((HERE / "play.html").read_text(encoding="utf-8"))
     lock = Lock()
+
+    def finish_checkout(command, walk_id):
+        with lock:
+            online.execute(command, checkout_walk_id=walk_id)
 
     class Handler(ResponseHandler):
         def log_request(self, code="-", size="-"):
@@ -187,10 +230,14 @@ def game_handler(path=None, actions=None, *, online=None):
                 # Startup probes must not join the world or consume chat messages.
                 self.respond_json({"state": online.state_port, "command": online.command_port})
                 return
-            if online and self.path == "/live":
+            if self.path == "/live":
                 try:
                     with lock:
-                        state = online.snapshot()
+                        if online:
+                            state = online.snapshot()
+                        else:
+                            player.advance(world, monotonic())
+                            state = {"position": player.position, "walk": player.walk_info(), "map": local_map()}
                 except RuntimeError as exc:
                     self.respond_json({"error": str(exc)})
                     return
@@ -199,19 +246,23 @@ def game_handler(path=None, actions=None, *, online=None):
             if self.path != "/":
                 self.send_error(404)
                 return
+            walking = False
             if online:
                 name, username = "E20", online.name
                 street_map, entries = "", []
             else:
                 with lock:
+                    player.advance(world, monotonic())
+                    walking = player.walking
                     name, username = world.name, player.name
                     entries = list(history)
-                    street_map = render_players_map(world, [("玩家位置", player.position)])
+                    street_map = local_map()
             log = "".join(
                 f"<li><code>{escape(command)}</code><p>{escape(reply)}</p></li>"
                 for command, reply in entries
             )
             body = page.substitute(name=escape(name), player=escape(username), online=json.dumps(bool(online)),
+                                   walking=json.dumps(walking),
                                    shopping="" if online and online.wallet else "hidden",
                                    log=log, street_map=street_map).encode("utf-8")
             self.respond(body, "text/html")
@@ -242,7 +293,13 @@ def game_handler(path=None, actions=None, *, online=None):
                     with lock:
                         if online.identity is None:
                             online.join()
-                        online.execute(command)
+                        reply = online.execute(command)
+                        if reply and reply.get("checkout_walk_id"):
+                            # Allow status, stop and redirection while approaching the register.
+                            timer = Timer(reply["walk"]["remaining_seconds"], finish_checkout,
+                                          args=(command, reply["checkout_walk_id"]))
+                            timer.daemon = True
+                            timer.start()
                 except RuntimeError as exc:
                     self.respond_json({"error": str(exc)})
                     return

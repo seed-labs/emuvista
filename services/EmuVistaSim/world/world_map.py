@@ -4,7 +4,6 @@ from math import ceil, dist, isclose, isfinite
 from pathlib import Path
 
 if __package__:
-    from .map_objects.models.identifiers import assign_ids, bind_items
     from .map_objects import (
         Building,
         BuildingAsset,
@@ -17,8 +16,9 @@ if __package__:
         SpatialRoom,
         Vector3,
     )
+    from .map_objects.models.identifiers import assign_ids, bind_items
+    from .navigation import Navigation
 else:
-    from map_objects.models.identifiers import assign_ids, bind_items
     from map_objects import (
         Building,
         BuildingAsset,
@@ -31,6 +31,8 @@ else:
         SpatialRoom,
         Vector3,
     )
+    from map_objects.models.identifiers import assign_ids, bind_items
+    from navigation import Navigation
 
 
 def format_map(value, indent=""):
@@ -47,6 +49,9 @@ def format_map(value, indent=""):
     return left + "\n" + inner + (",\n" + inner).join(entries) + "\n" + indent + right
 
 
+DEFAULT_WALK_SPEED = 1.75  # metres per real second, matching E20Avatar's 175 cm/s
+
+
 @dataclass
 class WorldMap:
     name: str
@@ -59,6 +64,7 @@ class WorldMap:
 
     # The UE level already contains the meshes for these buildings.
     level_buildings: list[Building] = field(default_factory=list)
+    walk_speed: float = DEFAULT_WALK_SPEED
 
     @classmethod
     def generate(cls, name: str, assets: list[BuildingAsset], *, item_assets: tuple[ItemAsset, ...] = (),
@@ -105,6 +111,9 @@ class WorldMap:
                      if isinstance(room, SpatialRoom) and room.contains(point)), None)
 
     def __post_init__(self):
+        if type(self.walk_speed) not in (int, float) or not isfinite(self.walk_speed) or self.walk_speed <= 0:
+            raise ValueError("walk_speed 必须是正的有限数值（米/秒）。")
+        self._navigation: Navigation | None = None
         # Session state. Only seat capacities belong in the saved map.
         self._seating: list[tuple[Player, Item]] = []
         if any(item.transform is None for item in self.items):
@@ -120,6 +129,16 @@ class WorldMap:
             building._item_ids = self._item_ids
         for room in rooms:
             room._item_ids = self._item_ids
+
+    def build_navigation(self):
+        """Rebuild after setup or changes to static geometry. Never serialize the graph."""
+        self._navigation = Navigation(self.all_buildings, self.items)
+
+    @property
+    def navigation(self) -> Navigation:
+        if self._navigation is None:
+            self.build_navigation()
+        return self._navigation
 
     def seat_for(self, player: Player) -> Item | None:
         return next((item for occupant, item in self._seating if occupant is player), None)
@@ -148,6 +167,7 @@ class WorldMap:
     def from_dict(cls, data: dict) -> "WorldMap":
         return cls(
             name=data["name"], unit=data.get("unit", "m"),
+            walk_speed=data.get("walk_speed", DEFAULT_WALK_SPEED),
             roads=[Road.from_dict(record) for record in data.get("roads", [])],
             road_surfaces=([RoadSurface.from_dict(record) for record in data["road_surfaces"]]
                            if "road_surfaces" in data else None),
