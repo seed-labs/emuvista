@@ -8,33 +8,68 @@ from email.utils import formatdate, make_msgid, parseaddr, parsedate_to_datetime
 import imaplib
 import re
 import smtplib
+import sys
 import time
 
 from emuvista_agent.observation import Observation, device_settings
 
 
+class MailError(RuntimeError):
+    def __init__(self, message, hint):
+        super().__init__(message)
+        self.hint = hint
+
+
+def missing_message(folder, uid):
+    other = 'For a message from Sent, add --sent.' if folder == 'inbox' else 'For Inbox, omit --sent.'
+    return MailError(f'Message #{uid} was not found in {folder.title()}.',
+                     f"Run 'scripts/email.py {folder}' to check the number. {other}")
+
+
 def mailbox(providers, account):
+    if not account or not account.get('email') or not account.get('password'):
+        raise MailError('This device has no complete mailbox configuration.',
+                        'Check that the resident has an email account configured on this device.')
     domain = account['email'].rpartition('@')[2].lower()
     instance = account.get('instance')
     provider = providers.get(instance) if instance else next(
         (p for p in providers.values() if domain in p['domains']), None)
     if not provider:
-        raise ValueError('No installed mail service for this address.')
+        raise MailError('No mail service is configured for this mailbox.',
+                        'Check the email account and installed mail services on this device.')
     domains = {domain.lower() for entry in providers.values() for domain in entry['domains']}
     return {**provider, 'email': account['email'], 'password': account['password'], 'world_domains': domains}
 
 
-def address(value):
+def address(value, option='--to'):
     value = value.strip()
-    if not re.fullmatch(r'[^\s,;<>@]+@[^\s,;<>@.]+(?:\.[^\s,;<>@.]+)*', value):
-        raise ValueError('Enter one full email address, such as bob@mail.com.')
+    if not re.fullmatch(r'[^\s,;<>@]+@[\w-]+(?:\.[\w-]+)*', value):
+        raise MailError(f'{option} requires one full email address.',
+                        f'Use {option} bob@mail.com without a display name or nickname.')
+    return value
+
+
+def recipient_address(config, value):
+    recipient = address(value)
+    domain = recipient.rpartition('@')[2].lower()
+    if domain not in config['world_domains']:
+        domains = ', '.join(sorted(config['world_domains']))
+        raise MailError('The recipient domain is unavailable in this world.',
+                        f'Check --to against the available mail domains ({domains}).')
+    return recipient
+
+
+def require_body(value):
+    if not value.strip():
+        raise MailError('The message body is empty.', 'Provide non-empty text with --body "Your message".')
     return value
 
 
 def checked(response, action):
     status, rows = response
     if status != 'OK':
-        raise RuntimeError('Could not ' + action)
+        raise MailError(f'The mail server could not {action}.',
+                        'Check that the folder is accessible and try again later.')
     return rows
 
 
@@ -69,14 +104,12 @@ def matches(message, field, value):
 
 
 def listing(client, *, limit=10, before=None, unread=False, sender=None, to=None, subject=None, keyword=None):
-    if not 1 <= limit <= 100:
-        raise ValueError('Choose a limit between 1 and 100.')
     unseen = set(search(client, 'UNSEEN'))
     uids = unseen.copy() if unread else set(search(client, 'ALL'))
     for field, value in [('FROM', sender), ('TO', to), ('SUBJECT', subject), ('TEXT', keyword)]:
         if value is not None:
             # IMAP literals preserve non-ASCII text and quoted search terms.
-            client.literal = (address(value) if field in ('FROM', 'TO') else value).encode('utf-8')
+            client.literal = value.encode('utf-8')
             uids.intersection_update(search(client, 'CHARSET', 'UTF-8', field))
     if uids and (sender or to):
         # IMAP searches substrings, so verify full addresses before counting and paging.
@@ -102,10 +135,10 @@ def summary(message):
             'subject': str(message.get('Subject', '')), 'date': str(message.get('Date', ''))}
 
 
-def read_message(client, uid):
+def read_message(client, uid, folder='inbox'):
     for _, message in fetch(client, str(uid), 'BODY.PEEK[]'):
         return message
-    raise ValueError('Message not found. Check the folder and message number.')
+    raise missing_message(folder, uid)
 
 
 def body_text(message):
@@ -127,7 +160,8 @@ def thread(client, folder, uid):
     for name, path in folders.items():
         opened = client.select(path, readonly=True)
         if opened[0] != 'OK' and name == 'sent' and folder == 'inbox':
-            continue  # The first sent copy may not exist yet.
+            if not any(checked(client.list('""', path), 'locate Sent')):
+                continue  # The first sent copy may not exist yet.
         checked(opened, 'open ' + path)
         for number, message in fetch(client, '1:*', fields):
             key = (name, number)
@@ -138,7 +172,7 @@ def thread(client, folder, uid):
 
     pending = [(folder, uid)]
     if (folder, uid) not in links:
-        raise ValueError('Message not found. Check the folder and message number.')
+        raise missing_message(folder, uid)
     related = set()
     while pending:
         key = pending.pop()
@@ -184,12 +218,44 @@ def save_sent(config, message):
         return folder.strip('"')
 
 
+def submit(config, message):
+    # Only a disconnect during submission leaves acceptance uncertain.
+    submitting = accepted = False
+    try:
+        with smtplib.SMTP(config['hostname'], config.get('smtpPort', 587), timeout=15) as client:
+            client.login(config['email'], config['password'])
+            submitting = True
+            client.send_message(message)
+            accepted = True
+    except OSError as error:
+        if accepted:
+            return  # A failed QUIT does not undo a confirmed submission.
+        if isinstance(error, smtplib.SMTPRecipientsRefused):
+            if any(400 <= code < 500 for code, _ in error.recipients.values()):
+                raise MailError('The recipient mailbox is temporarily unavailable.',
+                                'No message was sent. Try again later.') from None
+            raise MailError('The server rejected the recipient address.',
+                            'Check the full address and confirm that the mailbox exists.') from None
+        if isinstance(error, smtplib.SMTPAuthenticationError):
+            raise MailError('The outgoing mail server rejected the mailbox login.',
+                            'Check the mailbox settings on this device before sending again.') from None
+        if isinstance(error, smtplib.SMTPResponseException):
+            if 400 <= error.smtp_code < 500:
+                raise MailError('The mail server temporarily refused the message.',
+                                'No message was sent. Try again later.') from None
+            raise MailError('The outgoing mail server rejected the message.',
+                            'Check the sender, recipient and message size before trying again.') from None
+        if submitting:
+            raise MailError('The connection failed before the server confirmed the send.',
+                            'The message may have been accepted. Check Sent and confirm with the recipient '
+                            'before resending. A missing sent copy does not prove failure.') from None
+        raise MailError('Could not connect to the outgoing mail service.',
+                        'No message was sent. Try again when the service is available.') from None
+
+
 def send(config, recipient, subject, body, parent=None, references=''):
-    recipient = address(recipient)
-    if recipient.rpartition('@')[2].lower() not in config['world_domains']:
-        raise ValueError('Choose an address hosted by a mail service in this world.')
-    if not body.strip():
-        raise ValueError('Email body must not be empty.')
+    recipient = recipient_address(config, recipient)
+    require_body(body)
     message = EmailMessage()
     message['From'] = config['email']
     message['To'] = recipient
@@ -200,15 +266,13 @@ def send(config, recipient, subject, body, parent=None, references=''):
         message['In-Reply-To'] = parent
         message['References'] = (references + ' ' + parent).strip()
     message.set_content(body)
-    with smtplib.SMTP(config['hostname'], config.get('smtpPort', 587), timeout=15) as client:
-        client.login(config['email'], config['password'])
-        client.send_message(message)
+    submit(config, message)
     result = {'sent': True, 'sender': config['email'], 'recipient': recipient, 'subject': subject}
     try:
         result.update(savedToSent=True, sentFolder=save_sent(config, message))
-    except (OSError, RuntimeError, imaplib.IMAP4.error) as error:
-        result.update(savedToSent=False, warning='SMTP accepted the message, but its Sent copy could not be saved (' +
-                      type(error).__name__ + '). Do not resend solely because filing failed.')
+    except (OSError, RuntimeError, ValueError, imaplib.IMAP4.error):
+        result.update(savedToSent=False, warning='The server accepted the message but the Sent copy could not '
+                      'be confirmed. Do not resend just to save a copy.')
     return result
 
 
@@ -231,7 +295,7 @@ def operate(command, args, config):
         uid = args['message']
         if command in ('mark', 'delete'):
             if not search(client, 'UID', str(uid)):
-                raise ValueError('Message not found. Check the folder and message number.')
+                raise missing_message(folder, uid)
             if command == 'mark':
                 return mark(client, uid, args['status'])
             trash = special_folder(client, 'Trash')
@@ -240,7 +304,7 @@ def operate(command, args, config):
             checked(client.uid('move', str(uid), trash), 'move message to Trash')
             return {'message': uid, 'movedTo': trash.strip('"')}
 
-        original = read_message(client, uid)
+        original = read_message(client, uid, folder)
         if command == 'read':
             result = contents(original)
             mark(client, uid, 'read')
@@ -256,7 +320,8 @@ def operate(command, args, config):
     target = original.get('To') if sent else original.get('Reply-To') or original.get('From')
     recipient = parseaddr(str(target or ''))[1]
     if not recipient:
-        raise ValueError('This message has no reply address.')
+        raise MailError('This message has no reply address.',
+                        'Use send with --to and a known email address instead.')
     subject = str(original.get('Subject', ''))
     if not subject.lower().startswith('re:'):
         subject = 'Re: ' + subject
@@ -264,13 +329,35 @@ def operate(command, args, config):
     return send(config, recipient, subject, args['body'], original.get('Message-ID'), references)
 
 
-def arguments():
-    parser = argparse.ArgumentParser(description='Use your mailbox.')
+class MailParser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse can include unparsed mail text in its errors. Only echo known field names.
+        if message.startswith('the following arguments are required: message'):
+            raise MailError('Missing message number.',
+                            "Use a number from 'scripts/email.py inbox' without #, as in 'scripts/email.py read 42'.")
+        if message.startswith('the following arguments are required:'):
+            reason = 'Missing required arguments' + message[message.index(':'):] + '.'
+        elif message.startswith('argument ') and message.endswith(': expected one argument'):
+            reason = 'A value is required for ' + message.split()[1].rstrip(':') + '.'
+        else:
+            reason = 'Unknown mail command or unexpected arguments.'
+        usage = ' '.join(self.format_usage().split()[1:]).replace(' [-h]', '')
+        raise MailError(reason, 'Check the command syntax. ' + usage)
+
+
+def number(value, field, maximum, hint):
+    if not re.fullmatch(r'[0-9]{1,10}', value) or not 1 <= int(value) <= maximum:
+        raise MailError(f'Invalid {field}.', hint)
+    return int(value)
+
+
+def command_parser():
+    parser = MailParser(prog='scripts/email.py', description='Use your mailbox.')
     commands = parser.add_subparsers(dest='command', required=True)
     for name in ('inbox', 'sent', 'search'):
         page = commands.add_parser(name)
-        page.add_argument('--limit', type=int, default=10)
-        page.add_argument('--before', type=int)
+        page.add_argument('--limit', default='10')
+        page.add_argument('--before')
         page.add_argument('--unread', action='store_true')
         if name == 'search':
             page.add_argument('--from', dest='sender')
@@ -281,31 +368,83 @@ def arguments():
     compose = commands.add_parser('send')
     compose.add_argument('--to', required=True)
     compose.add_argument('--subject', required=True)
-    compose.add_argument('--body', required=True)
+    compose.add_argument('--body', type=require_body, required=True)
     for name in ('read', 'thread', 'reply', 'forward', 'mark', 'delete'):
         action = commands.add_parser(name)
-        action.add_argument('message', type=int)
+        action.add_argument('message')
         action.add_argument('--sent', action='store_true', help='Use the message number from Sent.')
         if name == 'reply':
-            action.add_argument('--body', required=True)
+            action.add_argument('--body', type=require_body, required=True)
         elif name == 'forward':
             action.add_argument('--to', required=True)
             action.add_argument('--body', default='', help='Optional note above the forwarded text.')
         elif name == 'mark':
-            action.add_argument('status', choices=['read', 'unread'])
-    args = vars(parser.parse_args())
-    return args.pop('command'), args
+            action.add_argument('status', metavar='{read,unread}')
+    return parser, commands.choices
+
+
+def validate(command, args, config):
+    if 'message' in args:
+        args['message'] = number(args['message'], 'message number', 4294967295,
+                                 'Use a positive number without #, as in scripts/email.py read 42.')
+    if 'limit' in args:
+        args['limit'] = number(args['limit'], '--limit', 100, 'Choose a page size from 1 to 100, such as --limit 10.')
+    if args.get('before') is not None:
+        args['before'] = number(args['before'], '--before', 4294967295,
+                                'Use the positive nextBefore number from the previous page, such as --before 42.')
+    if command == 'mark' and args['status'] not in ('read', 'unread'):
+        raise MailError('Unknown read status.', 'Use scripts/email.py mark 42 read or mark 42 unread.')
+    if command == 'search':
+        for field, option in (('sender', '--from'), ('to', '--to')):
+            if args[field] is not None:
+                args[field] = address(args[field], option)
+    if command in ('send', 'forward'):
+        args['to'] = recipient_address(config, args['to'])
+    if command == 'send' and re.search(r'[\r\n]', args['subject']):
+        raise MailError('The subject contains a line break.', 'Keep --subject on one line and put details in --body.')
+
+
+def mailbox_error(error, command, args):
+    if isinstance(error, MailError):
+        return error
+    if isinstance(error, (OSError, imaplib.IMAP4.abort)):
+        if command in ('mark', 'delete'):
+            folder = 'sent' if args['sent'] else 'inbox'
+            return MailError('The mailbox change could not be confirmed.',
+                             f"Run 'scripts/email.py {folder}' and check the message before repeating the action.")
+        return MailError('The mail server did not respond or the connection was interrupted.',
+                         'Try again later when the mail service is available.')
+    if isinstance(error, imaplib.IMAP4.error):
+        return MailError('The mail server rejected the mailbox request.',
+                         'Check that the mailbox is accessible on this device.')
+    return MailError('The mail operation could not be completed.',
+                     'Check the mailbox state before repeating the operation.')
 
 
 def main():
-    command, args = arguments()
-    settings = device_settings()
+    parser, commands = command_parser()
+    command = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in commands else 'command'
+    settings = None
+    try:
+        parsed, extra = parser.parse_known_args()
+        if extra:
+            commands[parsed.command].error('unexpected arguments')
+        args = vars(parsed)
+        command = args.pop('command')
+        settings = device_settings()
+        account = settings.get('persona', {}).get('accounts', {}).get('email')
+        config = mailbox(settings.get('tool_config', {}).get('email', {}), account)
+        validate(command, args, config)
+    except MailError as error:
+        # Never copy malformed arguments or unparsed mail text into the Monitor.
+        observation = Observation(settings or device_settings(), 'email.' + command, {})
+        return observation.failure(error, hint=error.hint)
     observation = Observation(settings, 'email.' + command, args)
     try:
-        config = mailbox(settings['tool_config']['email'], settings['persona']['accounts']['email'])
         result = operate(command, args, config)
     except Exception as error:
-        return observation.failure(error)
+        problem = mailbox_error(error, command, args)
+        return observation.failure(problem, hint=problem.hint)
     return observation.success(result, show_verification_codes=command == 'read')
 
 

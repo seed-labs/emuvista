@@ -59,8 +59,10 @@ class Observation:
         print(json.dumps(output, ensure_ascii=False, allow_nan=False))
         return 0
 
-    def failure(self, error):
+    def failure(self, error, *, hint=None):
         result = error.result if isinstance(error, ToolOutcomeError) else {'error': str(error)}
+        if hint:
+            result = {**result, 'hint': hint}
         status = 'denied' if isinstance(error, PermissionError) or result.get('outcome') == 'rejected' else 'error'
         self._record('tool_failed', status=status, error=str(error), result=result,
                      duration_ms=round((monotonic() - self._started) * 1000))

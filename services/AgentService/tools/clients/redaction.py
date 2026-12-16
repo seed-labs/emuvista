@@ -29,7 +29,8 @@ class Redactor:
             return '[truncated]'
         if isinstance(value, dict):
             private = r'password|secret|token|api.?key|otp|^authorization$|authorization.?code'
-            if not show_verification_codes and 'subject' in value:
+            # Reply and forward arguments can contain mail text without a subject.
+            if not show_verification_codes and ('subject' in value or 'body' in value):
                 text = ' '.join(str(value.get(k, '')) for k in ('subject', 'preview', 'body'))
                 if re.search(r'(?i)verification|one.time|security code|passcode|\botp\b|验证码|动态码', text):
                     private += r'|^(subject|preview|body)$'

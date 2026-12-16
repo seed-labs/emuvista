@@ -42,7 +42,9 @@ Open verification mail with `read` and use codes only in the app where you reque
 them. Never forward or quote them.
 
 If `sent` is true, the server accepted the message. Do not resend just because
-`savedToSent` is false.
+`savedToSent` is false. If sending was interrupted before confirmation, check Sent
+and confirm with the recipient before sending again. A missing copy alone does
+not mean the message failed.
 
 ### Manage mail
 
@@ -53,3 +55,9 @@ scripts/email.py delete 42
 ```
 
 Delete moves only the selected message to Trash. Other messages in the conversation stay in place.
+
+### Recover from errors
+
+Failed commands return `error` and `hint`. Use the hint to correct the input or
+check the mailbox before repeating an action. If the mail service is offline,
+wait until it is available. Run `scripts/email.py COMMAND --help` for syntax.
