@@ -13,8 +13,13 @@ Agents run inside the simulated network and interact with world services through
 
 [H99](examples/H99_virtual_world/) combines email, payment, banks, a marketplace,
 domain registration with DNS hosting, cloud storage, chat and stocks.
-[H98](examples/H98_virtual_company/) deploys company applications on H00's AS164
-campus, starting with CloudDriveService. See the [company software research](docs/virtual-company-research.md).
+
+[H01](examples/H01_mini_internet_with_company/) adds a public site, VPN and segmented
+company network to the mini Internet. [H98](examples/H98_virtual_company/) extends
+that network with two data centers, a branch office, a standalone wallet and
+employee applications. Start with the [business workflows](examples/H98_virtual_company/README.md#try-the-business-workflows)
+to follow a payment, refund or job application across systems.
+
 [E99](experiments/E99_virtual_world_with_agents/) adds five agents using a replaceable LangChain
 adapter and per-agent tool permissions. Fill the experiment .env with your LLM API.
 

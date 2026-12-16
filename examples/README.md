@@ -15,9 +15,13 @@ emu = build_emulator()
 [H99_virtual_world](H99_virtual_world/) combines email, payment, banks, a marketplace, domains, cloud storage, chat and stocks.
 [E99](../experiments/E99_virtual_world_with_agents/) adds five agents to H99.
 
-[H98_virtual_company](H98_virtual_company/) deploys company applications on H00's
-AS164 campus. It currently reuses CloudDriveService, with separate application,
-database, and object-storage nodes.
+[H01_mini_internet_with_company](H01_mini_internet_with_company/) adds the segmented
+company campus, public site, and VPN to the mini Internet.
+
+[H98_virtual_company](H98_virtual_company/) builds the full company on H01,
+including public services, a wallet, a partner bank and employee applications.
+Launch H98 directly for the [business workflows](H98_virtual_company/README.md#try-the-business-workflows).
+It includes the network and generates its own demo accounts.
 
 [H23_shop_service](H23_shop_service/) demonstrates multi-vendor shopping with Payment balance and bank-card checkout.
 
