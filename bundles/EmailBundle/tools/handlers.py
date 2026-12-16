@@ -9,6 +9,7 @@ def inbox(arguments, context):
 
 
 def send(arguments, context):
-    if arguments['recipient'] not in context.knowledge['emails']:
+    config = configuration(context)
+    if arguments['recipient'] != config['email'] and arguments['recipient'] not in context.knowledge['emails']:
         raise ValueError('recipient is not in the world directory')
-    return send_message(arguments, configuration(context))
+    return send_message(arguments, config)

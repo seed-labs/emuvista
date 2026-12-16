@@ -73,6 +73,7 @@ class ShopServer(Server):
 
     def getAgentTools(self):
         return {'name': 'shop', 'source': Path(__file__).parent / 'tools',
+                'notifications': {'entrypoint': 'notifications.mjs'},
                 'configuration': {self._name: {'name': 'Town Marketplace', 'url': self.getURL()}}}
 
     def configure(self, node):

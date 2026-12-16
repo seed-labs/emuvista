@@ -6,6 +6,7 @@ description: Check a wallet, transfer funds, see linked cards, or pay from a lin
 Run `scripts/payment.py COMMAND --args -` from this Skill directory.
 Pass a JSON object with your payment `email`, `password`, and `group` to stdin.
 Supply `instance` if you need to select a different payment service.
+The recipient must resolve to a different wallet account, even if you own both.
 
 | Command | Additional inputs |
 | --- | --- |

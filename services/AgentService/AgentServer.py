@@ -155,6 +155,8 @@ class DshAgentServer(AgentServer):
             f'Path(getsitepackages()[0], "emuvista.pth").write_text({ROOT!r} + "\\n")']))
         for path in (Path(__file__).parent / 'tools/clients').glob('*.py'):
             node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
+        node.importFile(str(Path(__file__).parent / 'tools/clients/notifications.mjs'),
+                        ROOT + '/packages/notifications.mjs')
         requirements = []
         npm_requirements = []
         for name in config['skills']:

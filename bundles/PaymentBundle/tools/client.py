@@ -51,4 +51,6 @@ def recipient_id(config, email):
     account = config['recipients'].get(email)
     if not account:
         raise ValueError('Recipient is not in the world directory')
+    if account == config['account']:
+        raise ValueError('Choose a different destination account')
     return account

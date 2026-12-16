@@ -71,6 +71,7 @@ class FossBillingRegistrarServer(Server):
         self._name = 'domains'
         self._hostname = None
         self._configuration = None
+        self._email = None
         self._payment = None
         self._state_path = None
         self._merchant_secret = secrets.token_urlsafe(32)
@@ -104,6 +105,10 @@ class FossBillingRegistrarServer(Server):
 
     def getURL(self):
         return 'http://' + self._hostname + ':8080'
+
+    def connectEmail(self, provider):
+        self._email = provider
+        return self
 
     def connectPayment(self, payment, group='SEED'):
         """Record a Payment merchant partnership without linking customer cards."""
@@ -234,6 +239,8 @@ class FossBillingRegistrarServer(Server):
         if self._dns_hosting is not None:
             self._installDnsHosting(node)
             self._settings['dns_hosting'] = True
+        if self._email:
+            self._settings['mail'] = self._email.getMailConnection(self._configuration['sender'])
         self._settings['forwarded_port'] = self._forwarded_port
         self._installConfiguration(node)
         if self._payment is not None:

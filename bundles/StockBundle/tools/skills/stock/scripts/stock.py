@@ -2,6 +2,7 @@
 """Use your account at the simulated stock exchange."""
 
 from functools import partial
+from pathlib import Path
 import re
 from urllib.parse import quote
 
@@ -106,6 +107,8 @@ def main():
     observation = Observation(settings, 'stock.' + operation, arguments)
     try:
         result = stock_operation(operation, arguments, settings)
+        if operation in ('verify_email', 'login'):
+            (Path(settings['framework']['state_directory']).parent / 'stock.ready').touch()
     except Exception as error:
         return observation.failure(error)
     return observation.success(result)

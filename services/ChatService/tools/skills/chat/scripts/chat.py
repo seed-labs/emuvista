@@ -4,6 +4,7 @@
 import base64
 from contextlib import contextmanager
 import json
+from pathlib import Path
 import re
 import uuid
 from urllib.parse import urlencode
@@ -140,6 +141,8 @@ def main():
         if operation == 'register':
             account['name'] = arguments['name']
         result = COMMANDS[operation](arguments, provider, account)
+        if operation == 'register':
+            (Path(settings['framework']['state_directory']).parent / 'chat.ready').touch()
     except Exception as error:
         return observation.failure(error)
     return observation.success(result)

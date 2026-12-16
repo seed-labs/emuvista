@@ -897,6 +897,28 @@ def list_orders(account: dict = Depends(authenticated_account)) -> list[OrderRes
     return [_order_response(row) for row in rows]
 
 
+@app.get("/api/v1/activity")
+def account_activity(account: dict = Depends(authenticated_account)) -> dict:
+    """Recent personal execution and deposit updates. Reading never initiates a trade or bank debit."""
+    with connection() as conn:
+        orders = conn.execute(
+            """SELECT id, client_order_id, symbol, side, quantity, filled_quantity, status
+               FROM stock_orders WHERE account_id = %s ORDER BY updated_at DESC LIMIT 100""",
+            (account["id"],),
+        ).fetchall()
+        purchases = conn.execute(
+            """SELECT client_order_id, symbol, quantity FROM stock_system_purchases
+               WHERE account_id = %s ORDER BY created_at DESC LIMIT 100""",
+            (account["id"],),
+        ).fetchall()
+        deposits = conn.execute(
+            """SELECT id, amount, currency, status FROM stock_cash_deposits
+               WHERE account_id = %s ORDER BY updated_at DESC LIMIT 100""",
+            (account["id"],),
+        ).fetchall()
+    return {"orders": orders, "purchases": purchases, "deposits": deposits}
+
+
 @app.get("/api/v1/market/{symbol}")
 def market_view(symbol: str) -> dict[str, object]:
     symbol = symbol.upper()

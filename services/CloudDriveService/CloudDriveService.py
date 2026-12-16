@@ -157,6 +157,7 @@ class CloudDriveService(Service):
         return {
             'name': 'cloud',
             'source': Path(__file__).parent / 'tools',
+            'notifications': {'entrypoint': 'notifications.mjs'},
             'configuration': {
                 vnode: {'url': server.getURL()}
                 for vnode, server in self._drives.items()

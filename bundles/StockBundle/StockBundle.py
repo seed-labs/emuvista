@@ -179,6 +179,7 @@ class StockBundle(ContainerBundle):
         return {
             "name": "stock",
             "source": Path(__file__).parent / "tools",
+            'notifications': {'entrypoint': 'notifications.mjs'},
             "configuration": {
                 self._name: {
                     "name": "Stock Market",

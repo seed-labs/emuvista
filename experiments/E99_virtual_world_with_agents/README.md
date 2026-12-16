@@ -197,6 +197,24 @@ current session. The resident stays idle between notifications and reminders.
 Reminders use the container clock, which currently runs in sync with ClockServer.
 The simulation clock is included in each decision's system prompt.
 
+### DSH notifications
+
+| Source | What the resident can notice |
+| --- | --- |
+| Email | Incoming messages, including self-addressed mail, replies and delivery reports. |
+| Chat | Incoming private messages after registration. Messages in a short burst share a preview. |
+| Payment | Incoming and outgoing wallet or card payments, failed outgoing payments, linked and unlinked cards. |
+| Shop | New sales, payment confirmations, cancellations, refunds, failed orders and available downloads. Buyers receive one reminder if an order stays pending for 15 simulated minutes after first observation. |
+| Bank | Banks email configured customers about new accounts and posted deposits or withdrawals, including card debits. |
+| Cloud | Incoming shares, permission changes and removed access. |
+| Stock | Partial and complete fills, cancellations, rejections, system purchases and deposit decisions after email verification. Rebuild the Stock API image for the activity endpoint. |
+| Domains | The registrar uses its own email templates and mail queue when Email is installed. |
+
+Mail and chat use live connections. Other receivers check account changes every
+20–30 seconds and can miss intermediate states. Initial snapshots skip historical
+transactions. With `--state`, receivers retain their cursors across restarts.
+Notifications give residents information. They decide whether to act.
+
 DeepSeek Harness loads service Skills and runs their scripts with its Bash tool.
 LangChain uses its existing Python tool interface, `life.rest`, and SQLite checkpoints.
 

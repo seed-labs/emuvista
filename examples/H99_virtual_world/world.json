@@ -133,9 +133,13 @@
       ],
       "price": "11.99",
       "currency": "USD",
-      "paymentAccount": "domains@mail.com"
+      "paymentAccount": "domains@mail.com",
+      "sender": "domains@mail.com"
     },
     "connections": {
+      "email": [
+        "email"
+      ],
       "payment": [
         "payment"
       ]

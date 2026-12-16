@@ -46,7 +46,8 @@ def main():
         account = {key: arguments[key] for key in ('email', 'password', 'instance') if key in arguments}
         config = mailbox(settings['tool_config']['email'], account)
         contacts = settings['persona'].get('knowledge', {}).get('emails')
-        if operation == 'send' and contacts is not None and arguments['recipient'] not in contacts:
+        if (operation == 'send' and contacts is not None and arguments['recipient'] != config['email']
+                and arguments['recipient'] not in contacts):
             raise ValueError('recipient is not in the world directory')
         result = list(reversed(messages(config))) if operation == 'inbox' else send(arguments, config)
     except Exception as error:

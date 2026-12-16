@@ -14,7 +14,8 @@ DSH_RESIDENT_INSTRUCTIONS = (
 
 DshAgentFileTemplates: Dict[str, str] = {}
 
-DshAgentFileTemplates['main.mjs'] = r'''import { randomUUID } from 'node:crypto';
+DshAgentFileTemplates['main.mjs'] = r'''import { receiver } from '../packages/notifications.mjs';
+import { randomUUID } from 'node:crypto';
 import { addAbortListener } from 'node:events';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -51,9 +52,10 @@ async function main() {
                 || (event_id !== undefined && typeof event_id !== 'string')) {
                 throw new TypeError('A notification requires source, type and text');
             }
+            text = redact(text.replace(/\s+/g, ' ')).slice(0, 320);
             const messageId = await client.prompt(sessionId, [{type: 'text',
                 text: '[Device notification]\n' + JSON.stringify({source, type, text, event_id})}]);
-            emit('device_notification', {source, type, event_id, message_id: messageId});
+            emit('device_notification', {source, type, text, event_id, message_id: messageId});
             return messageId;
         };
 
@@ -114,9 +116,13 @@ async function listen(source, entrypoint, notify, signal) {
     };
     try {
         const location = pathToFileURL(join(config.root, 'packages', source, entrypoint));
-        const receiver = await import(location.href);
-        await receiver.listen({account: config.persona.accounts?.[source], providers: config.tool_config[source],
-            notify, reportError, signal});
+        const {listen} = await import(location.href);
+        const account = config.persona.accounts?.[source];
+        if (!account) return;
+        const directory = join(config.framework.state_directory, '..');
+        await listen({...receiver({source, directory, notify, reportError, signal}),
+            account, email: account.email ?? config.persona.email, clock: config.clock,
+            providers: config.tool_config[source]});
     } catch (error) {
         reportError(error);
     }

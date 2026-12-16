@@ -29,7 +29,7 @@ DEFAULT_IMAGES = {
     'gateway': 'nginx:stable-alpine',
 }
 ROLES = ('gateway', 'core', 'core-db', 'bff', 'bff-db', 'frontend',
-         'redis', 'initialize', 'staff')
+         'redis', 'initialize', 'staff', 'alerts')
 
 
 class BankBundle(ContainerBundle):
@@ -334,6 +334,7 @@ class BankBundle(ContainerBundle):
         cfg.mkdir(parents=True, mode=0o700)
         source = Path(__file__).parent
         shutil.copy2(source / 'initialize.py', cfg / 'initialize.py')
+        shutil.copy2(source / 'alerts.py', cfg / 'alerts.py')
         state = self._state_path or Path(tempfile.mkdtemp(prefix='seedemu-bank-'))
         if state == Path.cwd() or Path.cwd() in state.parents:
             raise ValueError('bank state must be outside compiler output')
@@ -343,12 +344,13 @@ class BankBundle(ContainerBundle):
         if not credentials.exists():
             credentials.write_text(json.dumps(key) + '\n')
             credentials.chmod(0o600)
-        identity = {'addresses': self._addresses, 'initial': self._initial, 'email': dict(self._mail),
+        identity = {'addresses': {k: v for k, v in self._addresses.items() if k != 'alerts'},
+                    'initial': self._initial, 'email': dict(self._mail),
                     'mailboxes': self._mailboxes, 'resolver': self._resolver}
         stamp = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         # Adding the staff frontend does not change existing bank accounts or data.
         legacy_identity = {**identity, 'addresses': {role: address for role,
-                                                     address in self._addresses.items() if role != 'staff'}}
+                                                     address in identity['addresses'].items() if role != 'staff'}}
         legacy_stamp = hashlib.sha256(json.dumps(
             legacy_identity, sort_keys=True).encode()).hexdigest()
         if (state / 'configuration.sha256').exists() and (state / 'configuration.sha256').read_text() not in (stamp, legacy_stamp):
@@ -368,7 +370,8 @@ class BankBundle(ContainerBundle):
         shutil.copy2(cfg / 'jwt.pem', state / 'jwt.pem')
         url = lambda role, port: f'http://{self.getAddress(role)}:{port}'
         api = self.getAPIConnection()
-        configuration = {'initial': self._initial, 'coreURL': url('core', 8080) + '/fineract-provider/api/v1',
+        configuration = {'initial': self._initial, 'bankName': self._display_name,
+                         'coreURL': url('core', 8080) + '/fineract-provider/api/v1',
                          'coreUsername': api['username'], 'corePassword': api['password'], 'bffURL': url('bff', 8080),
                          'mail': dict(self._mail), 'mailboxes': self._mailboxes}
         (cfg / 'config.json').write_text(json.dumps(configuration, indent=2) + '\n')
@@ -516,6 +519,11 @@ http {{
         for dependency in self._mail_dependencies:
             v['depends_on'][dependency] = {'condition': 'service_completed_successfully'}
         volume(v, 'initialization', '/bank-state')
+        alerts = create('alerts', images['runtime'], ['python3', '-u', '/bank/alerts.py'],
+                        healthcheck={'disable': True})
+        alerts['depends_on'] = {self.getContainer('initialize').getHostname(): {
+            'condition': 'service_completed_successfully'}}
+        volume(alerts, 'initialization', '/bank-state')
         v = create('gateway', images['gateway'], ['/docker-entrypoint.sh', 'nginx', '-c', '/bank/nginx.conf', '-g', 'daemon off;'],
                    deps=['frontend', 'bff'], healthcheck=health('wget -q --spider http://127.0.0.1/healthz'))
         v['depends_on'][self.getContainer('initialize').getHostname()] = {
