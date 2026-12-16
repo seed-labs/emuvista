@@ -242,7 +242,7 @@ def summarize(metadata, container, observation=None, error=None):
             rest_reason, wake_at = event.get('reason', ''), event.get('wake_at')
         if event.get('message'):
             reply = event['message']
-        if kind in ('round_failed', 'moment_failed', 'run_failed') or event.get('error'):
+        if kind in ('round_failed', 'moment_failed', 'run_failed') or (event.get('error') and kind != 'notification_failed'):
             last_error = event.get('error', 'Agent execution failed')
         if kind == 'run_failed' or event.get('status') == 'failed':
             terminal = 'failed'

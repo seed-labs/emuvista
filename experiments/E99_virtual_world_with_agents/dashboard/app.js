@@ -342,6 +342,38 @@ function renderDetails() {
   }));
   if (!events.length) $('events').append(node('p','task','Execution events will appear here.'));
 }
+function renderNotifications() {
+  const rows = [];
+  for (const agent of state.agents) {
+    for (const [index, event] of agent.events.entries()) {
+      if (!['device_notification', 'reminder_received', 'notification_failed'].includes(event.event)
+          || event.source === 'device') continue;
+      const failure = event.event === 'notification_failed';
+      const source = systemNames[event.source] || event.source;
+      const item = node('article', 'business-event');
+      const heading = node('div', 'business-event-heading');
+      heading.append(node('strong', '', title(agent.name) + ' · ' + source),
+        node('small', 'business-meta', clock(event.timestamp)));
+      item.append(heading, node('p', failure ? 'business-error' : 'business-text',
+        event.text || event.error || (event.type || event.event).replaceAll('_', ' ')));
+      if (!failure) {
+        // Multiple notifications can arrive in one turn. Report temporal order only.
+        const subsequent = agent.events.slice(index + 1);
+        const wake = subsequent.find(e => e.event === 'waking');
+        const call = subsequent.find(e => e.event === 'tool_started');
+        const details = [(event.type || 'reminder').replaceAll('_', ' ')];
+        if (wake) details.push('Next turn ' + clock(wake.timestamp));
+        if (call) details.push('Next tool ' + call.tool + ' · ' + clock(call.timestamp));
+        item.append(node('small', 'business-meta', details.join(' · ')));
+      }
+      rows.push({item, time: event.timestamp || ''});
+    }
+  }
+  $('notification-count').textContent = rows.length + ' events';
+  feed('notifications', rows.sort((a, b) => b.time.localeCompare(a.time)).map(row => row.item),
+    'No device notifications in the current log window.');
+}
+
 function renderSales() {
   const unique=new Map();
   for(const agent of state.agents){
@@ -376,7 +408,7 @@ function render() {
   $('updated').textContent=state.updated?'Updated '+clock(state.updated):'Waiting for an observation';
   $('error-banner').classList.toggle('hidden',!state.error);$('error-banner').textContent=state.error||'';
   $('legacy-banner').classList.toggle('hidden',!state.agents.some(a=>a.events.length&&!a.detailed_events));
-  renderCards();renderSystems();renderCalls();renderDetails();renderSales();renderChat();renderCloud();renderStock();
+  renderCards();renderSystems();renderCalls();renderDetails();renderNotifications();renderSales();renderChat();renderCloud();renderStock();
   renderResources();
 }
 $('resource-sort').addEventListener('change', renderResources);

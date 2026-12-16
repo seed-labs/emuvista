@@ -122,6 +122,10 @@ From `experiments/E99_virtual_world_with_agents`, start the observer:
 python3 monitor.py
 ```
 
+**Device notifications** shows the resident, source, delivery time and preview.
+It also shows the next observed turn and tool call. Several notifications can
+arrive during one turn, so this sequence alone cannot explain a decision.
+
 Open **http://localhost:8090** to see current intentions, thinking, tool calls,
 rest periods, wake times, reflections and failures. **Container resources**
 shows the project's combined CPU and memory usage and a per-container table
