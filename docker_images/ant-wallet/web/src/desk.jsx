@@ -1,8 +1,9 @@
+import Office from './office';
 import React, {useState, useEffect} from 'react';
 import {Alert, Button, Form, Input, Menu, Modal, Popconfirm, Space, Statistic, Table, Tag} from 'antd';
 import {AuditOutlined, CheckSquareOutlined, CodeOutlined, CustomerServiceOutlined, DashboardOutlined,
   FundProjectionScreenOutlined, ReloadOutlined, SafetyOutlined, ShopOutlined, TransactionOutlined} from '@ant-design/icons';
-import {Brand, Status, kinds, money, mount, useService, when} from './shared';
+import {StaffActions, Brand, Status, kinds, money, mount, party, useService, when} from './shared';
 
 const sections = [
   ['home','运营概览',DashboardOutlined], ['stores','商户与授权',ShopOutlined],
@@ -71,7 +72,7 @@ function Desk() {
     return <Space>{button(key==='refund'?'同意退款':'复核放行',key,{id:p.id,approve:true},true)}
       {button('拒绝',key,{id:p.id,approve:false},true)}</Space>;
   }
-  const paycols=[time,col('收支双方','payer',(v,r)=>names[v]+' → '+names[r.payee]),col('类型','kind',v=>kinds[v]),
+  const paycols=[time,col('收支双方','payer',(v,r)=>party(names,v)+' → '+party(names,r.payee)),col('类型','kind',v=>kinds[v]),
     amount,status,col('事由','description'),col('处理','id',(_,r)=>decide(r)),number,col('原交易','original')];
   function page() {
     switch(section) {
@@ -85,7 +86,7 @@ function Desk() {
         col('签约服务商','provider'),col('授权范围','scope'),col('ERP 客户','customer'),col('审核意见','note'),
         col('操作','id',(_,s)=>review(s,false))]);
       case 'apps': return <>
-        <p>核对签约信息与应用用途。通过后小程序将出现在个人钱包中。<a href="https://developers.company.com:9443/publisher">API 发布管理 ↗</a></p>
+        <p>核对签约信息与应用用途。通过后小程序将出现在个人钱包中。<a href="https://developers.alipay.com:9443/publisher">API 发布管理 ↗</a></p>
         {table(stores,[col('商家','name'),col('小程序','app'),col('应用状态','app_status',v=><Status value={v}/>),
           col('审核意见','note'),col('操作','id',(_,s)=>review(s,true))])}
       </>;
@@ -106,7 +107,7 @@ function Desk() {
         <h2>交易明细</h2>{table(payments.filter(p=>p.status==='paid'),[col('批次','batch'),col('账本回执','receipt'),amount,number,time])}
       </> : null;
       case 'support': return can('support') ? <>
-        <p>咨询自动生成 GLPI 工单，回复将同步到客户钱包。<a href="http://helpdesk.company.com/">工单台 ↗</a></p>
+        <p>咨询自动生成 GLPI 工单，回复将同步到客户钱包。<a href="http://helpdesk.alipay.com/">工单台 ↗</a></p>
         {table(cases,[col('工单','id'),time,col('客户','owner',v=>names[v]),col('问题','message'),
           col('处理结果','reply'),col('经办人','handler'),col('处理','id',(ticket,c)=>c.reply?'已解决':
             <Button onClick={()=>open({title:'回复并解决',key:'support',body:{ticket},field:'reply'})}>回复</Button>),
@@ -117,8 +118,8 @@ function Desk() {
     }
   }
   return <main className="desk">
-    <header><Brand desk/><Space><a href="http://portal.company.com/">员工门户</a>
-      <Tag>{data.actor.toUpperCase()}</Tag><Button icon={<ReloadOutlined/>} onClick={refresh}>刷新</Button></Space></header>
+    <header><Brand desk/><Space><a href="/office">员工工作台</a><a href="http://portal.alipay.com/">员工门户</a>
+      <Tag>{data.actor.toUpperCase()}</Tag><Button icon={<ReloadOutlined/>} onClick={refresh}>刷新</Button><StaffActions actor={data.actor}/></Space></header>
     <div className="workspace">
       <Menu selectedKeys={[section]} mode="inline" onClick={({key})=>location.hash=key}
         items={sections.map(([key,label,Icon])=>({key,label,icon:<Icon/>}))}/>
@@ -137,4 +138,4 @@ function Desk() {
     </Modal>
   </main>
 }
-mount(Desk);
+mount(location.pathname === '/office' ? Office : Desk);

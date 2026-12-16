@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "build": "esbuild src/wallet.jsx src/desk.jsx --bundle --minify --splitting --format=esm --outdir=dist --target=es2020 --legal-comments=external"
+    "build": "esbuild src/wallet.jsx src/desk.jsx src/visitor.jsx --bundle --minify --splitting --format=esm --outdir=dist --target=es2020 --legal-comments=external"
   },
   "dependencies": {
     "@ant-design/icons": "5.6.1",
