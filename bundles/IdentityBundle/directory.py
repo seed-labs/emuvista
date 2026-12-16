@@ -37,6 +37,12 @@ def main():
                             **profile(person), 'credentials': [{'type': 'password',
                                 'value': 'EmployeeDemo123!', 'temporary': True}],
                         }, token)
+                    for realm in configuration.get('staff_apps', {}):
+                        url = '/admin/realms/' + realm + '/users'
+                        local = request('GET', url + '?' + urlencode({
+                            'username': identifier.lower(), 'exact': 'true'}), token=token)
+                        if local:
+                            request('PUT', url + '/' + local[0]['id'], profile(person), token)
                     previous['people'][identifier] = person
                     print('Synchronized identity ' + identifier, flush=True)
             state_path.write_text(json.dumps(previous, indent=2))
