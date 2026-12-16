@@ -4,7 +4,6 @@
 import argparse
 from ipaddress import IPv4Network
 from pathlib import Path
-from string import Template
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -15,10 +14,11 @@ from seedemu.compiler import Docker, Platform
 from seedemu.containerBundle import InternetMap
 
 from examples.H00_mini_internet import DNS_RESOLVER, build_emulator as build_internet, host_zone
+from examples.H01_mini_internet_with_company.sites import COMPANY_DOMAIN, install_sites
 from examples.H01_mini_internet_with_company.vpn import install_vpn
+from examples.H01_mini_internet_with_company.campus import EXTRA_LANS, connect_sites
 
 COMPANY_ASN = 164
-COMPANY_DOMAIN = 'company.com'
 EXTERNAL_ASN = 163
 ZONES = {
     'edge_link': IPv4Network('10.164.2.0/29'),
@@ -41,11 +41,15 @@ ZONE_NAMES = {
 }
 
 
+def subnet(zone):
+    return ZONES[zone] if zone in ZONES else IPv4Network(EXTRA_LANS[zone][1])
+
+
 def address(zone, offset):
-    return str(ZONES[zone][offset])
+    return str(subnet(zone)[offset])
 
 
-def _firewall(node, rules, local_rules=(), source_nat=()):
+def _firewall(node, rules, local_rules=(), source_nat=(), sources=None):
     node.addSoftware('iptables')
     firewall = [
         '*filter',
@@ -55,6 +59,7 @@ def _firewall(node, rules, local_rules=(), source_nat=()):
         '-A INPUT -i lo -j ACCEPT',
         '-A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT',
         *(f'-A INPUT {rule} -j ACCEPT' for rule in local_rules),
+        *(f'-A FORWARD -i {lan} ! -s {net} -j DROP' for lan, net in (sources or {}).items()),
         '-A FORWARD -m conntrack --ctstate INVALID -j DROP',
         '-A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT',
         *(f'-A FORWARD {rule} -j ACCEPT' for rule in rules),
@@ -80,69 +85,40 @@ def _dns_traffic(source):
             for protocol in ('udp', 'tcp')]
 
 
-def _site(website, host_port, wallet):
-    website.addSoftware('nginx')
-    wallet_proxy = ''
-    if wallet:
-        wallet_proxy = f"""
-    location = /wallet {{ return 302 /wallet/; }}
-    location /wallet/ {{
-        proxy_pass http://{wallet}:8090/;
-        proxy_read_timeout 90s;
-        client_max_body_size 16k;
-    }}
-"""
-    config = """server {
-    listen 80 default_server;
-    server_name _;
-    absolute_redirect off;
-    root /srv/company-public;
-    index index.html;
-    location = /jobs { return 302 /jobs/; }
-    location / { try_files $uri $uri/ =404; }
-""" + wallet_proxy + "}\n"
-    website.setFile('/etc/nginx/sites-enabled/default', config)
-    public = HERE / 'public'
-    layout = Template((public / 'layout.html').read_text())
-    pages = {'/': '集团首页', '/alipay/': '个人服务', '/merchant/': '商家平台',
-             '/open/': '开放平台', '/partner/': '服务商', '/help/': '服务大厅',
-             '/models/': '蚂蚁数科', '/jobs/': '招聘'}
-    for path, title in pages.items():
-        navigation = ''.join(
-            f'<a href="{url}"' + (' aria-current="page"' if url == path else '') + f'>{label}</a>'
-            for url, label in pages.items())
-        content = (public / path.strip('/') / 'index.html').read_text()
-        if wallet:
-            navigation += '<a href="/wallet/">体验钱包</a>'
-        website.setFile(f'/srv/company-public{path}index.html',
-                        layout.substitute(title=title, navigation=navigation, content=content))
-    website.setFile('/srv/company-public/site.css', (public / 'site.css').read_text())
-    website.appendStartCommand('nginx', isPostConfigCommand=True)
-    if host_port is not None:
-        website.addPort(f'127.0.0.1:{host_port}', 80)
-
-
-def build_emulator(*, public_port=None, application_rules=(), wallet=None):
+def build_emulator(*, public_port=None, application_rules=(), wallet=None, multisite=False):
     """Return H00 with a company AS and optional service-specific core rules."""
     emu = build_internet(internet_egress=False)
     base = emu.getLayer('Base')
     company = base.getAutonomousSystem(COMPANY_ASN)
     external = base.getAutonomousSystem(EXTERNAL_ASN)
     ospf = emu.getLayer('Ospf')
-    ospf.maskAsn(COMPANY_ASN)
+    zones = ZONES.copy()
+    labels = ZONE_NAMES.copy()
+    apps = ['applications']
+    offices = ['office']
+    if multisite:
+        for lan, (title, prefix) in EXTRA_LANS.items():
+            zones[lan] = IPv4Network(prefix)
+            labels[lan] = title
+        apps.append('collaboration')
+        offices.append('branch')
+    else:
+        ospf.maskAsn(COMPANY_ASN)
+    clients = apps + offices + ['management']
     emu.getLayer('Ibgp').maskAsn(COMPANY_ASN)
 
     edge = company.getRouter('router0').setDisplayName('Company Boundary Firewall')
     core = company.createRouter('core').setDisplayName('Company Zone Firewall')
-    for name, subnet in ZONES.items():
-        company.createNetwork(name, prefix=str(subnet)).setDisplayName(ZONE_NAMES[name])
+    for name, subnet in zones.items():
+        company.createNetwork(name, prefix=str(subnet)).setDisplayName(labels[name])
     edge.joinNetwork('edge_link', address=address('edge_link', 2))
     core.joinNetwork('edge_link', address=address('edge_link', 3))
     for zone in ('dmz', 'remote_access'):
         edge.joinNetwork(zone, address=address(zone, 254))
-    for zone in ('applications', 'data', 'management', 'office'):
-        core.joinNetwork(zone, address=address(zone, 254))
-        edge.appendStartCommand(f'ip route replace {ZONES[zone]} via {address("edge_link", 3)}',
+    for zone in clients + ['data'] + (['records'] if multisite else []):
+        if not multisite:
+            core.joinNetwork(zone, address=address(zone, 254))
+        edge.appendStartCommand(f'ip route replace {zones[zone]} via {address("edge_link", 3)}',
                                 isPostConfigCommand=True)
     edge.appendStartCommand(f'ip route replace {VPN_NETWORK} via {address("remote_access", 10)}',
                             isPostConfigCommand=True)
@@ -150,6 +126,11 @@ def build_emulator(*, public_port=None, application_rules=(), wallet=None):
                             isPostConfigCommand=True)
 
     website = company.createHost('website').joinNetwork('dmz', address=address('dmz', 10))
+    payments = None
+    public_hosts = address('dmz', 10)
+    if wallet:
+        payments = company.createHost('payments').joinNetwork('dmz', address=address('dmz', 11))
+        public_hosts += '/31'  # Only the two adjacent public hosts.
     vpn = company.createHost('vpn').joinNetwork('remote_access', address=address('remote_access', 10))
     for name, zone, offset in (
         ('office_employee', 'office', 10), ('admin', 'management', 10),
@@ -160,50 +141,56 @@ def build_emulator(*, public_port=None, application_rules=(), wallet=None):
     external.createHost('visitor').joinNetwork('net0', address=f'10.{EXTERNAL_ASN}.0.30')
     remote = external.createHost('remote_employee').joinNetwork('net0', address=f'10.{EXTERNAL_ASN}.0.31')
     install_vpn(vpn, remote, endpoint=address('remote_access', 10),
-                network=VPN_NETWORK, office_services=ZONES['applications'])
+                network=VPN_NETWORK, office_services=[zones[lan] for lan in apps])
 
     # Use the advertised DMZ address for replies from the emulated DNS resolver.
     dns_nat = [
         f'-o ix104 {rule} -j SNAT --to-source {address("dmz", 254)}'
-        for zone in ('applications', 'office', 'management')
-        for rule in _dns_traffic(ZONES[zone])
+        for zone in clients
+        for rule in _dns_traffic(zones[zone])
     ]
-    wallet_route = []
+    commerce_routes = []
     if wallet:
         wallet = str(IPv4Network(wallet).network_address)
-        wallet_route = [f'-s {address("dmz", 10)} -d {wallet} -p tcp --dport 8090']
+        commerce_routes = [f'-s {public_hosts} -d {wallet} -p tcp --dport 8090']
     _firewall(edge, [
-        *(f'-i dmz -o edge_link {rule}' for rule in wallet_route),
-        f'-i ix104 -o dmz -d {address("dmz", 10)} -p tcp --dport 80',
+        *(f'-i dmz -o edge_link {rule}' for rule in commerce_routes),
+        f'-i ix104 -o dmz -d {public_hosts} -p tcp --dport 80',
         f'-i ix104 -o remote_access -d {address("remote_access", 10)} -p udp --dport 1194',
-        f'-i remote_access -o edge_link -s {VPN_NETWORK} -d {ZONES["applications"]}',
-        *_dns_traffic(f'{ZONES["dmz"]} -i dmz -o ix104'),
-        *_dns_traffic(f'{ZONES["applications"]} -i edge_link -o ix104'),
-        *_dns_traffic(f'{ZONES["office"]} -i edge_link -o ix104'),
-        *_dns_traffic(f'{ZONES["management"]} -i edge_link -o ix104'),
-        f'-i edge_link -o dmz -s {ZONES["office"]} -d {address("dmz", 10)} -p tcp --dport 80',
+        *(f'-i remote_access -o edge_link -s {VPN_NETWORK} -d {zones[lan]}' for lan in apps),
+        *_dns_traffic(f'{zones["dmz"]} -i dmz -o ix104'),
+        *(rule for lan in clients for rule in _dns_traffic(f'{zones[lan]} -i edge_link -o ix104')),
+        *(f'-i edge_link -o dmz -s {zones[lan]} -d {public_hosts} -p tcp --dport 80' for lan in offices),
     ], local_rules=['-i ix104 -s 10.104.0.12 -p tcp --dport 179'], source_nat=dns_nat)
-    _firewall(core, [
-        *(f'-i edge_link -o applications {rule}' for rule in wallet_route),
-        f'-i office -o applications -s {ZONES["office"]} -p tcp -m multiport --dports 80,443',
-        f'-i edge_link -o applications -s {VPN_NETWORK} -p tcp -m multiport --dports 80,443',
-        f'-i applications -o data -s {ZONES["applications"]} -d {ZONES["data"]}',
-        f'-i management -s {ZONES["management"]} -d {ZONES["applications"]}',
-        f'-i management -s {ZONES["management"]} -d {ZONES["data"]}',
-        f'-i office -o edge_link -d {address("dmz", 10)} -p tcp --dport 80',
-        *_dns_traffic(f'{ZONES["applications"]} -i applications -o edge_link'),
-        *_dns_traffic(f'{ZONES["office"]} -i office -o edge_link'),
-        *_dns_traffic(f'{ZONES["management"]} -i management -o edge_link'),
+    # Forwarding policy is expressed by endpoints, independent of the transit
+    # interface OSPF selects. Only service LANs are reachable through the VPN.
+    rules = [
+        *commerce_routes,
+        *(f'-s {source} -d {zones[lan]} -p tcp -m multiport --dports 80,443'
+          for source in [VPN_NETWORK, *(zones[name] for name in offices)] for lan in apps),
+        *(f'-s {zones[name]} -d {public_hosts} -p tcp --dport 80' for name in offices),
+        *(f'-s {zones["management"]} -d {zones[lan]}' for lan in apps + ['data']),
+        *(rule for lan in clients for rule in _dns_traffic(zones[lan])),
+        f'-s {zones["applications"]} -d {zones["data"]}',
         *application_rules,
-    ])
+    ]
+    if multisite:
+        rules.extend([
+            f'-s {zones["management"]} -d {zones["records"]}',
+            f'-s {zones["collaboration"]} -d {zones["records"]}',
+        ])
+        connect_sites(company, core, ospf, zones, rules, _firewall)
+    else:
+        _firewall(core, rules, sources={name: zones[name] for name in clients + ['data']})
     _firewall(vpn, [
-        f'-i company-tun -o remote_access -s {VPN_NETWORK} -d {ZONES["applications"]}',
+        *(f'-i company-tun -o remote_access -s {VPN_NETWORK} -d {zones[lan]}' for lan in apps),
     ], local_rules=[f'-i remote_access -d {address("remote_access", 10)} -p udp --dport 1194'])
-    _site(website, public_port, wallet)
+    sites = install_sites(website, payments, public_port, wallet)
     zone = host_zone(emu, COMPANY_DOMAIN)
-    for host, ip in (('@', address('dmz', 10)), ('www', address('dmz', 10)),
-                     ('jobs', address('dmz', 10)), ('vpn', address('remote_access', 10))):
-        zone.addRecord(f'{host} A {ip}')
+    zone.addRecord('@ A ' + address('dmz', 10))
+    zone.addRecord('vpn A ' + address('remote_access', 10))
+    for host, node in sites.items():
+        zone.addRecord(f'{host} A ' + address('dmz', 11 if node is payments else 10))
     return emu
 
 

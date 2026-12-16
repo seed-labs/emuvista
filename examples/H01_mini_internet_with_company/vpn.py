@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 
 def install_vpn(gateway, employee, *, endpoint, network, office_services):
-    """Enroll one simulated remote employee and route only the application LAN."""
+    """Enroll one simulated remote employee and route only the specified service LANs."""
     with TemporaryDirectory(prefix='emuvista-vpn-') as directory:
         root = Path(directory)
 
@@ -28,9 +28,11 @@ def install_vpn(gateway, employee, *, endpoint, network, office_services):
 
         common = ('dev company-tun\ndev-type tun\nproto udp4\ntls-version-min 1.2\n'
                   'auth SHA256\nkeepalive 5 30\n')
+        routes = ''.join(f'push "route {net.network_address} {net.netmask}"\n'
+                         for net in office_services)
         server = (common + f'local {endpoint}\nport 1194\ntopology subnet\n'
                   f'server {network.network_address} {network.netmask}\n'
-                  f'push "route {office_services.network_address} {office_services.netmask}"\n'
+                  f'{routes}'
                   'remote-cert-tls client\ndh none\n')
         client = common + f'client\nremote {endpoint} 1194\nremote-cert-tls server\nnobind\n'
         for node, name, config in ((gateway, 'gateway', server), (employee, 'remote-employee', client)):
