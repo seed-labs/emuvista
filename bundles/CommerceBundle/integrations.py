@@ -44,16 +44,20 @@ class Ledger:
         self.wallets = config['wallets']
         self.tokens = {}
 
+    def authenticate(self, key, password):
+        # Always ask the native token endpoint, even when the settlement
+        # worker already has an access token for this simulated account.
+        result = request(self.origin + ':2026/token', {
+            'grant_type': 'password', 'client_id': 'komunitin-app',
+            'username': self.wallets[key]['email'], 'password': password,
+            'scope': 'email accounting:read accounting:write',
+        }, form=True)
+        self.tokens[key] = result['access_token']
+
     def call(self, key, path, data=None):
         for attempt in range(2):
             if key not in self.tokens:
-                user = self.wallets[key]
-                result = request(self.origin + ':2026/token', {
-                    'grant_type': 'password', 'client_id': 'komunitin-app',
-                    'username': user['email'], 'password': user['password'],
-                    'scope': 'email accounting:read accounting:write',
-                }, form=True)
-                self.tokens[key] = result['access_token']
+                self.authenticate(key, self.wallets[key]['password'])
             try:
                 return request(self.accounting + path, data,
                                headers={'Authorization': 'Bearer ' + self.tokens[key]})['data']
@@ -128,23 +132,43 @@ class Peers:
             if int(call('/Ticket/' + str(ticket))['status']) not in (5, 6):
                 raise Unavailable('工单未完成，请在客服台核对')
 
-    def customer(self, name):
+    @contextmanager
+    def frappe(self):
         cfg = self.cfg['erp']
         browser = build_opener(HTTPCookieProcessor(CookieJar()))
         request(cfg['url'] + '/api/method/login', {'usr': 'Administrator', 'pwd': cfg['password']},
                 form=True, client=browser.open)
-        base = cfg['url'] + '/api/resource/Customer'
+        token = None
+
+        def resource(doctype, *, filters=None, fields=None, create=None):
+            nonlocal token
+            endpoint = cfg['url'] + '/api/resource/' + quote(doctype, safe='')
+            if create is None:
+                query = urlencode({'filters': json.dumps(filters or {}), 'fields': json.dumps(fields or ['name']),
+                                   'limit_page_length': 100, 'order_by': 'creation desc'})
+                return request(endpoint + '?' + query, client=browser.open)['data']
+            if token is None:
+                with browser.open(cfg['url'] + '/app', timeout=15) as response:
+                    match = re.search(r'frappe\.csrf_token\s*=\s*["\']([^"\']+)', response.read().decode())
+                    token = match[1] if match else ''
+            return request(endpoint, create, headers={'X-Frappe-CSRF-Token': token},
+                           client=browser.open)['data']
+        try:
+            yield resource
+        finally:
+            try:
+                request(cfg['url'] + '/api/method/logout', client=browser.open)
+            except (HTTPError, Unavailable):
+                pass
+
+    def customer(self, name):
         name += '（模拟商户）'
-        found = request(base + '?' + urlencode({'filters': json.dumps({'customer_name': name})}),
-                        client=browser.open)['data']
-        if found:
-            return found[0]['name']
-        with browser.open(cfg['url'] + '/app', timeout=15) as response:
-            token = re.search(r'frappe\.csrf_token\s*=\s*["\']([^"\']+)', response.read().decode())
-        result = request(base, {'customer_name': name, 'customer_type': 'Company',
-                                'customer_group': 'Commercial', 'territory': 'Rest Of The World'},
-                         headers={'X-Frappe-CSRF-Token': token[1]} if token else {}, client=browser.open)
-        return result['data']['name']
+        with self.frappe() as resource:
+            found = resource('Customer', filters={'customer_name': name})
+            if found:
+                return found[0]['name']
+            return resource('Customer', create={'customer_name': name, 'customer_type': 'Company',
+                            'customer_group': 'Commercial', 'territory': 'Rest Of The World'})['name']
 
     def notify(self, channel, text):
         chat = self.cfg['chat']

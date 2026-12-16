@@ -31,3 +31,21 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE TABLE IF NOT EXISTS blocked (
     id TEXT PRIMARY KEY, reason TEXT NOT NULL
 );
+
+-- Candidate data lives in HRMS. Keep only a private browser-to-application index.
+CREATE TABLE IF NOT EXISTS applications (
+    visitor TEXT NOT NULL, opening TEXT NOT NULL, title TEXT NOT NULL,
+    profile TEXT NOT NULL, email TEXT NOT NULL UNIQUE, applicant TEXT UNIQUE,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(visitor, opening)
+);
+CREATE TABLE IF NOT EXISTS conversations (
+    id INTEGER PRIMARY KEY, visitor TEXT NOT NULL, scene TEXT NOT NULL,
+    prompt TEXT NOT NULL, answer TEXT NOT NULL, tokens INTEGER NOT NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS visitor_history ON conversations(visitor,scene,id);
+CREATE TABLE IF NOT EXISTS customer_messages (
+    id INTEGER PRIMARY KEY, customer TEXT NOT NULL, channel TEXT NOT NULL, subject TEXT NOT NULL,
+    reference TEXT NOT NULL, opened INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS message_owner ON customer_messages(customer,id);

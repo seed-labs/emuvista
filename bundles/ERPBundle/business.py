@@ -68,7 +68,7 @@ def initialize(configuration, create):
     for title in data.get('openings', ['Software Engineer']):
         create('Designation', {'designation_name': title}, title)
         create('Job Opening', {'job_title': title, 'designation': title,
-                               'company': company.name, 'status': 'Open'}, {'job_title': title})
+                               'company': company.name, 'status': 'Open', 'publish': 1}, {'job_title': title})
     create('Appraisal Cycle', {'cycle_name': f'Company Review {year}', 'company': company.name,
                                'start_date': f'{year}-01-01', 'end_date': f'{year}-12-31'},
            {'cycle_name': f'Company Review {year}'})

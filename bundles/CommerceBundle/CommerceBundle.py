@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import shutil
+import secrets
 
 from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
@@ -31,20 +32,33 @@ class CommerceBundle(ContainerBundle):
         super().configure()
         self._addresses = company.assign_networks(self, ('api', 'gateway', 'initialize'), ())
         self._client = self._identity.registerClient(self._name, [self.getURL() + '/sso/callback'])
+        self._directory_key = secrets.token_urlsafe(32)
+        self._identity.registerEmployeeConsumer(
+            self._name, Path(__file__).with_name('employee_sync.py'),
+            {'url': 'http://' + self._addresses['api'] + ':8091/directory', 'key': self._directory_key})
 
     def install(self):
         root = Path(self._name)
         root.mkdir()
-        for filename in ('server.py', 'operations.py', 'integrations.py', 'schema.sql'):
+        for filename in ('server.py', 'operations.py', 'integrations.py', 'schema.sql',
+                         'visitors.py', 'checkout.py', 'lifestyle.py', 'bank.py', 'assistant_service.py', 'partners.py', 'intake.py', 'intranet.py', 'workflows.py', 'intranet.sql'):
             shutil.copyfile(Path(__file__).with_name(filename), root / filename)
         state = company.state_directory(self._name, self._state, ('records', 'initialized'))
         cfg = self._settings
         wallets = {w['key']: {**w, 'id': self._payment.getInitialAccountId(cfg['code'], w['email'])}
                    for w in cfg['wallets']}
+        # Host-only acceptance credentials, outside the web roots and container mounts.
+        accounts = {key: {'name': w['name'], 'type': w['type'], 'password': w['password']}
+                    for key, w in wallets.items() if w['type'] != 'internal'}
+        login_file = Path('demo-wallet.json')
+        login_file.touch(mode=0o600, exist_ok=False)
+        login_file.write_text(json.dumps(accounts, indent=2, ensure_ascii=False) + '\n')
         chat = self._chat.getNotificationConnection()
         config = {
             'ledger': self._payment.getURL(), 'code': cfg['code'], 'wallets': wallets,
             'staff': cfg['staff'], 'secret': self._client['client_secret'],
+            'employees': cfg['employees'], 'services': cfg['services'], 'directory_key': self._directory_key,
+            'starter_tasks': cfg.get('starter_tasks', []), 'recruiters': cfg.get('recruiters', []),
             'helpdesk': self._helpdesk.getServiceConnection(),
             'erp': {'url': self._erp.getURL(), 'password': ADMIN_PASSWORD},
             'chat': {k: chat[k] for k in ('url', 'email', 'api_key')},

@@ -12,15 +12,27 @@ PORTAL_IP = address('applications', 17)
 AUDIT_COLLECTOR_IP = address('management', 22)
 
 
-def install_portal(emu, groups):
+def install_portal(emu, groups, gateway):
     company = emu.getLayer('Base').getAutonomousSystem(COMPANY_ASN)
     portal = company.createHost('employee_portal').joinNetwork('applications', address=PORTAL_IP)
     portal.addSoftware('nginx')
     portal.setFile('/etc/nginx/sites-enabled/default', f"""server {{
     listen 80 default_server;
     server_name portal.{COMPANY_DOMAIN};
-    root /srv/employee-portal;
+    location / {{
+        proxy_pass http://{gateway};
+        proxy_set_header Host portal.{COMPANY_DOMAIN};
+        proxy_set_header X-Forwarded-Host portal.{COMPANY_DOMAIN};
+        proxy_buffer_size 16k;
+        proxy_buffers 8 16k;
+    }}
     access_log syslog:server={AUDIT_COLLECTOR_IP}:1514,tag=company_portal combined;
+}}
+server {{
+    listen 8081;
+    allow {gateway};
+    deny all;
+    root /srv/employee-portal;
 }}
 """)
     sections = []
@@ -41,10 +53,14 @@ def install_portal(emu, groups):
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
-<header><span class="brand">蚂蚁集团 <small>业务仿真</small></span>办公网 / 远程办公</header>
+<header><span class="brand">蚂蚁集团 <small>业务仿真</small></span><span id="employee"></span>
+<nav><form action="/staff/switch" method="post"><button>切换账号</button></form>
+<form action="/staff/logout" method="post"><button>退出本系统</button></form></nav></header>
+<style>header nav,header form{{display:inline-flex;gap:14px;margin:0}}header button{{font:inherit;color:#1668dc;background:white;border:1px solid #d6e4ff;border-radius:6px;padding:7px 12px;cursor:pointer}}</style>
+<script src="/staff/identity.js" defer></script>
 <main>
 <h1>员工门户</h1>
-<p>仅使用演示账号。各应用按岗位授权，登录时选择 Company。</p>
+<p>仅使用仿真员工账号。各应用按岗位授权，退出当前应用不会退出其他系统。</p>
 {''.join(sections)}
 </main>
 <footer>内部业务仿真 · 岗位、商户和业务记录均为虚构。</footer>

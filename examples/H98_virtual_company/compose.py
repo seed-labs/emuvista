@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 from pathlib import Path
+import os
 import shutil
 import subprocess
 from uuid import uuid4
@@ -54,8 +55,10 @@ def _use_base_image(service, image, body):
 
 def _cached_downloads(context, recipe):
     # Reuse release archives only if they match the service's pinned checksum.
-    for name in ('nextcloud.tar.bz2', 'user-oidc.tar.gz'):
-        archive = Path.home() / '.cache' / 'emuvista' / name
+    for name in ('nextcloud.tar.bz2', 'user-oidc.tar.gz', 'llama.zip', 'model.gguf'):
+        if f'  /tmp/{name}' not in recipe:
+            continue
+        archive = Path(os.environ.get('EMUVISTA_CACHE', Path.home() / '.cache' / 'emuvista')) / name
         if not archive.is_file():
             continue
         digest = sha256()
@@ -67,7 +70,8 @@ def _cached_downloads(context, recipe):
         shutil.copyfile(archive, context / name)
         recipe = ''.join(
             f'COPY {name} /tmp/{name}\n'
-            if line.startswith('RUN curl ') and line.endswith(f' -o /tmp/{name}\n') else line
+            if (line.startswith('RUN curl ') and line.endswith(f' -o /tmp/{name}\n'))
+            or line.startswith(f'RUN sh fetch.sh {name} ') else line
             for line in recipe.splitlines(keepends=True)
         )
     return recipe
@@ -77,6 +81,9 @@ def prepare_compose(output):
     manifest = output / 'docker-compose.yml'
     project = yaml.safe_load(manifest.read_text())
     services = project['services']
+    from examples.H98_virtual_company.staff_access import install_staff_access, native_logins
+    install_staff_access(output, services)
+    native_logins(output, services)
     # SEED's aliases are single FROM instructions. Use those bases directly so
     # parallel builds never have to pull an intermediate image by its hash.
     dummies = output / 'dummies'
@@ -111,15 +118,40 @@ def prepare_compose(output):
             source = local[base]
             shutil.copytree(source, context, dirs_exist_ok=True, ignore=shutil.ignore_patterns('Dockerfile', 'dist', 'node_modules'))
             first = (source / 'Dockerfile').read_text().rstrip()
+            # Keep network-tool installation in the nginx base layer. Otherwise
+            # every desk UI edit downloads the Debian package index again.
+            if name == 'company-payment-app':
+                base_recipe, marker, assets = first.partition('COPY --from=build ')
+                if marker:
+                    first = base_recipe.rstrip()
+                    body = body.rstrip() + '\n' + marker + assets + '\n'
         else:
             continue
         recipe = first + '\n' + body
-        # A transient mirror error should not abort all parallel node builds.
-        for operation in ('update', 'install'):
-            recipe = recipe.replace('apt-get ' + operation, 'apt-get -o Acquire::Retries=5 ' + operation)
+        # The app and gateway use identical nginx networking layers. Preserve
+        # the gateway's original commands so the classic builder shares them.
+        if name != 'company-payment-app':
+            for operation in ('update', 'install'):
+                recipe = recipe.replace('apt-get ' + operation, 'apt-get -o Acquire::Retries=5 ' + operation)
         if name == 'hnode_164_cloud':
             recipe = _cached_downloads(context, recipe)
         dockerfile.write_text(recipe)
+
+    from examples.H98_virtual_company.banking import install_bank
+    install_bank(output, project, generation)
+
+    # No model port is published. The internal network survives API restarts.
+    project['networks']['inference'] = {'internal':True,'ipam':{'config':[{'subnet':'172.30.26.8/29'}]}}
+    services['company-commerce-api']['networks']['inference'] = {'ipv4_address':'172.30.26.10'}
+    model = output / 'company-local-model'
+    shutil.copytree(ROOT / 'docker_images/ant-wallet/model', model)
+    recipe = model / 'Dockerfile'
+    recipe.write_text(_cached_downloads(model, recipe.read_text()))
+    services['company-local-model'] = {
+        'build': './company-local-model', 'networks': {'inference':{'ipv4_address':'172.30.26.11'}},
+        'restart': 'unless-stopped',
+        'labels': {'org.emuvista.h98.generation': generation},
+    }
 
     # Parentless macvlan LANs keep simulated routing off the host's bridge
     # firewall. Keep the public website on a bridge for its loopback port.

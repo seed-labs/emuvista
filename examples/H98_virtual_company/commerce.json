@@ -1,15 +1,33 @@
 {
   "code": "DEMO",
   "staff": {
-    "emp0001": ["merchant", "application", "risk", "support"],
+    "emp0001": ["merchant", "application", "risk", "support", "manager", "engineering", "reports"],
     "emp0002": ["support"],
-    "emp0003": ["refund", "reconcile", "risk"],
+    "emp0003": ["refund", "reconcile", "risk", "manager", "reports"],
     "admin": ["merchant", "application", "support", "risk", "refund", "reconcile"]
   },
+  "starter_tasks": [
+    {"owner":"emp0002", "assignee":"emp0001", "kind":"request", "title":"湖畔茶铺 · 接入联调设备预约",
+     "details":{"类型":"办公服务","说明":"申请借用门店联调设备，与项目组核对点单、退款和账单查询。"}},
+    {"owner":"emp0001", "assignee":"emp0001", "kind":"release", "title":"商家目录 · 增加门店营业状态",
+     "details":{"应用":"商家目录","需求编号":"SHOP-0520","代码仓库":"merchant/catalog","提交版本":"v1.2.0-rc1","变更说明":"与湖畔茶铺点单项目同步营业状态字段，验证下架和恢复后的目录。"}},
+    {"owner":"emp0001", "assignee":"emp0001", "kind":"campaign", "publish":true, "title":"云城生活会员卡",
+     "details":{"类型":"会员卡","发放总量":100,"活动规则":"每位仿真用户可领取一张，领取后在会员卡包查看。"}},
+    {"owner":"emp0001", "assignee":"emp0001", "kind":"article", "publish":true, "title":"低碳出行活动",
+     "details":{"栏目":"生活号","正文":"公交出行后，打开服务订单领取 10 g 能量，用于参加沙地植树。"}},
+    {"owner":"emp0001", "assignee":"emp0001", "kind":"article", "title":"门店部分退款帮助说明",
+     "details":{"栏目":"帮助文章","正文":"请从账单原交易查看退款进度。核对时同时查看原付款与各笔退款的电子回单。"}},
+    {"owner":"emp0003", "assignee":"emp0003", "kind":"account", "title":"俞晴 · 公共事业缴费委托",
+     "details":{"客户":"yu","类型":"扣款协议","机构":"云城水务（仿真）","业务编号":"WATER-1138"}},
+    {"owner":"emp0001", "assignee":"emp0001", "kind":"catalog", "title":"云城水务 · 居民水费查询",
+     "details":{"机构":"云城水务（仿真）","分类":"生活缴费","授权事项":"查询本期水费并提交缴费结果。"}}
+  ],
   "wallets": [
+    {"key": "clearing", "name": "内部清算户", "email": "clearing@wallet.test", "balance": 50000, "type": "internal"},
     {"key": "lin", "name": "林一", "email": "lin@wallet.test", "balance": 1280, "type": "personal"},
     {"key": "yu", "name": "俞晴", "email": "yu@wallet.test", "balance": 600, "type": "personal"},
     {"key": "tea", "name": "湖畔茶铺", "email": "tea@wallet.test", "balance": 200, "type": "store", "category": "茶饮"},
-    {"key": "books", "name": "云栖书屋", "email": "books@wallet.test", "balance": 0, "type": "store", "category": "零售"}
+    {"key": "books", "name": "云栖书屋", "email": "books@wallet.test", "balance": 0, "type": "store", "category": "零售"},
+    {"key": "provider", "name": "西湖数字服务", "email": "provider@wallet.test", "balance": 0, "type": "provider"}
   ]
 }
