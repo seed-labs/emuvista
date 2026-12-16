@@ -94,7 +94,7 @@ class HelpdeskBundle(ContainerBundle):
                     value['ports'] = [f'127.0.0.1:{self._host_port}:80']
                 company.prepare_container(container, value)
             else:
-                value.update(image='handsonsecurity/emuvista-helpdesk-app:1.0',
+                value.update(image='glpi/glpi:11.0.13',
                              working_dir='/var/www/glpi', environment=environment,
                              volumes=[f'{state / "data"}:/var/glpi', f'./{self._name}/config:/helpdesk-config:ro'])
                 if role == 'web':
@@ -112,5 +112,6 @@ class HelpdeskBundle(ContainerBundle):
                 script = ('#!/bin/sh\nset -eu\nchown -R www-data:www-data /var/glpi\n'
                           'chown www-data:www-data /proc/self/fd/1 /proc/self/fd/2\n'
                           'exec runuser -u www-data -- "$@"\n')
-                company.prepare_container(container, value, script)
+                company.prepare_container(container, value, script,
+                                          dockerfile_lines=['RUN a2enmod headers'])
         return super().install()

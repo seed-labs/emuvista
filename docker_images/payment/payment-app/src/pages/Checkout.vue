@@ -15,8 +15,8 @@
         <p class="text-h6">Total: {{ (session.amountMinor / 100).toFixed(2) }} {{ session.currency }}</p>
         <p>Status: {{ session.status }}</p>
         <template v-if="session.status === 'paid'">
-          <q-banner class="bg-green-1">Payment completed. Each seller has received their payment.</q-banner>
-          <q-btn label="Return to shop" color="primary" class="q-mt-md" :href="session.returnURL" />
+          <q-banner class="bg-green-1">Payment completed. The recipients have received their payment.</q-banner>
+          <q-btn label="Return to merchant" color="primary" class="q-mt-md" :href="session.returnURL" />
         </template>
         <q-form v-else-if="!token" @submit="login" class="q-gutter-md">
           <p>Sign in with your Payment account.</p>

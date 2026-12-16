@@ -6,8 +6,9 @@ retains application/session-token authentication.
 
 Use the common configuration/network methods and `connectIdentity()`. Employees
 receive self-service profiles and a stable registration number equal to their
-employee ID. Build application/gateway images with
-`docker compose -f docker_images/helpdesk/compose.yml build`.
+employee ID. The bundle uses `glpi/glpi:11.0.13` directly and enables Apache
+headers during compilation. Build the shared gateway with
+`docker compose -f docker_images/identity/compose.yml build auth-gateway`.
 
 Native backend administrator: `glpi` / `HelpdeskAdminDemo123!`; the published
 browser endpoint requires Company login. `setSavePath()` preserves data.

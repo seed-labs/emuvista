@@ -3,6 +3,29 @@
 DomainService provides composable domain registration, customer purchases, DNS hosting,
 and simulated payments for the emulation network.
 
+H99 connects the registrar to the world's PaymentBundle instead of FakePayment.
+Call `registrar.connectPayment(payment)` before rendering. Registrar metadata
+includes `tlds`, `price`, `currency` and `paymentAccount`, the email of an initial
+wallet in Payment's `SEED` group. `setHostname()` and `enableHostAccess()` declare
+internal and browser addresses. `setInitialConfiguration()` accepts this metadata.
+The registrar's merchant credentials and receipt adapter are generated during
+installation; customer cards are linked only in Payment.
+
+Invoices create a merchant checkout and accept wallet balance or a linked card.
+Notifications and browser returns independently retrieve the merchant receipt,
+verify the invoice, currency, total and recipient, and use FOSSBilling's native
+transaction/invoice workflow. Duplicate notifications do not add funds again.
+Registry publication and DNS hosting then use their existing native APIs.
+Signup retains native validation and uses the private DNS, with online temporary
+email and StopForumSpam lookups disabled through the native Antispam settings.
+See [H99](../../examples/H99_virtual_world/) for accounts and the purchase flow.
+
+With an explicit state path, the registrar preserves its site and database;
+Registry preserves its database and republishes delegations after deployment; DNS hosting preserves
+API credentials, zones and its API database. Without a state path, these data
+remain inside the containers. H12's existing `setPaymentService()` API and
+FakePayment adapter remain supported.
+
 | Service | Purpose |
 | --- | --- |
 | `NamingoRegistryService` | Registry, TLDs, EPP registrar access, and parent-zone delegation publication |

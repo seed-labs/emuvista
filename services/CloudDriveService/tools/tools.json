@@ -12,7 +12,7 @@
   {
     "name": "cloud.file_upload",
     "handler": "handlers:file_upload",
-    "description": "Upload a file of at most 256 KiB to your cloud drive through WebDAV. Supply base64-encoded content and an absolute file path whose parent folder already exists. An existing file at that path is replaced.",
+    "description": "Upload or replace a file of at most 256 KiB. Use text for plain text or content_base64 for binary data. Supply an absolute file path in an existing folder, such as /notes.txt. Omit service_id when you have one drive.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -25,12 +25,16 @@
           "minLength": 2,
           "maxLength": 512
         },
+        "text": {
+          "type": "string",
+          "maxLength": 262144
+        },
         "content_base64": {
           "type": "string",
           "maxLength": 349528
         }
       },
-      "required": ["service_id", "path", "content_base64"],
+      "required": ["path"],
       "additionalProperties": false
     }
   },

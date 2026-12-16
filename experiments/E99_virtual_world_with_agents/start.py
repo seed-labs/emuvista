@@ -3,37 +3,34 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import time
 
 import yaml
+from dotenv import dotenv_values
 
 HERE = Path(__file__).resolve().parent
 AGENT_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.'
 
-PREPARE_DATA = '''import json
-import os
+RESET_DATA = '''import json
 import pathlib
 import shutil
 import sys
 
-reset, agents = json.loads(sys.argv[1])
-for name in reset:
+for name in json.loads(sys.argv[1]):
     directory = pathlib.Path(name)
     for child in directory.iterdir():
         if child.is_dir() and not child.is_symlink():
             shutil.rmtree(child)
         else:
             child.unlink()
-for name in agents:
-    os.chown(name, 10001, 10001)
-    os.chmod(name, 0o700)
 '''
 
 
 class Startup:
-    def __init__(self, output, timeout=900):
+    def __init__(self, output, timeout=1800):
         self.output = Path(output).resolve()
         self.timeout = timeout
         self.compose_files = ['docker-compose.yml']
@@ -46,6 +43,9 @@ class Startup:
                 'No compiled agents found. Run python3 virtual_world_with_agents.py first.')
         self.initializers = {name for name, service in services.items()
                              if service.get('labels', {}).get('org.emuvista.component') == 'initialize'}
+        for service in services.values():
+            self.initializers.update(name for name, dependency in service.get('depends_on', {}).items()
+                                     if dependency.get('condition') == 'service_completed_successfully')
         self.infrastructure = [name for name, service in services.items()
                                if name not in self.agents
                                and not service.get('build', {}).get('dockerfile', '').startswith('dummies/')]
@@ -67,7 +67,10 @@ class Startup:
                     if source.parent in roots:
                         self.runtime_data[source] = roots[source.parent]
 
-        state = next((path.parent for path, persistent in roots.items() if persistent), None)
+        agent_labels = services[self.agents[0]]['labels']
+        state_root = agent_labels.get(AGENT_LABEL + 'state-root')
+        state = Path(state_root) if state_root else next(
+            (path.parent for path, persistent in roots.items() if persistent), None)
         self.agent_state = []
         self.state_mounts = {}
         if state:
@@ -81,12 +84,20 @@ class Startup:
                     'bind': {'create_host_path': False},
                 }]}
 
-    def compose(self, *arguments, timeout=120):
+    def compose(self, *arguments, timeout=120, progress=False, env=None):
         files = [argument for path in self.compose_files for argument in ('-f', path)]
-        result = subprocess.run(['docker', 'compose', *files, *arguments], cwd=self.output,
-                                text=True, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        try:
+            result = subprocess.run(['docker', 'compose', *files, *arguments], cwd=self.output,
+                                    text=True, capture_output=not progress, timeout=timeout,
+                                    stdin=subprocess.DEVNULL, env=env)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(
+                f'Docker Compose {arguments[0]} timed out after {timeout} seconds. '
+                'Inspect docker compose ps --all and the startup logs in output; '
+                'containers already started are left running.') from None
         if result.returncode:
-            raise RuntimeError(result.stderr.strip()[-1200:] or 'Docker Compose failed')
+            raise RuntimeError((result.stderr or '').strip()[-1200:] or
+                               'Docker Compose failed; inspect the startup output above.')
         return result.stdout
 
     def status(self):
@@ -103,32 +114,31 @@ class Startup:
         for path in paths:
             if path.is_symlink():
                 raise RuntimeError('Runtime data cannot be a symbolic link')
-            path.mkdir(parents=True, exist_ok=True, mode=0o755)
+            path.mkdir(parents=True, exist_ok=True, mode=0o700 if path in self.agent_state else 0o755)
         if self.state_mounts:
             override = 'docker-compose.agents.yml'
             (self.output /
              override).write_text(yaml.safe_dump({'services': self.state_mounts}, sort_keys=False))
             self.compose_files.append(override)
 
+        if not reset_paths:
+            print('Using saved application data and resident memory.', flush=True)
+            return
+
         name = self.agents[0]
         image = self.configuration['services'][name].get(
             'image') or self.configuration['name'] + '-' + name
-        command = ['docker', 'run', '--rm', '--pull', 'never', '--network', 'none', '--user', '0:0',
+        command = ['docker', 'run', '--rm', '--pull', 'never', '--network', 'none',
                    '--entrypoint', 'python3']
-        targets = {path: '/runtime/' + str(index) for index, path in enumerate(paths)}
+        targets = {path: '/runtime/' + str(index) for index, path in enumerate(reset_paths)}
         for path, target in targets.items():
             command.extend(['--mount', 'type=bind,source=' + str(path) + ',target=' + target])
-        payload = [[targets[path] for path in reset_paths],
-                   [targets[path] for path in self.agent_state]]
-        command.extend([image, '-c', PREPARE_DATA, json.dumps(payload)])
+        command.extend([image, '-c', RESET_DATA, json.dumps(list(targets.values()))])
         result = subprocess.run(command, cwd=self.output, text=True, capture_output=True,
                                 timeout=self.timeout, stdin=subprocess.DEVNULL)
         if result.returncode:
             raise RuntimeError(result.stderr.strip()[-1200:] or 'Runtime data preparation failed')
-        if reset_paths:
-            print('Starting a fresh world: temporary application data cleared; initial configuration retained.', flush=True)
-        elif self.agent_state:
-            print('Using saved application data and resident memory.', flush=True)
+        print('Starting a fresh world: temporary application data cleared; initial configuration retained.', flush=True)
 
     def pending(self, rows):
         pending = []
@@ -173,12 +183,16 @@ class Startup:
         if not agents_only:
             print('Starting infrastructure; resident containers remain stopped.', flush=True)
             self.compose('up', '-d', '--no-build', '--pull', 'never',
-                         *self.infrastructure, timeout=self.timeout)
+                         *self.infrastructure, timeout=self.timeout, progress=True)
         self.wait()
         if not infrastructure_only:
             print('Starting residents after successful readiness checks.', flush=True)
+            environment = dict(os.environ)
+            if 'LLM_API_KEY' not in environment:
+                settings = dotenv_values(HERE / '.env', interpolate=False)
+                environment['LLM_API_KEY'] = settings.get('LLM_API_KEY') or ''
             self.compose('up', '-d', '--no-build', '--pull', 'never',
-                         '--no-deps', *self.agents, timeout=120)
+                         '--no-deps', *self.agents, timeout=120, progress=True, env=environment)
         else:
             print('Residents remain stopped. Start them with: python3 start.py --agents-only', flush=True)
 
@@ -186,7 +200,8 @@ class Startup:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=HERE / 'output')
-    parser.add_argument('--timeout', type=int, default=900)
+    # Mastodon's development server can take several minutes to become healthy.
+    parser.add_argument('--timeout', type=int, default=1800)
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--infrastructure-only', action='store_true')
     group.add_argument('--agents-only', action='store_true')

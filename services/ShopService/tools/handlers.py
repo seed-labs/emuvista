@@ -1,64 +1,55 @@
-"""Marketplace tools authenticate as the resident, never as the shop administrator."""
-from emuvista_agent.http import basic, request
+"""Expose marketplace operations to LangChain."""
+
+from functools import partial
+from .skills.shop.scripts import shop
 
 
-def shop_request(context, path, body=None):
+def _request(context):
     account = context.accounts['shop']
     providers = context.tool_config['shop']
     provider = providers[account.get('instance') or next(iter(providers))]
     email = account.get('email', context.accounts['email']['email'])
-    return request({**provider, 'url': provider['url'] + '/wp-json/emuvista/v1', 'timeout': 120}, path,
-                   method='GET' if body is None else 'POST', body=body,
-                   headers={'Authorization': basic(email, account['password'])})
-
-
-def catalog(arguments, context):
-    return shop_request(context, '/catalog')
-
-
-def open_store(arguments, context):
-    return shop_request(context, '/stores', arguments)
-
-
-def publish(arguments, context):
-    return shop_request(context, '/products', arguments)
-
-
-def order(arguments, context):
-    return shop_request(context, '/orders', arguments)
-
-
-def checkout(arguments, context):
-    return shop_request(context, f'/orders/{arguments["order"]}/checkout', {})
+    return partial(shop.shop_request, provider, {**account, 'email': email})
 
 
 def pay(arguments, context):
     context.tools.invoke('payment.banks', {}, source='checkout')
     from emuvista_tools_payment.client import connection
-    checkout = shop_request(context, f'/orders/{arguments["order"]}/checkout', {})
-    if checkout.get('status') == 'paid':
-        return orders({}, context)
-    config, headers = connection(context)
-    if checkout['group'] != config['group']:
-        raise ValueError('Order currency community does not match your payment wallet')
-    receipt = request({'url': config['accountingURL'], 'timeout': 120},
-                      '/checkout/sessions/' + checkout['id'] + '/pay', method='POST', headers=headers,
-                      body={'payer': config['account'], 'source': arguments.get('source', 'balance')})
-    result = orders({}, context)
-    return {'payment': receipt, 'orders': result['orders']}
+    return shop.pay(arguments, _request(context), lambda: connection(context))
+
+
+
+def catalog(arguments, context):
+    return shop.catalog(arguments, _request(context))
+
+
+def open_store(arguments, context):
+    return shop.open_store(arguments, _request(context))
+
+
+def publish(arguments, context):
+    return shop.publish(arguments, _request(context))
+
+
+def order(arguments, context):
+    return shop.order(arguments, _request(context))
+
+
+def checkout(arguments, context):
+    return shop.checkout(arguments, _request(context))
 
 
 def orders(arguments, context):
-    return shop_request(context, '/orders')
+    return shop.orders(arguments, _request(context))
 
 
 def sales(arguments, context):
-    return shop_request(context, '/sales')
+    return shop.sales(arguments, _request(context))
 
 
 def downloads(arguments, context):
-    return shop_request(context, '/downloads')
+    return shop.downloads(arguments, _request(context))
 
 
 def read_download(arguments, context):
-    return shop_request(context, f'/downloads/{arguments["product"]}')
+    return shop.read_download(arguments, _request(context))

@@ -10,7 +10,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 FossBillingFileTemplates = {name: (HERE / name).read_text() for name in (
-    'configure-site-url.php', 'configure-epp-registrar.php', 'create-client.php')}
+    'configure-site-url.php', 'configure-client-settings.php', 'configure-epp-registrar.php', 'create-client.php')}
 
 SETTINGS = {}
 ROOT = "/var/www/fossbilling"
@@ -162,10 +162,13 @@ def main():
         install(SETTINGS['url'], SETTINGS['admin_email'], SETTINGS['admin_password'])
         stage = 'configure site URL'
         configure_site_url(SETTINGS['url'])
+        stage = 'configure local signup'
+        execute('php8.5', input_text=FossBillingFileTemplates['configure-client-settings.php'])
         stage = 'configure EPP and TLDs'
         configure_epp()
         stage = 'initialize demo client'
-        create_client(SETTINGS['client_email'], SETTINGS['client_password'])
+        if SETTINGS.get('client_email'):
+            create_client(SETTINGS['client_email'], SETTINGS['client_password'])
         stage = 'finish installation'
         finish_install()
         if SETTINGS.get('dns_hosting'):

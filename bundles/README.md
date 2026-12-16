@@ -25,13 +25,14 @@ for its separate administration website.
 - [PaymentBundle](PaymentBundle/): web wallet, payment APIs, initialization and saved state.
 - [EmailBundle](EmailBundle/): SMTP/IMAP, webmail and mailbox administration.
 - [BankBundle](BankBundle/): banking APIs, customer and staff websites, account and card initialization.
+- [StockBundle](StockBundle/): stock accounts, bank-card funding and the simulated trading venue.
 - [ERPBundle](ERPBundle/): company business management and HR with shared identities and employee records.
 - [IdentityBundle](IdentityBundle/): employee OIDC/SAML login, LDAP lookup and native directory adapters.
 - [WorkChatBundle](WorkChatBundle/): company channels, direct messages and ERP notifications.
 - [ProjectBundle](ProjectBundle/): projects, work packages and company login.
 - [KnowledgeBundle](KnowledgeBundle/): knowledge pages and company login.
 - [HelpdeskBundle](HelpdeskBundle/): IT tickets, assets and company login.
-- [SocialNetworkBundle](SocialNetworkBundle/): Mastodon's development version with streaming, background jobs and account initialization.
+- [SocialNetworkBundle](SocialNetworkBundle/): Mastodon's development version with streaming, background jobs, account initialization and agent tools.
 ```python
 from bundles.PaymentBundle import PaymentBundle
 ```
