@@ -139,8 +139,9 @@ def initialize():
         print('Bank state already initialized')
         return
     wait(lambda: core('/offices'))
-    wait(lambda: request(CONFIG['bffURL'] + '/actuator/health'))
-    wait(lambda: last_uid(CONFIG['mail']['username'], CONFIG['mail']['password']))
+    if not CONFIG.get('coreOnly'):
+        wait(lambda: request(CONFIG['bffURL'] + '/actuator/health'))
+        wait(lambda: last_uid(CONFIG['mail']['username'], CONFIG['mail']['password']))
     date = once('business-date', lambda _: datetime.datetime.now(datetime.timezone.utc).date().isoformat())
     currencies = sorted({product['currency'] for product in CONFIG['initial']['savingsProducts']}
                         | {loan['currency'] for c in CONFIG['initial']['customers'] for loan in c.get('loans', [])})
@@ -225,7 +226,8 @@ def initialize():
             save()
     progress['complete'] = True
     save()
-    print('Bank customers, accounts and loans initialized; email registration verified through IMAP')
+    print('Bank customers, accounts and loans initialized' if CONFIG.get('coreOnly') else
+          'Bank customers, accounts and loans initialized; email registration verified through IMAP')
 
 
 if __name__ == '__main__':
