@@ -146,7 +146,6 @@ CREATE TABLE IF NOT EXISTS stock_bank_links (
     account_id UUID NOT NULL REFERENCES stock_accounts(id) ON DELETE CASCADE,
     bank_alias TEXT NOT NULL,
     card_id TEXT NOT NULL,
-    card_name TEXT NOT NULL,
     masked_card TEXT NOT NULL,
     currency CHAR(3) NOT NULL,
     encrypted_tokens TEXT NOT NULL,
@@ -155,6 +154,9 @@ CREATE TABLE IF NOT EXISTS stock_bank_links (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (account_id, bank_alias, card_id)
 );
+
+ALTER TABLE stock_bank_links ADD COLUMN IF NOT EXISTS card_type TEXT NOT NULL DEFAULT 'debit';
+ALTER TABLE stock_bank_links DROP COLUMN IF EXISTS card_name;
 
 CREATE TABLE IF NOT EXISTS stock_cash_deposits (
     id UUID PRIMARY KEY,

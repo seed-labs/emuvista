@@ -1,5 +1,5 @@
 /* Licensed under the Apache License, Version 2.0. See LICENSE. */
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, TitleCasePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -7,14 +7,13 @@ import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle } from 
 
 interface BankCard {
   cardId: string;
-  name: string;
+  type: string;
   number: string;
   currency: string;
   status: string;
   expiresOn: string;
   accountId: number;
   accountNumber: string;
-  balanceMinor: number;
 }
 
 interface CardPayment {
@@ -34,7 +33,7 @@ interface CardPayment {
 @Component({
   selector: 'app-bank-cards',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CurrencyPipe, DatePipe, RouterLink, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle],
+  imports: [CurrencyPipe, DatePipe, TitleCasePipe, RouterLink, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle],
   template: `
     <ion-card>
       <ion-card-header><ion-card-title>Bank cards</ion-card-title></ion-card-header>
@@ -50,10 +49,9 @@ interface CardPayment {
         } @else {
           @for (card of visibleCards(); track card.cardId) {
             <article class="bank-card" [attr.data-card-number]="card.number">
-              <div class="card-heading"><strong>{{ card.name }}</strong><span>{{ card.status }}</span></div>
+              <div class="card-heading"><strong>{{ card.type | titlecase }} card · {{ card.currency }}</strong><span>{{ card.status }}</span></div>
               <p class="card-number"><span>Card number: </span><strong>{{ card.number }}</strong></p>
               <p><a [routerLink]="['/savings', card.accountId]">Account number: {{ card.accountNumber }}</a></p>
-              <p>Balance: {{ card.balanceMinor / 100 | currency: card.currency }}</p>
               <p>Expires: {{ card.expiresOn | date: 'MM/yyyy' }}</p>
               <ion-button size="small" fill="outline" (click)="copy(card)">
                 {{ copied() === card.cardId ? 'Copied' : 'Copy card number' }}
@@ -106,7 +104,7 @@ export class BankCardsComponent {
   protected readonly copyError = signal(false);
   protected readonly visibleCards = computed(() => this.cards().filter(card =>
     this.accountId() === undefined || card.accountId === this.accountId()).sort((left, right) =>
-      Number(right.status === 'active') - Number(left.status === 'active') || left.name.localeCompare(right.name)));
+      Number(right.status === 'active') - Number(left.status === 'active') || left.number.localeCompare(right.number)));
 
   constructor() {
     inject(HttpClient).get<CardPayment[]>('/api/v1/card-payments').subscribe({

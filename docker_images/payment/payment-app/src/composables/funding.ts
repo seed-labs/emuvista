@@ -6,11 +6,25 @@ export interface BankSource {
   connection: string
   label: string
   currency: string
-  balanceMinor: number
+  availableBalanceMinor: number | null
   maskedCard: string
   bank: string
   available: boolean
 }
+
+export function bankBalanceLabel(source: BankSource) {
+  if (!source.available) return 'Card or bank unavailable'
+  if (source.availableBalanceMinor == null) return 'Available balance unknown'
+  return `${(source.availableBalanceMinor / 100).toFixed(2)} ${source.currency} available`
+}
+
+export function fundingOptions(sources: BankSource[]) {
+  const cards = sources.filter(card => card.available).map(card => ({
+    label: `${card.label} ····${card.maskedCard} — ${bankBalanceLabel(card)}`, value: card.id,
+  }))
+  return [{ label: 'Payment balance', value: 'balance' }, ...cards]
+}
+
 export interface BankReceipt {
   id: string
   status: string

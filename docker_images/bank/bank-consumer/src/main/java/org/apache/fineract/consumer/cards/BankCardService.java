@@ -39,10 +39,11 @@ public class BankCardService {
     private final AccessPolicyEvaluator policy;
     private final OAuth2ConsumerProperties properties;
 
-    public record CardData(UUID cardId, String name, String maskedCard, String currency, long balanceMinor) { }
-    public record ConsentData(UUID consentId, UUID cardId, String name, String maskedCard, String currency) { }
+    public record CardData(UUID cardId, String type, String maskedCard, String currency,
+            long balanceMinor, Long availableBalanceMinor) { }
+    public record ConsentData(UUID consentId, UUID cardId, String type, String maskedCard, String currency) { }
 
-    public record CustomerCardData(UUID cardId, String name, String number, String currency,
+    public record CustomerCardData(UUID cardId, String type, String number, String currency,
             String status, LocalDate expiresOn, long accountId, String accountNumber,
             String accountExternalId, long balanceMinor) { }
 
@@ -55,14 +56,13 @@ public class BankCardService {
         var user = users.findByPublicId(userId).orElseThrow(BankCardService::denied);
         if (user.getStatus() != org.apache.fineract.consumer.user.command.data.UserStatus.BOUND) throw denied();
         var accounts = new HashMap<String, SavingsAccountData>();
-        return cards.findByOwnerEmailIgnoreCaseOrderByNameAsc(user.getEmail()).stream().map(card -> {
+        return cards.findByOwnerEmailIgnoreCaseOrderByCardNumberAsc(user.getEmail()).stream().map(card -> {
             var account = accounts.computeIfAbsent(card.getAccountExternalId(), core::retrieveSavingsAccountByExternalId);
             if (!user.getFineractClientId().equals(account.getClientId())) throw denied();
             String status = "blocked".equals(card.getStatus()) ? "blocked"
                     : card.getExpiresOn().isBefore(LocalDate.now(ZoneOffset.UTC)) ? "expired" : "active";
-            long balance = new BigDecimal(account.getSummary().getAccountBalance().toString())
-                    .movePointRight(2).longValueExact();
-            return new CustomerCardData(card.getId(), card.getName(), card.getCardNumber(), card.getCurrency(),
+            long balance = account.getSummary().getAccountBalance().movePointRight(2).longValueExact();
+            return new CustomerCardData(card.getId(), card.getType(), card.getCardNumber(), card.getCurrency(),
                     status, card.getExpiresOn(), account.getId(), account.getAccountNo(),
                     card.getAccountExternalId(), balance);
         }).toList();
@@ -84,7 +84,7 @@ public class BankCardService {
                 properties.getConsentTtl());
         consent.bindCard(card.getId(), email.toLowerCase(java.util.Locale.ROOT));
         consents.saveAndFlush(consent);
-        return new ConsentData(consent.getId(), card.getId(), card.getName(), card.maskedNumber(), card.getCurrency());
+        return new ConsentData(consent.getId(), card.getId(), card.getType(), card.maskedNumber(), card.getCurrency());
     }
 
     /** Called inside the actual bank authorization ceremony, including direct POSTs. */
@@ -140,10 +140,11 @@ public class BankCardService {
         if (!AccessPolicyEvaluator.hasScope(jwt, READ_SCOPE)) throw denied();
         var consent = consent(jwt, false);
         var card = authorizedCard(jwt, consent);
-        var account = account(card);
-        long balance = new BigDecimal(account.getSummary().getAccountBalance().toString())
-                .movePointRight(2).longValueExact();
-        return new CardData(card.getId(), card.getName(), card.maskedNumber(), card.getCurrency(), balance);
+        var summary = account(card).getSummary();
+        BigDecimal available = summary.getAvailableBalance();
+        return new CardData(card.getId(), card.getType(), card.maskedNumber(), card.getCurrency(),
+                summary.getAccountBalance().movePointRight(2).longValueExact(),
+                available == null ? null : available.movePointRight(2).longValueExact());
     }
 
     @Transactional
@@ -160,7 +161,7 @@ public class BankCardService {
         validateHolder(consentId, userId);
         var consent = consents.findById(consentId).orElseThrow(BankCardService::denied);
         var card = cards.findById(consent.getBankCardId()).orElseThrow(BankCardService::invalidCard);
-        return new CardData(card.getId(), card.getName(), card.maskedNumber(), card.getCurrency(), 0);
+        return new CardData(card.getId(), card.getType(), card.maskedNumber(), card.getCurrency(), 0, null);
     }
 
     private static AccessDeniedException denied() { return new AccessDeniedException("Card authorization is not active"); }

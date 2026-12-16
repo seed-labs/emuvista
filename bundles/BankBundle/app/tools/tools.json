@@ -1,8 +1,32 @@
 [
   {
+    "name": "bank.login",
+    "handler": "handlers:login",
+    "description": "Start a bank login. The bank sends a code to your email. Read the new message with email.inbox and finish with bank.verify_email.",
+    "input_schema": {
+      "type": "object",
+      "properties": {"bank": {"type": "string", "minLength": 1}},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bank.verify_email",
+    "handler": "handlers:verify_email",
+    "description": "Finish your pending login at the same bank using the code in your latest bank email. Keep leading zeros.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "bank": {"type": "string", "minLength": 1},
+        "otp": {"type": "string", "minLength": 1}
+      },
+      "required": ["otp"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "bank.accounts",
     "handler": "handlers:accounts",
-    "description": "Read your own bank savings accounts; login uses your email OTP. Optionally choose a configured bank alias.",
+    "description": "Read savings accounts after signing in to the selected bank.",
     "input_schema": {
       "type": "object",
       "properties": {

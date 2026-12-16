@@ -3,9 +3,8 @@
 from functools import partial
 
 from emuvista_agent.http import request
-from emuvista_agent.mail import configuration as mailbox_configuration, messages
 
-from .client import call, configuration, connection as authenticated_connection
+from .client import call, connection as authenticated_connection
 from .client import opener as client_opener
 from .client import register as registration_connection
 from .client import service_configuration
@@ -14,23 +13,12 @@ from .skills.stock.scripts import stock
 
 def register(arguments, context):
     config, transport = registration_connection(context, arguments.get("instance"))
-    mail = mailbox_configuration(context)
-    previous = max((message["uid"] for message in messages(mail, 50)), default=0)
-    response = stock.register_account(config, transport, context.name)
-    pending = getattr(context, "_stock_verify_after", {})
-    context._stock_verify_after = pending
-    pending[config["url"]] = previous
-    return response
+    return stock.register_account(config, transport, context.name)
 
 
 def verify_email(arguments, context):
-    config = configuration(context, arguments.get("instance"))
-    mail = mailbox_configuration(context)
-    previous = getattr(context, "_stock_verify_after", {}).get(config["url"], 0)
-    transport = registration_connection(context, arguments.get("instance"))[1]
-    response = stock.verify_account(config, transport, mail, previous)
-    getattr(context, '_stock_verify_after', {}).pop(config["url"], None)
-    return response
+    config, transport = registration_connection(context, arguments.get("instance"))
+    return stock.verify_account(config, transport, arguments["otp"])
 
 
 def login(arguments, context):

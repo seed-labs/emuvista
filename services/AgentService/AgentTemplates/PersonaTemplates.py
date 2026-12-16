@@ -80,6 +80,6 @@ def build_system_prompt(persona, clean, *, encode_template_braces=False, show_lo
         logins = {name: login(account) for name, account in accounts.items() if isinstance(account, dict)}
         text = json.dumps(logins, ensure_ascii=False, indent=2).replace('{{', r'\u007b\u007b')
         rendered.append('Your private application logins\nUse these only as inputs to the corresponding local '
-                        'app scripts. Use --args - to pass credentials through standard input. '
+                        'app scripts. Follow the Skill instructions for passing credentials through standard input. '
                         'Keep them out of messages and other app content.\n' + text)
     return '\n\n'.join(rendered)

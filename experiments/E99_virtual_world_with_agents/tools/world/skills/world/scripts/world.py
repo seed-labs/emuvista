@@ -13,7 +13,7 @@ from emuvista_agent.observation import Observation, command_arguments, device_se
 
 
 def link_card(bank, number, payment, payment_request, get_cards, authorize_card):
-    number = re.sub(r'[ -]', '', arguments['cardNumber'])
+    number = re.sub(r'[ -]', '', number)
     if not re.fullmatch(r'[0-9]{16,19}', number):
         raise ValueError('A full card number is required')
     providers = payment_request('/providers')['banks']
@@ -34,7 +34,7 @@ def link_card(bank, number, payment, payment_request, get_cards, authorize_card)
     prepared = payment_request('/links', {
         'bank': bank, 'cardNumber': number, 'redirectURI': redirect,
     })
-    # Authorization codes, OTPs and cookies stay inside these clients.
+    # Authorization codes and cookies stay inside these clients.
     callback = authorize_card(
         prepared['authorizationURL'], redirect, selected['cardId'])
     linked = payment_request('/links/complete', callback)
@@ -59,30 +59,21 @@ def probe(name, config):
 
 
 def link_wallet_card(arguments, settings):
-    from emuvista_tools_bank.client import consent_to_card, login as bank_login
+    from emuvista_tools_bank.client import BankSession, consent_to_card
     from emuvista_tools_payment.client import banking, login as wallet_login, wallet
-    from emuvista_agent.mail import mailbox
 
     providers = settings['tool_config']
     bank = arguments['bank']
-    bank_account = arguments['bank_account']
-    bank_config = {**providers['bank'][bank], 'email': bank_account['email'],
-                   'password': bank_account['password']}
-    mail = mailbox(providers['email'], arguments['mailbox'])
+    session = BankSession(providers['bank'][bank], settings['identity'])
+    bank_config, opener, headers = session.connection()
     payment_account = arguments['wallet']
     payments = providers['payment']
     payment = wallet(payments[payment_account.get('instance') or next(iter(payments))], payment_account)
-    bank_session = None
 
     def get_cards():
-        nonlocal bank_session
-        bank_session = bank_login(bank_config, mail, settings['identity'])
-        opener, headers = bank_session
         return request(bank_config, '/api/v1/cards', opener=opener, headers=headers)
 
-    def authorize(authorization_url, redirect_uri, card_id):
-        return consent_to_card(bank_config, *bank_session, authorization_url, redirect_uri, card_id)
-
+    authorize = partial(consent_to_card, bank_config, opener, headers)
     return link_card(bank, arguments['cardNumber'], payment, partial(banking, *wallet_login(payment)),
                      get_cards, authorize)
 

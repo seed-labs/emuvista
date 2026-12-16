@@ -402,10 +402,11 @@ def link_bank_card(name: str, stock_account: dict) -> dict:
             cookies.clear()
             bank_session = build_opener(ProxyHandler({}), HTTPCookieProcessor(cookies))
     cards = bank_request("/cards", opener=bank_session, headers=fingerprint_headers)
-    card = next((item for item in cards if item.get("name") == name + " Debit"), None)
-    if card is None or card.get("status") != "active":
-        raise RuntimeError(f"{name}'s active bank debit card was not found")
-    card_id = str(card.get("cardId", card.get("id")))
+    active = [card for card in cards if card["type"] == "debit" and card["status"] == "active"]
+    if len(active) != 1:
+        raise RuntimeError(f"Expected one active debit card for {name}, found {len(active)}")
+    card = active[0]
+    card_id = card["cardId"]
     begin = request("/api/v1/bank-links", method="POST", token=stock_account["api_key"], body={
         "bank": "h24-bank", "card_id": card_id, "card_number": str(card["number"]),
     })

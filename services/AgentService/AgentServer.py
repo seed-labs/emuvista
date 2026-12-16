@@ -130,18 +130,32 @@ class DshAgentServer(AgentServer):
                                 f' && {launch}', fork=True)
 
     def _dshConfiguration(self):
-        available = {name: package for name, package in self._packages.items()
-                     if (package.source / package.skill / 'SKILL.md').is_file()}
+        # Each Skill name identifies one app on this device.
+        available = {}
+        for package in self._packages.values():
+            for name in package.skill_names:
+                if name in available:
+                    raise ValueError('Duplicate Skill name: ' + name)
+                available[name] = package
         skills = list(available) if self._tools is None else self._tools
-        if set(skills) - available.keys():
-            raise ValueError('Skills are not installed: ' + ', '.join(sorted(set(skills) - available.keys())))
+        providers = {}
+        for name in skills:
+            if name not in available:
+                raise ValueError('Unknown Skill: ' + name)
+            package = available[name]
+            if package.per_instance:
+                providers.setdefault(package.name, {})[name] = package.configuration[name]
+            else:
+                providers[name] = package.configuration
+        for package in self._packages.values():
+            if (package.notifications or {}).get('background'):
+                providers.setdefault(package.name, package.configuration)
         return {
             'identity': self._persona['id'],
             'root': ROOT,
             'clock': self._clock.getURL(),
             'skills': skills,
-            'tool_config': {name: package.configuration for name, package in self._packages.items()
-                            if name in skills or (package.notifications or {}).get('background')},
+            'tool_config': providers,
             'persona': self._persona,
         }
 
@@ -150,10 +164,10 @@ class DshAgentServer(AgentServer):
         python = ROOT + '/venv/bin/python'
         node.addSoftware('python3 ca-certificates')
         node.addBuildCommand('install -d -m 700 ' + DATA)
-        # Skills under tools/skills/ use the device's Python clients.
-        skills = [self._packages[name] for name in config['skills']]
-        needs_clients = any(package.skill.parent.name == 'skills' for package in skills)
-        if needs_clients or any(package.requirements for package in skills):
+        packages = [self._packages[name] for name in config['tool_config']]
+        needs_clients = any(p.skill.parent.name == 'skills' or (p.tools / 'client.py').is_file()
+                            for p in packages)
+        if needs_clients or any(package.requirements for package in packages):
             node.addSoftware('python3-venv')
             node.addBuildCommand('python3 -m venv ' + ROOT + '/venv')
         if needs_clients:
@@ -166,10 +180,10 @@ class DshAgentServer(AgentServer):
                         ROOT + '/packages/notifications.mjs')
         requirements = []
         npm_requirements = []
-        for name in config['tool_config']:
-            package = self._packages[name]
-            enabled = name in config['skills']
-            if enabled:
+        for package in packages:
+            name = package.name
+            apps = [app for app in package.skill_names if app in config['skills']]
+            if apps:
                 requirements.extend(package.requirements)
                 if package.software:
                     node.addSoftware(' '.join(package.software))
@@ -177,16 +191,20 @@ class DshAgentServer(AgentServer):
             npm_requirements.extend(receiver.get('npm_requirements', ()))
             for path, relative in package.files():
                 if relative.is_relative_to(package.skill):
-                    if not enabled:
-                        continue
                     item = relative.relative_to(package.skill)
-                    target = f'{ROOT}/.agents/skills/{name}/{item.as_posix()}'
-                    node.importFile(str(path), target)
-                    if item.parts[0] == 'scripts':
-                        node.addBuildCommandAtEnd(shlex.join(['chmod', '755', target]))
+                    for app in apps:
+                        target = f'{ROOT}/.agents/skills/{app}/{item.as_posix()}'
+                        if package.per_instance and item.name == 'SKILL.md':
+                            display = package.configuration[app].get('name', app)
+                            node.setFile(target, Template(path.read_text()).substitute(
+                                instance=app, display_name=' '.join(display.split())))
+                        else:
+                            node.importFile(str(path), target)
+                        if item.parts[0] == 'scripts':
+                            node.addBuildCommandAtEnd(shlex.join(['chmod', '755', target]))
                 elif relative.name == receiver.get('entrypoint'):
                     node.importFile(str(path), f'{ROOT}/packages/{name}/{relative.as_posix()}')
-                elif enabled and relative.suffix == '.py' and relative.parts[0] != 'skills' and relative.name != 'handlers.py':
+                elif apps and relative.suffix == '.py' and relative.parts[0] != 'skills' and relative.name != 'handlers.py':
                     node.importFile(str(path), f'{ROOT}/emuvista_tools_{name}/{relative.as_posix()}')
         if requirements:
             node.addBuildCommand(python + ' -m pip install ' + shlex.join(dict.fromkeys(requirements)))

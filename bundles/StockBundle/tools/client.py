@@ -23,8 +23,7 @@ def service_configuration(context, instance=None):
 def configuration(context, instance=None):
     provider = service_configuration(context, instance)
     account = context.accounts.get("stock", {})
-    mailbox = context.accounts.get("email", {})
-    email = account.get("email") or mailbox.get("email")
+    email = account.get("email") or context.persona.get("email") or context.accounts.get("email", {}).get("email")
     password = account.get("password")
     if not email or not password:
         raise ValueError("Configure this agent's stock email and password")

@@ -238,7 +238,8 @@ files are retained but not imported. Shop orders are business records, not memor
 | `admin@payment.com` | `PaymentAdmin123!` | Payment administrator |
 | `admin@mail.com` | `MailAdminDemo123!` | Mail administrator |
 | `mifos` | `password` | Administrator at both banks; tenant `default` |
-| `bank@mail.com` | `BankMailDemo123!` | Shared bank sender mailbox |
+| `southbank@mail.com` | `BankMailDemo123!` | South Bank verification codes and alerts |
+| `northbank@mail.com` | `BankMailDemo123!` | North Bank verification codes and alerts |
 
 Internal service domains are `payment.com`, `mail.com`, `southbank.com` and
 `northbank.com`. Administrator credentials are fixed by the Bundles.
@@ -264,6 +265,8 @@ emu.compile(createcompiler(emu, systems), "output", override=True)
 `people.json` and stay unchanged when names or deployment hosts change. Each person's
 `accounts` declares their email address/password, payment group/password/opening
 balance, bank profiles with savings accounts and cards, and shop credentials.
+Each card identifies its deposit account by `account`. BankBundle sets the card
+type to `debit` by default and uses the account's currency.
 These personal accounts are not defined in H99's `world.json`. Each infrastructure
 instance has its own deployment fields and hostname in that file. `createworld`
 builds the network and application DNS without reading people.
@@ -275,8 +278,8 @@ use H99's network placement and the native Docker compiler.
 `initialize_accounts(people, systems)` in `virtual_world_with_agents.py` declares
 mailboxes, wallets and bank customers
 through each system's `addUser` or `addCustomer` method before
-compilation. Mailu creates the mailboxes first. South Bank and North Bank then register
-customers sequentially against those mailboxes, using the shared `bank@mail.com` sender.
+compilation. Mailu creates the mailboxes first. Each bank then registers customers
+independently and sends verification codes from its own mailbox.
 The stable person UUID is the bank's external customer identifier. Payment and
 bank balances/cards retain their configured values. Each Agent's generated runtime
 configuration contains its personal metadata; the observer reads it inside the container.
@@ -318,8 +321,14 @@ Agents use H99's internal domain names over HTTP, SMTP and IMAP. The Stock API
 uses HTTPS with its pinned certificate. Host browsers use the mapped `localhost`
 ports. See H99 for the URL table.
 
-Residents can query their own cards at South Bank or North Bank with `bank.cards`,
-choose a bank from `payment.banks`, and bind a specific card with `world.link_card`.
+DSH residents open the `south-bank` or `north-bank` Skill and run
+`login --email ADDRESS` when prompted. They read the latest verification email
+tagged with that bank's name and run `verify-email` in the same app. Both
+commands read one line from standard input. Each app keeps a separate session.
+Use `cards` to see full card numbers, types and linked accounts.
+Use `balance --card 0042` to check the balance by a unique card ending.
+LangChain uses `bank.login`, `bank.verify_email` and `bank.cards` with a bank alias.
+To bind a card, choose a bank from `payment.banks` and use `world.link_card`.
 No cards are prebound. `payment.cards` lists linked source IDs; `payment.card_payment`
 pays from a chosen source while `payment.transfer` uses wallet balance.
 `payment.card_payments` checks receipts, including uncertain outcomes. Only
@@ -392,8 +401,10 @@ Compose services before starting.
 H99 also supplies cloud storage, chat and the stock market. Each resident receives
 a personal cloud account and credentials for registering with chat and stocks.
 The cloud, chat and stock tool packages are copied into every Agent container.
-Stocks connect to both banks and the shared email service. Use `stock.register` and `stock.verify_email`
-before stock operations; use `chat.register` once before chat operations.
+After `stock.register`, residents read the verification email with `email.inbox`
+and pass the code as `otp` to `stock.verify_email`. Wallet and stock card linking
+reuse the selected bank session. Only the Email Skill needs a mailbox password.
+Use `chat.register` once before chat operations.
 
 When stocks are selected, build the Stock API image before building the generated world:
 

@@ -7,10 +7,11 @@ from pathlib import Path
 
 class ToolPackage:
     def __init__(self, name, source, *, requirements=(), software=(), configuration=None,
-                 notifications=None):
+                 notifications=None, per_instance=False):
         if not re.fullmatch(r'[a-z][a-z0-9_]*', name):
             raise ValueError('invalid tool package name')
         self.name = name
+        self.per_instance = per_instance
         self.source = Path(source).resolve()
         # An application owns a single Skill and keeps its LangChain files in tools/.
         self.skill = Path('skill') if (self.source / 'skill/SKILL.md').is_file() else Path('skills', name)
@@ -18,8 +19,17 @@ class ToolPackage:
         self.requirements = tuple(requirements)
         self.software = tuple(software)
         self.configuration = json.loads(json.dumps(configuration or {}, allow_nan=False))
+        if per_instance and any(not re.fullmatch(r'[a-z][a-z0-9-]*', key) for key in self.configuration):
+            raise ValueError('invalid instance Skill name')
         self.notifications = notifications
         self._manifest = None
+
+    @property
+    def skill_names(self):
+        """An app can serve every provider or have one installation per provider."""
+        if not (self.source / self.skill / 'SKILL.md').is_file():
+            return ()
+        return tuple(self.configuration) if self.per_instance else (self.name,)
 
     @property
     def manifest(self):

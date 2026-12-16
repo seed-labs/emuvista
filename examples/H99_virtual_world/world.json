@@ -9,7 +9,11 @@
       ],
       "users": [
         {
-          "email": "bank@mail.com",
+          "email": "southbank@mail.com",
+          "password": "BankMailDemo123!"
+        },
+        {
+          "email": "northbank@mail.com",
           "password": "BankMailDemo123!"
         },
         {
@@ -81,7 +85,7 @@
           "interestRate": 0
         }
       ],
-      "sender": "bank@mail.com"
+      "sender": "southbank@mail.com"
     },
     "connections": {
       "email": [
@@ -104,7 +108,7 @@
           "interestRate": 0
         }
       ],
-      "sender": "bank@mail.com"
+      "sender": "northbank@mail.com"
     },
     "connections": {
       "email": [

@@ -9,7 +9,7 @@ base URL is `http://localhost:8443/accounting/SEED`; inside the emulator it is
 | GET | `/bank/providers` | Available providers |
 | POST | `/bank/links` | Begin user authorization: `{"bank":"south-bank","cardNumber":"9900010000000019","redirectURI":"http://localhost:8443/bank-accounts"}` |
 | POST | `/bank/links/complete` | Complete authorization with callback `state` and `code` |
-| GET | `/bank/sources` | List the user's linked cards and balances |
+| GET | `/bank/sources` | List the user's linked cards and available funds |
 | POST | `/bank/links/remove` | Revoke and unlink one card by `id` |
 | POST | `/bank/payments` | Make a bank-funded payment |
 | GET | `/bank/payments` | Read outgoing and incoming card payment receipts |
@@ -37,7 +37,9 @@ in and consent initially. Provider credentials stay on the servers.
 Request the `email accounting:read accounting:write` scopes when obtaining a
 payment token. Binding reads the verified email claim, never a caller-supplied
 owner identity. `/bank/sources` exposes only explicitly bound cards and masked
-numbers. A `source` is one card binding, not a bank or account identifier.
+numbers. Each `source` identifies one card binding. The `available` flag indicates
+whether the card is accessible. `availableBalanceMinor` reports the linked
+account's available funds in minor units. It can be zero or `null` if unknown.
 
 The bank endpoints are `POST /api/v1/openbanking/account-access-consents/cards`,
 `GET /api/v1/openbanking/cards/current` and

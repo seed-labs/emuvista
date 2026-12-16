@@ -17,7 +17,7 @@
  * under the License.
  */
 
-import { NgOptimizedImage } from '@angular/common';
+import { NgOptimizedImage, TitleCasePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
@@ -29,6 +29,12 @@ import {
   IonCardTitle,
 } from '@ionic/angular/standalone';
 import { TranslatePipe } from '../../core/adapters';
+
+interface CardPreview {
+  type: string;
+  maskedCard: string;
+  currency: string;
+}
 
 const SCOPE_LABEL_KEYS: Record<string, string> = {
   'openbanking:cards.read': 'View this card and its balance',
@@ -46,6 +52,7 @@ function csrfTokenFromCookie(): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     NgOptimizedImage,
+    TitleCasePipe,
     IonButton,
     IonCard,
     IonCardContent,
@@ -71,7 +78,7 @@ function csrfTokenFromCookie(): string {
         @if (valid) {
           <p>{{ 'consent.intro' | appTranslate: { tppClientId: tppClientId } }}</p>
           @if (card(); as selected) {
-            <p><strong>{{ selected.name }} · {{ selected.maskedCard }} ({{ selected.currency }})</strong></p>
+            <p><strong>{{ selected.type | titlecase }} card · {{ selected.maskedCard }} ({{ selected.currency }})</strong></p>
             <p>This authorization applies only to this card.</p>
           }
           @if (cardError()) {
@@ -140,12 +147,12 @@ export class ConsentComponent {
   protected readonly valid = this.tppClientId !== '' && this.state !== '';
 
   protected readonly cardRequired = this.scopes.includes('openbanking:cards.read');
-  protected readonly card = signal<{name: string; maskedCard: string; currency: string} | null>(null);
+  protected readonly card = signal<CardPreview | null>(null);
   protected readonly cardError = signal(false);
 
   constructor() {
     if (this.valid && this.cardRequired) {
-      inject(HttpClient).get<{name: string; maskedCard: string; currency: string}>(
+      inject(HttpClient).get<CardPreview>(
         '/api/v1/cards/authorization', {params: {state: this.state}},
       ).subscribe({next: card => this.card.set(card), error: () => this.cardError.set(true)});
     }

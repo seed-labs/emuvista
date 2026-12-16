@@ -32,7 +32,6 @@ interface Connection {
   expires: number
   active: boolean
   cardId: string
-  cardName: string
   maskedCard: string
   currency: string
 }
@@ -42,8 +41,6 @@ interface Link {
   redirectURI: string
   expires: number
   cardId: string
-  cardName: string
-  maskedCard: string
   currency: string
 }
 export interface BankIntent {
@@ -70,12 +67,16 @@ interface Receipt extends BankIntent {
 }
 interface BankCard {
   cardId: string
-  name: string
+  type: string
   maskedCard: string
   currency: string
-  balanceMinor: number
+  availableBalanceMinor: number | null
 }
-interface CardConsent extends BankCard { consentId: string }
+interface CardConsent {
+  consentId: string
+  cardId: string
+  currency: string
+}
 
 /** Native accounting feature; PostgreSQL stores authorization and operation state,
  * while Fineract and the existing Komunitin ledger retain their own balances. */
@@ -173,7 +174,7 @@ export class BankFunding {
     const state = randomBytes(32).toString('base64url')
     const verifier = randomBytes(32).toString('base64url')
     const link: Link = { bank, verifier, redirectURI, expires: Date.now() + 600000,
-      cardId: consent.cardId, cardName: consent.name, maskedCard: consent.maskedCard, currency: consent.currency }
+      cardId: consent.cardId, currency: consent.currency }
     await this.set('link:' + state, { ...link, verifier: await encrypt(verifier, await this.currency.keys.encryptionKey()) })
     const url = new URL(provider.browserURL + '/api/v1/oauth2/authorize')
     url.search = new URLSearchParams({ response_type: 'code', client_id: provider.clientId,
@@ -197,7 +198,7 @@ export class BankFunding {
     const id = createHash('sha256').update(link.bank + ':' + card.cardId).digest('hex').slice(0, 32)
     const connection: Connection = { id, owner: this.ctx.userId!, bank: link.bank,
       secret: await encrypt(JSON.stringify(tokens), key), expires: Date.now() + tokens.expires_in * 1000,
-      active: true, cardId: card.cardId, cardName: card.name, maskedCard: card.maskedCard, currency: card.currency }
+      active: true, cardId: card.cardId, maskedCard: card.maskedCard, currency: card.currency }
     const record = JSON.parse(JSON.stringify(connection)) as Prisma.InputJsonValue
     try {
       const existing = await this.get<Connection>('connection:' + id)
@@ -260,14 +261,15 @@ export class BankFunding {
     for (const connection of connections) {
       const provider = this.provider(connection.bank)
       const item = { id: connection.id, connection: connection.id, bank: provider.id,
-        label: provider.name + ' · ' + connection.cardName, maskedCard: connection.maskedCard,
-        currency: connection.currency, balanceMinor: 0, available: false }
+        label: provider.name, maskedCard: connection.maskedCard,
+        currency: connection.currency, availableBalanceMinor: null as number | null, available: false }
       try {
         const card = await this.bank<BankCard>(provider, '/openbanking/cards/current', {
           headers: { Authorization: 'Bearer ' + await this.access(connection) }
         })
         if (card.cardId !== connection.cardId || card.currency !== connection.currency) throw forbidden('Card changed')
-        item.balanceMinor = card.balanceMinor
+        item.label += ' · ' + card.type + ' card'
+        item.availableBalanceMinor = card.availableBalanceMinor ?? null
         item.available = true
       } catch { /* One unavailable bank must not hide other linked cards. */ }
       sources.push(item)

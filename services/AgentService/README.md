@@ -75,7 +75,11 @@ SeedEmu passes the key to the agent containers at startup.
 Configured application instances export `getAgentTools()` or supply
 `ToolPackage(name, source, configuration=...)`. The export contains the tool source
 and a `configuration` map keyed by instance name. Exports of the same package
-merge instance settings, so two banks share one tool implementation.
+merge instance settings. DSH installs one Skill per package by default.
+With `per_instance=True`, it installs a Skill for each configured instance and
+fills in `${instance}` and `${display_name}` in its `SKILL.md`. For example,
+`agent.setTools(['email', 'south-bank'])` installs one mail client and
+South Bank's app. Each bank app uses its own directory name to select its provider.
 Pass packages as `tools=` or use `addToolsFrom` and `addPkiTools` before rendering.
 Email publishes a standalone DSH Skill at `app/skill/`. Its script uses system
 Python and reads the mailbox settings from the device configuration.

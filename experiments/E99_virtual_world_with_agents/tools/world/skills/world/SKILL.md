@@ -8,8 +8,7 @@ JSON on stdin.
 
 - `catalog` lists installed services.
 - `probe` takes the service ID in `service` and checks whether its endpoint responds.
-- `link_card` requires Payment and Bank services. Pass your bank ID in `bank`,
-  the full `cardNumber` of an active card, `bank_account` with its login `email`
-  and `password`, and `mailbox` with its `email` and `password`. Also pass `wallet`
+- `link_card` uses the session you opened in the corresponding bank app. Pass `bank`,
+  the full `cardNumber` of an active card, and `wallet`
   with payment `email`, `password`, and `group`. Check the Payment Skill's
-  `banks` and the Bank Skill's `cards` commands to identify eligible cards.
+  `banks` and that bank app's `cards` commands to identify eligible cards.

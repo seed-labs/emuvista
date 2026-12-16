@@ -13,7 +13,7 @@ The recipient must resolve to a different wallet account, even if you own both.
 | `balance` | None. The amount is in minor units. |
 | `transfer` | `recipient` email, integer `amountMinor`, `description`, and fresh UUID `id`. |
 | `banks` | None. Lists banks that can be linked. |
-| `cards` | None. Lists linked payment sources. |
+| `cards` | None. Lists linked cards. `available` indicates whether the card is accessible. `availableBalanceMinor` gives the available funds in minor units, or `null` if unknown. |
 | `card_payment` | Same inputs as `transfer`, plus the linked `source` ID from `cards`. |
 | `card_payments` | Optional payment UUID `id`. |
 | `receipt` | Payment or transfer UUID `id`. |

@@ -57,7 +57,7 @@
   {
     "name": "payment.cards",
     "handler": "handlers:cards",
-    "description": "List your explicitly linked cards, masked numbers, balances and source IDs. No card is linked automatically.",
+    "description": "List linked cards, masked numbers and source IDs. available indicates card access. availableBalanceMinor gives available funds in minor units or null if unknown.",
     "input_schema": {
       "type": "object",
       "properties": {},

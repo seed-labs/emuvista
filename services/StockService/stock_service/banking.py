@@ -146,11 +146,11 @@ def complete_link(account: dict, state: str, code: str) -> dict:
         with connection() as conn:
             conn.execute(
                 """INSERT INTO stock_bank_links
-                     (id, account_id, bank_alias, card_id, card_name, masked_card,
+                     (id, account_id, bank_alias, card_id, card_type, masked_card,
                       currency, encrypted_tokens, expires_at)
                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                 (link_id, account["id"], attempt["bank_alias"], attempt["card_id"],
-                 card["name"], card["maskedCard"], card["currency"], encrypted, expires_at),
+                 card["type"], card["maskedCard"], card["currency"], encrypted, expires_at),
             )
     except Exception:
         try:
@@ -158,7 +158,7 @@ def complete_link(account: dict, state: str, code: str) -> dict:
         except BankRequestError:
             pass
         raise
-    return {"id": str(link_id), "bank": attempt["bank_alias"], "name": card["name"],
+    return {"id": str(link_id), "bank": attempt["bank_alias"], "type": card["type"],
             "masked_card": card["maskedCard"], "currency": card["currency"],
             "balance_minor": card["balanceMinor"]}
 
@@ -186,7 +186,7 @@ def _link_access(link: dict) -> tuple[dict, str]:
 def list_links(account: dict) -> list[dict]:
     with connection() as conn:
         links = conn.execute(
-            """SELECT id, bank_alias, card_id, card_name, masked_card, currency,
+            """SELECT id, bank_alias, card_id, card_type, masked_card, currency,
                       encrypted_tokens, expires_at, active
                FROM stock_bank_links WHERE account_id = %s AND active ORDER BY created_at""",
             (account["id"],),
@@ -194,7 +194,7 @@ def list_links(account: dict) -> list[dict]:
     result = []
     for link in links:
         item = {"id": str(link["id"]), "bank": link["bank_alias"], "card_id": link["card_id"],
-                "name": link["card_name"], "masked_card": link["masked_card"],
+                "type": link["card_type"], "masked_card": link["masked_card"],
                 "currency": link["currency"].strip(), "balance_minor": None, "available": False}
         try:
             provider, access = _link_access(link)

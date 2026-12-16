@@ -36,14 +36,12 @@
             "cards": [
               {
                 "id": "alice-salary",
-                "name": "Salary card",
                 "account": "alice-checking",
                 "number": "9900010000000019",
                 "expires": "2035-12"
               },
               {
                 "id": "alice-savings",
-                "name": "Savings card",
                 "account": "alice-savings",
                 "number": "9900010000000027",
                 "expires": "2035-12"
@@ -65,7 +63,6 @@
             "cards": [
               {
                 "id": "alice-north",
-                "name": "North card",
                 "account": "alice-checking",
                 "number": "9900020000000018",
                 "expires": "2035-12"
@@ -105,7 +102,6 @@
             "cards": [
               {
                 "id": "bob-card",
-                "name": "Bob card",
                 "account": "bob-checking",
                 "number": "9900010000000050",
                 "expires": "2035-12"
@@ -127,7 +123,6 @@
             "cards": [
               {
                 "id": "bob-north",
-                "name": "Bob North card",
                 "account": "bob-checking",
                 "number": "9900020000000026",
                 "expires": "2035-12"
@@ -167,7 +162,6 @@
             "cards": [
               {
                 "id": "carol-card",
-                "name": "Carol card",
                 "account": "carol-checking",
                 "number": "9900010000000068",
                 "expires": "2035-12"
@@ -189,7 +183,6 @@
             "cards": [
               {
                 "id": "carol-card",
-                "name": "Carol card",
                 "account": "carol-checking",
                 "number": "9900020000000067",
                 "expires": "2035-12"
@@ -229,7 +222,6 @@
             "cards": [
               {
                 "id": "dave-card",
-                "name": "Dave card",
                 "account": "dave-checking",
                 "number": "9900010000000076",
                 "expires": "2035-12"
@@ -251,7 +243,6 @@
             "cards": [
               {
                 "id": "dave-card",
-                "name": "Dave card",
                 "account": "dave-checking",
                 "number": "9900020000000075",
                 "expires": "2035-12"
@@ -291,7 +282,6 @@
             "cards": [
               {
                 "id": "erin-card",
-                "name": "Erin card",
                 "account": "erin-checking",
                 "number": "9900010000000084",
                 "expires": "2035-12"
@@ -313,7 +303,6 @@
             "cards": [
               {
                 "id": "erin-card",
-                "name": "Erin card",
                 "account": "erin-checking",
                 "number": "9900020000000083",
                 "expires": "2035-12"

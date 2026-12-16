@@ -54,7 +54,8 @@ current `output` directory.
 | `admin@payment.com` | `PaymentAdmin123!` | Built-in payment administrator |
 | `admin@mail.com` | `MailAdminDemo123!` | Built-in mail administrator |
 | `mifos` | `password` | Built-in administrator at both banks; tenant `default` |
-| `bank@mail.com` | `BankMailDemo123!` | Shared bank sender mailbox |
+| `southbank@mail.com` | `BankMailDemo123!` | South Bank verification codes and alerts |
+| `northbank@mail.com` | `BankMailDemo123!` | North Bank verification codes and alerts |
 | `payment@mail.com` | `PaymentMailDemo123!` | Payment registration and notification sender |
 | `domains@mail.com` | `DomainMerchantDemo123!` | Registrar's Payment account; initial balance zero |
 
@@ -64,8 +65,8 @@ an institutional wallet to receive invoice payments. `world.json` defines domain
 bank products, sender mailboxes and domain-service settings.
 Administrator credentials are built into each Bundle. Personal mailboxes, wallet balances, bank
 accounts and cards are declared in [E99 people.json](../../experiments/E99_virtual_world_with_agents/people.json).
-Run E99 to initialize those residents and their Agents. Email initialization completes first. South Bank and North Bank then initialize
-customers in order because they share the sender mailbox.
+Run E99 to initialize those residents and their Agents. Once Mailu creates the
+mailboxes, each bank can register customers independently.
 
 Inside the town, DNS resolves these HTTP addresses:
 

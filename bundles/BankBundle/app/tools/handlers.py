@@ -1,7 +1,17 @@
 """Bank customer queries through each resident's own authenticated session."""
 
 from emuvista_agent.http import request
-from .client import connection
+from .client import BankSession, configuration, connection
+
+
+def login(arguments, context):
+    config = configuration(context, arguments.get('bank'))
+    return BankSession(config, context.identity).login(config['email'], config['password'])
+
+
+def verify_email(arguments, context):
+    config = configuration(context, arguments.get('bank'))
+    return BankSession(config, context.identity).verify_email(arguments['otp'])
 
 
 def read(context, path, bank=None):

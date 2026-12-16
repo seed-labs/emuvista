@@ -41,14 +41,14 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { config } from '@/utils/config'
-import type { BankSource } from '@/composables/funding'
+import { fundingOptions } from '@/composables/funding'
 interface Session { order: string; status: string; error?: string; currency: string; amountMinor: number; returnURL: string;
   allocations: { transferId: string; label: string; amountMinor: number }[] }
 const route = useRoute()
 const session = ref<Session>(), error = ref(''), busy = ref(false)
 const email = ref(''), password = ref(''), token = ref(''), payer = ref(''), source = ref('balance')
 const accounts = ref<{ id: string; name: string }[]>([])
-const sources = ref([{ label: 'Payment balance', value: 'balance' }])
+const sources = ref(fundingOptions([]))
 const base = config.ACCOUNTING_URL + '/' + encodeURIComponent(String(route.params.code))
 const path = '/checkout/sessions/' + encodeURIComponent(String(route.params.id))
 async function request(url: string, options: RequestInit = {}) {
@@ -71,8 +71,7 @@ async function login() {
       id: account.id, name: `${account.name}: ${(account.balanceMinor / 100).toFixed(2)} ${session.value?.currency}` }))
     payer.value = accounts.value[0]?.id || ''
     const cards = await request(base + '/bank/sources')
-    sources.value = [{ label: 'Payment balance', value: 'balance' }, ...cards.sources.filter((card: BankSource) => card.available).map((card: BankSource) => ({
-      label: `${card.label} ····${card.maskedCard}`, value: card.id }))]
+    sources.value = fundingOptions(cards.sources)
   } catch (e) { token.value = ''; error.value = e instanceof Error ? e.message : 'Sign in failed' }
   finally { busy.value = false }
 }

@@ -37,14 +37,9 @@ class BankBundle(ContainerBundle):
 
     def getAgentTools(self):
         """Export bank tools and this instance's private connection settings."""
-        sender = (self._mail or {}).get('username')
-        if self._mail_sources:
-            provider, username = self._mail_sources[0]
-            sender = username or (self._initial or {}).get(
-                'sender') or 'bank@' + provider.getDomains()[0]
-        return {'name': 'bank', 'source': Path(__file__).parent / 'tools',
+        return {'name': 'bank', 'source': Path(__file__).parent / 'app', 'per_instance': True,
                 'configuration': {self._name: {'name': self._display_name,
-                                               'url': self.getURL(), 'browserURL': self.getURL(), 'sender': sender}}}
+                                               'url': self.getURL(), 'browserURL': self.getURL()}}}
 
     def __init__(self, emulator=None, images=None, name='bank', resolver=None):
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,31}', name):
@@ -190,7 +185,7 @@ class BankBundle(ContainerBundle):
                         'opening balances require nonnegative amounts with at most two decimals')
                 accounts.add(a['id'])
             owned_accounts = {account['id'] for account in c['accounts']}
-            for card in c.get('cards', []):
+            for index, card in enumerate(c.get('cards', [])):
                 number = str(card.get('number', '')).replace(' ', '').replace('-', '')
                 if (not re.fullmatch(r'[a-zA-Z0-9_-]{1,50}', card.get('id', ''))
                         or card['id'] in card_ids or number in card_numbers
@@ -200,15 +195,15 @@ class BankBundle(ContainerBundle):
                 if not c.get('email') or card.get('account') not in owned_accounts:
                     raise ValueError(
                         'cards require a registered customer and an account owned by that customer')
-                card['number'] = number
-                card.setdefault('name', card['id'])
-                card.setdefault('status', 'active')
-                card.setdefault('expires', '2035-12')
-                if (not isinstance(card['name'], str) or not 1 <= len(card['name']) <= 100
-                        or card['status'] not in ('active', 'blocked')
-                        or not re.fullmatch(r'[0-9]{4}-[0-9]{2}', card['expires'])):
-                    raise ValueError('invalid card name, status or expiry month')
-                date.fromisoformat(card['expires'] + '-01')
+                if card.get('type', 'debit') != 'debit':
+                    raise ValueError('only debit cards are supported')
+                status = card.get('status', 'active')
+                expires = card.get('expires', '2035-12')
+                if status not in ('active', 'blocked') or not re.fullmatch(r'[0-9]{4}-[0-9]{2}', expires):
+                    raise ValueError('invalid card status or expiry month')
+                date.fromisoformat(expires + '-01')
+                c['cards'][index] = {'id': card['id'], 'number': number, 'account': card['account'],
+                                     'type': 'debit', 'status': status, 'expires': expires}
                 card_ids.add(card['id'])
                 card_numbers.add(number)
             for loan in c.get('loans', []):
@@ -484,6 +479,7 @@ http {{
                       'SPRING_MAIL_HOST': self._mail['host'], 'SPRING_MAIL_PORT': self._mail['port'],
                       'SPRING_MAIL_USERNAME': self._mail['username'], 'SPRING_MAIL_PASSWORD': self._mail['password'],
                       'OTP_EMAIL_FROM': self._mail['username'],
+                      'OTP_EMAIL_SUBJECT': f'[{self._display_name}] Your verification code',
                       'SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH': 'true',
                       'SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE': 'false',
                       'SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED': 'false',

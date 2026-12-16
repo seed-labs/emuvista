@@ -11,3 +11,18 @@ Track everyday actions that residents cannot yet perform through each applicatio
 - [ ] Browse Trash and restore messages.
 - [ ] Filter searches by date range.
 - [ ] Read long messages in sections and offer a plain-text view of HTML mail.
+
+## Bank
+
+### Customer website features to add to the Bank Skill
+
+- [ ] Transfer money between the customer's own accounts in the same currency.
+- [ ] Add a beneficiary and transfer money to another customer at the same bank. Let the resident read and enter the email verification code.
+
+### Features to support in both the bank and its Skill
+
+- [ ] Issue a supplementary debit card to another resident with spending limits set by the primary holder.
+- [ ] Open and manage a joint account with separate logins and agreed withdrawal rules.
+- [ ] Link accounts in different currencies to one debit card and show which account funds a payment.
+- [ ] Open a term deposit, check its rate and maturity date, and choose withdrawal or renewal.
+- [ ] Buy and sell foreign currency between accounts. Show the exchange rate, fees and amount to be credited before confirmation.

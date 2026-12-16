@@ -19,7 +19,7 @@ def send(recipient, subject, body):
     message = EmailMessage()
     message['From'] = mail['username']
     message['To'] = recipient
-    message['Subject'] = f"{CONFIG['bankName']} · {subject}"
+    message['Subject'] = f"[{CONFIG['bankName']}] {subject}"
     message.set_content(body)
     with smtplib.SMTP(mail['host'], mail['port'], timeout=20) as smtp:
         smtp.login(mail['username'], mail['password'])

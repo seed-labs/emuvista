@@ -3,11 +3,9 @@
 
 from functools import partial
 from pathlib import Path
-import re
 from urllib.parse import quote
 
 from emuvista_agent.http import request
-from emuvista_agent.mail import mailbox, messages
 from emuvista_agent.observation import Observation, command_arguments, device_settings
 from emuvista_tools_stock.client import login, opener
 
@@ -23,23 +21,19 @@ COMMANDS = (*QUERIES, *SUBMISSIONS, 'register', 'verify_email', 'login', 'market
 
 
 def register_account(config, transport, name):
-    return request(config, '/api/v1/accounts/register', method='POST', opener=transport,
-                   body={'email': config['email'], 'password': config['password'], 'display_name': name})
+    result = request(config, '/api/v1/accounts/register', method='POST', opener=transport,
+                     body={'email': config['email'], 'password': config['password'], 'display_name': name})
+    return {**result, 'sender': config['sender'],
+            'next': 'Read your stock verification email and enter its code with stock.verify_email.'}
 
 
-def verify_account(config, transport, mail, previous=0):
-    for message in reversed(messages(mail, 30)):
-        if message['uid'] <= previous or config['sender'].lower() not in message['from'].lower():
-            continue
-        match = re.search(r'verification code is ([0-9]{6})', message['body'], re.IGNORECASE)
-        if match:
-            return request(config, '/api/v1/accounts/verify-email', method='POST', opener=transport,
-                           body={'email': config['email'], 'code': match.group(1)})
-    raise RuntimeError('Stock Service verification email was not found')
+def verify_account(config, transport, otp):
+    return request(config, '/api/v1/accounts/verify-email', method='POST', opener=transport,
+                   body={'email': config['email'], 'code': otp})
 
 
 def card_details(cards):
-    return [{'cardId': card['cardId'], 'name': card['name'], 'maskedCard': '••••' + str(card['number'])[-4:],
+    return [{'cardId': card['cardId'], 'type': card['type'], 'maskedCard': '••••' + str(card['number'])[-4:],
              'currency': card['currency'], 'status': card['status'], 'balanceMinor': card['balanceMinor']}
             for card in cards]
 
@@ -47,7 +41,7 @@ def card_details(cards):
 def link_card(stock, bank, card_id, cards, authorize):
     selected = next((card for card in cards if str(card.get('cardId')) == card_id), None)
     if selected is None or selected.get('status') != 'active':
-        raise ValueError('Choose an active card from bank.cards')
+        raise ValueError('Choose an active card from bank_cards at this bank.')
     begin = stock('/api/v1/bank-links', method='POST', body={
         'bank': bank, 'card_id': selected['cardId'], 'card_number': selected['number'],
     })
@@ -63,22 +57,22 @@ def stock_operation(operation, arguments, settings):
         return request(provider, '/api/v1/market/' + quote(arguments['symbol'], safe=''), opener=opener(provider))
 
     if operation in ('bank_cards', 'link_bank_card'):
-        from emuvista_tools_bank.client import consent_to_card, login as bank_login
+        from emuvista_tools_bank.client import BankSession, consent_to_card
 
         bank = arguments['bank']
-        account = arguments['bank_account']
-        bank_config = {**providers['bank'][bank], 'email': account['email'], 'password': account['password']}
-        mail = mailbox(providers['email'], arguments['mailbox'])
-        bank_transport, bank_headers = bank_login(bank_config, mail, settings['identity'])
+        session = BankSession(providers['bank'][bank], settings['identity'])
+        bank_config, bank_transport, bank_headers = session.connection()
         cards = request(bank_config, '/api/v1/cards', opener=bank_transport, headers=bank_headers)
         if operation == 'bank_cards':
             return card_details(cards)
 
-    config = {**provider, 'email': arguments['email'], 'password': arguments['password']}
+    config = {**provider, 'email': arguments['email']}
+    if operation == 'verify_email':
+        return verify_account(config, opener(config), arguments['otp'])
+
+    config['password'] = arguments['password']
     if operation == 'register':
         return register_account(config, opener(config), arguments['name'])
-    if operation == 'verify_email':
-        return verify_account(config, opener(config), mailbox(providers['email'], arguments['mailbox']))
 
     transport, headers = login(config)
     stock = partial(request, config, opener=transport, headers=headers)

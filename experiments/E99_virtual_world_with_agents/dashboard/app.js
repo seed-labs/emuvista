@@ -58,19 +58,27 @@ function renderSystems() {
     $(name + '-panel').classList.toggle('hidden', !configured.has(name));
   }
   $('business-panels').classList.toggle('hidden', !configured.has('chat') && !configured.has('cloud'));
-  const applications = ['email', 'payment', 'bank', 'shop', 'cloud', 'chat', 'stock'];
+  const applications = new Map(['email', 'payment', 'bank', 'shop', 'cloud', 'chat', 'stock']
+    .map(name => [name, systemNames[name]]));
+  for (const agent of state.agents) {
+    for (const provider of agent.providers) {
+      if (agent.tools.includes(provider.id) && provider.namespace === 'bank') {
+        applications.set(provider.id, provider.name);
+      }
+    }
+  }
   const namespaces = [...new Set([...configured, ...calls.map(namespace)])].sort();
   const previous = $('service-filter').value;
   $('service-filter').replaceChildren(new Option('All systems', ''),
-    ...namespaces.map(name => new Option(systemNames[name] || name, name)));
+    ...namespaces.map(name => new Option(applications.get(name) || systemNames[name] || name, name)));
   $('service-filter').value = namespaces.includes(previous) ? previous : '';
-  $('systems').replaceChildren(...applications.filter(name => configured.has(name)).map(name => {
+  $('systems').replaceChildren(...[...applications.keys()].filter(name => configured.has(name)).map(name => {
     const matching = calls.filter(call => namespace(call) === name);
     const errors = matching.filter(call => call.status !== 'success').length;
     const card = node('button', 'system-card' + (previous === name ? ' selected' : ''));
     card.type = 'button';
     card.setAttribute('aria-pressed', String(previous === name));
-    card.append(node('strong', '', systemNames[name]), node('span', 'system-count', String(matching.length)),
+    card.append(node('strong', '', applications.get(name)), node('span', 'system-count', String(matching.length)),
       node('small', '', `${matching.length - errors} successful · ${errors} failed`),
       node('small', '', matching.length ? 'Recorded calls' : 'Tools available; no calls yet'));
     card.addEventListener('click', () => {

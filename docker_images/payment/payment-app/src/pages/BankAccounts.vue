@@ -19,7 +19,7 @@
         <q-item v-for="source in sources" :key="source.id">
           <q-item-section>
             <q-item-label>{{ source.label }} ····{{ source.maskedCard }}</q-item-label>
-            <q-item-label caption>{{ source.available ? (source.balanceMinor / 100).toFixed(2) + ' ' + source.currency : 'Card or bank unavailable' }}</q-item-label>
+            <q-item-label caption>{{ bankBalanceLabel(source) }}</q-item-label>
           </q-item-section>
           <q-item-section side>
             <q-btn flat label="Unlink card" :disable="loading" @click="disconnect(source.id)" />
@@ -47,7 +47,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useStore } from 'vuex'
 import { useRouter, useRoute } from 'vue-router'
 import PageHeader from '@/layouts/PageHeader.vue'
-import { useFunding, type BankSource, type BankReceipt } from '@/composables/funding'
+import { bankBalanceLabel, useFunding, type BankSource, type BankReceipt } from '@/composables/funding'
 
 const store = useStore(), router = useRouter(), route = useRoute()
 const group = computed(() => store.getters.myMember?.group?.attributes?.code || '')
