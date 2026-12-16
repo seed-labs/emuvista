@@ -77,9 +77,10 @@ Configured application instances export `getAgentTools()` or supply
 and a `configuration` map keyed by instance name. Exports of the same package
 merge instance settings, so two banks share one tool implementation.
 Pass packages as `tools=` or use `addToolsFrom` and `addPkiTools` before rendering.
-A service publishes a DSH Skill at `tools/skills/<package-name>/`, with a
-`SKILL.md` and one or more scripts. LangChain loads its own `tools.json` and
-Python handlers. Both paths can reuse the service's protocol clients.
+Email publishes a standalone DSH Skill at `app/skill/`. Its script uses system
+Python and reads the mailbox settings from the device configuration.
+Skills under `tools/skills/<package-name>/` use the shared Python clients.
+LangChain loads its own `tools.json` and Python handlers.
 
 For DSH device notifications, a tool package can export `notifications`
 with an `entrypoint` relative to its source and optional `npm_requirements`.
@@ -91,14 +92,16 @@ through the official SDK and returns the accepted message ID. The receiver
 uses `signal` to stop listening.
 
 The system prompt uses the resident's profile, initial knowledge and asset
-descriptions. For DSH it also includes that resident's simulated application
-logins. The model passes credentials to scripts over stdin. LangChain reads
-credentials from its execution context. Monitor redacts credentials and retains
-business arguments and results, including mail bodies. Application permissions
-are enforced by the service's own authentication and authorization.
+descriptions. DSH Skills that require a login accept credentials over stdin.
+Email uses the device mailbox. LangChain reads credentials from its execution
+context. Each service enforces its own authentication and authorization.
 
 DSH and its tools run as the device's `node` user with passwordless `sudo`.
 Other frameworks use the node image's default user.
-Starting the container starts the framework. Logs are in
-`/var/lib/emuvista-agent/agent.log`. The E99 dashboard reads events and shop orders,
-not checkpoint tables. See [E99](../../experiments/E99_virtual_world_with_agents/) for startup.
+Starting the container starts the framework.
+
+Each completed tool call adds one `tool_call` JSON line to
+`/var/lib/emuvista-agent/agent.log` with arguments, result, status, completion
+time and duration. Email writes this record directly and masks credentials and
+verification codes. The [E99 dashboard](../../experiments/E99_virtual_world_with_agents/)
+reads the log to show completed calls and resident activity.

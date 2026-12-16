@@ -1,17 +1,22 @@
-#!/opt/emuvista-agent/venv/bin/python -I
+#!/usr/bin/python3 -I
 """A resident's mail client. IMAP owns the history and read flags."""
 import argparse
+from datetime import datetime, timezone
 from email import policy
 from email.message import EmailMessage
 from email.parser import BytesParser
 from email.utils import formatdate, make_msgid, parseaddr, parsedate_to_datetime
 import imaplib
+import json
+import os
+from pathlib import Path
 import re
 import smtplib
 import sys
 import time
+from uuid import uuid4
 
-from emuvista_agent.observation import Observation, device_settings
+CONFIG = Path('/etc/emuvista-agent/config.json')
 
 
 class MailError(RuntimeError):
@@ -421,31 +426,93 @@ def mailbox_error(error, command, args):
                      'Check the mailbox state before repeating the operation.')
 
 
+def credentials(value):
+    """Exclude configured credentials even when someone quotes one in mail."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if isinstance(item, str) and item and re.search(r'password|secret|token|api.?key', key, re.I):
+                yield item
+            else:
+                yield from credentials(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from credentials(item)
+
+
+def mail_copy(fields, secrets, *, show_code=False):
+    """Only an explicit read may display a verification message to the resident."""
+    copy = dict(fields)
+    if 'messages' in fields:
+        copy['messages'] = [mail_copy(message, secrets) for message in fields['messages']]
+    text = ' '.join(fields.get(key, '') or '' for key in ('subject', 'preview', 'body'))
+    if not show_code and re.search(r'(?i)verification|one.time|security code|login code|passcode|\botp\b|验证码|动态码', text):
+        for key in ('subject', 'preview', 'body'):
+            if key in copy:
+                copy[key] = '[redacted]'
+    for key, value in copy.items():
+        if isinstance(value, str):
+            for secret in secrets:
+                value = value.replace(secret, '[redacted]')
+            copy[key] = re.sub(r'(?i)\b(Bearer|Basic)\s+\S+', r'\1 [redacted]', value)
+    return copy
+
+
+def log_call(settings, command, args, result, started):
+    """Append one completed command to the device log."""
+    failed = 'error' in result
+    entry = {
+        'event': 'tool_call', 'source': 'agent',
+        'agent': settings['identity'], 'run_id': os.getenv('DSH_EMUVISTA_RUN_ID'),
+        'tool': 'email.' + command, 'call_id': uuid4().hex,
+        'timestamp': datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
+        'duration_ms': round((time.monotonic() - started) * 1000),
+        'status': 'error' if failed else 'success',
+        'arguments': args, 'result': result,
+    }
+    if failed:
+        entry['error'] = result['error']
+    with open(settings['framework']['log_path'], 'ab', buffering=0) as log:
+        log.write((json.dumps(entry, ensure_ascii=False) + '\n').encode())
+
+
 def main():
+    started = time.monotonic()
     parser, commands = command_parser()
     command = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in commands else 'command'
-    settings = None
+    try:
+        settings = json.loads(CONFIG.read_text())
+    except (OSError, ValueError):
+        settings = {}
+    args = {}
     try:
         parsed, extra = parser.parse_known_args()
         if extra:
             commands[parsed.command].error('unexpected arguments')
-        args = vars(parsed)
-        command = args.pop('command')
-        settings = device_settings()
+        values = vars(parsed)
+        command = values.pop('command')
         account = settings.get('persona', {}).get('accounts', {}).get('email')
         config = mailbox(settings.get('tool_config', {}).get('email', {}), account)
-        validate(command, args, config)
-    except MailError as error:
-        # Never copy malformed arguments or unparsed mail text into the Monitor.
-        observation = Observation(settings or device_settings(), 'email.' + command, {})
-        return observation.failure(error, hint=error.hint)
-    observation = Observation(settings, 'email.' + command, args)
-    try:
+        validate(command, values, config)
+        args = values  # Only log validated arguments.
         result = operate(command, args, config)
     except Exception as error:
         problem = mailbox_error(error, command, args)
-        return observation.failure(problem, hint=problem.hint)
-    return observation.success(result, show_verification_codes=command == 'read')
+        result = {'error': str(problem), 'hint': problem.hint}
+
+    secrets = set(credentials(settings))
+    if os.getenv('LLM_API_KEY'):
+        secrets.add(os.environ['LLM_API_KEY'])
+    secrets = sorted(secrets, key=len, reverse=True)
+    public = mail_copy(result, secrets)
+    if settings.get('framework', {}).get('log_path'):
+        try:
+            log_call(settings, command, mail_copy(args, secrets), public, started)
+        except OSError:
+            # A logging failure must never turn an accepted send into a failed send.
+            print('Could not write the mail activity log.', file=sys.stderr)
+    output = mail_copy(result, secrets, show_code=True) if command == 'read' else public
+    print(json.dumps(output, ensure_ascii=False))
+    return int('error' in result)
 
 
 if __name__ == '__main__':

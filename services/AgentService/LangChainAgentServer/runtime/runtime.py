@@ -8,7 +8,6 @@ import sys
 import time
 import types
 import uuid
-from .events import result_summary
 from .clock import ClockClient
 from .outcome import ToolOutcomeError
 
@@ -66,29 +65,19 @@ class ToolRegistry:
                 for name, definition in sorted(self.definitions.items()) if name in self.allowed]
 
     def invoke(self, name, arguments, *, source='agent'):
-        call_id = uuid.uuid4().hex
         started = time.monotonic()
-        self.context.emit('tool_started', tool=name, call_id=call_id, arguments=arguments,
-                          detail_version=2, source=source)
+        call = {'tool': name, 'call_id': uuid.uuid4().hex, 'source': source, 'arguments': arguments}
         try:
             result = self._invoke(name, arguments)
-        except ToolOutcomeError as error:
-            self.context.emit('tool_failed', tool=name, call_id=call_id, source=source,
-                              duration_ms=round((time.monotonic() - started) * 1000),
-                              status='denied' if error.result['outcome'] == 'rejected' else 'error',
-                              error=str(error), result=error.result, detail_version=2)
-            raise
         except Exception as error:
-            self.context.emit('tool_failed', tool=name, call_id=call_id,
-                              source=source,
+            result = error.result if isinstance(error, ToolOutcomeError) else {'error': str(error)}
+            denied = isinstance(error, PermissionError) or result.get('outcome') == 'rejected'
+            self.context.emit('tool_call', **call, status='denied' if denied else 'error',
                               duration_ms=round((time.monotonic() - started) * 1000),
-                              status='denied' if isinstance(error, PermissionError) else 'error',
-                              error=str(error))
+                              error=str(error), result=result)
             raise
-        self.context.emit('tool_finished', tool=name, call_id=call_id, status='success',
-                          source=source,
-                          duration_ms=round((time.monotonic() - started) * 1000),
-                          result=result, summary=result_summary(result), detail_version=2)
+        self.context.emit('tool_call', **call, status='success', result=result,
+                          duration_ms=round((time.monotonic() - started) * 1000))
         return result
 
     def _invoke(self, name, arguments):

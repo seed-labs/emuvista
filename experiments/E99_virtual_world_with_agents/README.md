@@ -126,26 +126,22 @@ python3 monitor.py
 It also shows the next observed turn and tool call. Several notifications can
 arrive during one turn, so this sequence alone cannot explain a decision.
 
-Open **http://localhost:8090** to see current intentions, thinking, tool calls,
-rest periods, wake times, reflections and failures. **Container resources**
-shows the project's combined CPU and memory usage and a per-container table
-sortable by either metric. Run the observer on the Linux Docker host with
-access to the local Docker socket and cgroup v2. Resource counters are sampled
-about every ten seconds. CPU usage of 100% corresponds to one logical CPU and
-appears after two samples. Select an agent and tool, then
-a call to inspect all business arguments and full results. Email bodies have a
-readable preview. The world activity cards group calls by system and filter the
-call table. Chat messages and cloud file transfers/shares have dedicated panels;
-text files also have a preview. Stock observations show cash, holdings, order
-statuses, bank funding and market results. Click a business record or observation
-time to open its complete tool call. Each stock value retains its observation
-time; pending orders or deposits are not presented as completed transactions.
-These views use the retained tool logs, not live polling of business accounts.
-Passwords, verification codes and access tokens stay hidden.
-The observer reads events and business orders, not framework memory. Historical
-details absent from events cannot be reconstructed. Closing the observer leaves
-the world running. Use `--port 8091` if its default port is occupied. Older running
-images still show their earlier behavior until rebuilt and recreated.
+Open **http://localhost:8090** to see active turns, rest periods, wake times,
+reflections and failures. Each tool call appears once it finishes. Select a
+call to see its arguments, result, completion time and duration.
+
+**Container resources** shows total and per-container CPU and memory usage.
+Run the observer on the Linux Docker host with access to the local Docker socket
+and cgroup v2. Samples arrive about every ten seconds. CPU usage appears after
+two samples. A reading of 100% corresponds to one logical CPU.
+
+Select a system to filter the call table. Email messages, chat messages and
+text files have readable previews. The stock panel shows cash, positions,
+orders, deposits and market data. Select an observation time to see the
+corresponding call. The dashboard reads the current run's events from each
+resident's `agent.log`. Passwords, verification codes and access tokens stay hidden.
+Closing the observer leaves the world running. Use `--port 8091` if the default
+port is occupied.
 
 ## Generated personas
 

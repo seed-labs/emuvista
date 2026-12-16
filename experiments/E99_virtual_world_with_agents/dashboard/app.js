@@ -1,29 +1,32 @@
 const $ = id => document.getElementById(id);
-const labels = {running:'Thinking or acting',calling_tool:'Calling tool',waiting:'Waiting for services',starting:'Starting',paused:'Between rounds',resting:'Resting',recovering:'Retrying later',container_paused:'Container paused',completed:'Stopped normally',failed:'Failed',stopped:'Stopped',not_started:'Not started',unavailable:'Unavailable',unknown:'Unknown',suspended:'Paused',success:'Success',error:'Error',denied:'Denied',interrupted:'Interrupted'};
+const labels = {
+  running: 'Thinking or acting', starting: 'Starting', resting: 'Resting', recovering: 'Retrying later',
+  container_paused: 'Container paused', completed: 'Stopped normally', failed: 'Failed', stopped: 'Stopped',
+  not_started: 'Not started', unavailable: 'Unavailable', success: 'Success', error: 'Error', denied: 'Denied'
+};
 let state = {agents:[]}, selectedAgent = null, selectedCall = null, filterNames = '', filterTools = '';
 function node(tag, cls, text) { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; }
 function title(identity) { return state.agents.find(agent=>agent.name===identity)?.display_name || identity || '—'; }
-function badge(status, call=false) { return node('span','status '+status,call&&status==='running'?'Running':labels[status]||status); }
+function badge(status) { return node('span', 'status ' + status, labels[status]); }
 function clock(value) { if (!value) return 'Not recorded'; const date = new Date(value); return Number.isNaN(date.getTime()) ? 'Not recorded' : date.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}); }
-function duration(call) { if (call.duration_ms !== undefined && call.duration_ms !== null) return call.duration_ms < 1000 ? call.duration_ms+' ms' : (call.duration_ms/1000).toFixed(1)+' s'; if (call.status==='running' && call.timestamp) return Math.max(0,(Date.now()-Date.parse(call.timestamp))/1000).toFixed(1)+' s'; return '—'; }
-function allCalls() { return state.agents.flatMap(agent => agent.calls.map((call,index)=>({...call,agent:agent.name,key:agent.name+':'+(agent.run_id||'legacy')+':'+call.id,order:index}))).sort((a,b)=> a.timestamp && b.timestamp ? b.timestamp.localeCompare(a.timestamp) : a.timestamp ? -1 : b.timestamp ? 1 : b.order-a.order); }
+function duration(call) {
+  return call.duration_ms < 1000 ? call.duration_ms + ' ms' : (call.duration_ms / 1000).toFixed(1) + ' s';
+}
+function allCalls() {
+  return state.agents.flatMap(agent => agent.calls).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+}
 const systemNames = {
   email: 'Email', payment: 'Payment', bank: 'Banking', shop: 'Marketplace',
   cloud: 'Cloud drive', chat: 'Chat', stock: 'Stocks',
   world: 'World discovery', network: 'Network', life: 'Life'
 };
-const failedStatuses = new Set(['error', 'denied', 'interrupted']);
-function namespace(call) { return (call.tool || '').split('.')[0]; }
-function observedAt(call) { return call.finished_at || call.timestamp; }
-function observedCalls() {
-  return allCalls().sort((a, b) => (observedAt(b) || '').localeCompare(observedAt(a) || ''));
-}
+function namespace(call) { return call.tool.split('.')[0]; }
 function number(value) {
   return value === undefined || value === null || value === '' || !Number.isFinite(Number(value)) ?
     'Not observed' : Number(value).toLocaleString([], {maximumFractionDigits: 8});
 }
 function openCall(call) {
-  selectedCall = call.key;
+  selectedCall = call.call_id;
   $('agent-filter').value = call.agent;
   $('service-filter').value = namespace(call);
   $('tool-filter').value = '';
@@ -36,9 +39,9 @@ function activityRow(call, heading, body) {
   const row = node('button', 'business-event');
   row.type = 'button';
   const top = node('div', 'business-event-heading');
-  top.append(node('strong', '', heading), badge(call.status, true));
+  top.append(node('strong', '', heading), badge(call.status));
   row.append(top, node('small', 'business-meta',
-    title(call.agent) + ' · ' + call.tool + ' · ' + clock(observedAt(call))));
+    title(call.agent) + ' · ' + call.tool + ' · ' + clock(call.timestamp)));
   if (body) row.append(node('p', 'business-text', body));
   if (call.error) row.append(node('p', 'business-error', call.error));
   row.addEventListener('click', () => openCall(call));
@@ -63,13 +66,12 @@ function renderSystems() {
   $('service-filter').value = namespaces.includes(previous) ? previous : '';
   $('systems').replaceChildren(...applications.filter(name => configured.has(name)).map(name => {
     const matching = calls.filter(call => namespace(call) === name);
-    const active = matching.filter(call => call.status === 'running').length;
-    const errors = matching.filter(call => failedStatuses.has(call.status)).length;
+    const errors = matching.filter(call => call.status !== 'success').length;
     const card = node('button', 'system-card' + (previous === name ? ' selected' : ''));
     card.type = 'button';
     card.setAttribute('aria-pressed', String(previous === name));
     card.append(node('strong', '', systemNames[name]), node('span', 'system-count', String(matching.length)),
-      node('small', '', `${active} active · ${errors} failures`),
+      node('small', '', `${matching.length - errors} successful · ${errors} failed`),
       node('small', '', matching.length ? 'Recorded calls' : 'Tools available; no calls yet'));
     card.addEventListener('click', () => {
       $('service-filter').value = $('service-filter').value === name ? '' : name;
@@ -109,7 +111,7 @@ function renderResources() {
   }));
 }
 function chatName(identity) {
-  const registration = observedCalls().find(call => call.tool === 'chat.register' &&
+  const registration = allCalls().find(call => call.tool === 'chat.register' &&
     call.status === 'success' && call.result?.user === identity);
   return registration ? title(registration.agent) : title(identity);
 }
@@ -123,11 +125,11 @@ function chatMessages(call) {
   return Array.isArray(call.result?.messages) ? call.result.messages : [];
 }
 function renderChat() {
-  const calls = observedCalls().filter(call => ['chat.send', 'chat.read'].includes(call.tool)).slice(0, 12);
+  const calls = allCalls().filter(call => ['chat.send', 'chat.read'].includes(call.tool)).slice(0, 12);
   feed('chat-activity', calls.map(call => {
     const heading = call.tool === 'chat.send' ? 'Message to ' + chatName(call.arguments?.recipient) :
       'Read conversation ' + (call.arguments?.topic || '');
-    const contents = call.status === 'success' || call.status === 'running' ?
+    const contents = call.status === 'success' ?
       chatMessages(call).slice(-3).map(message => chatName(message.from) + ': ' + chatText(message.content)).join('\n') : '';
     return activityRow(call, heading, contents || 'No message contents recorded.');
   }), 'No chat messages observed yet. Registration and discovery calls appear in Tool activity.');
@@ -143,7 +145,7 @@ function cloudDescription(call) {
 }
 function renderCloud() {
   const actions = {'cloud.file_upload': 'Upload', 'cloud.file_download': 'Download', 'cloud.file_share': 'Share'};
-  const calls = observedCalls().filter(call => actions[call.tool]).slice(0, 12);
+  const calls = allCalls().filter(call => actions[call.tool]).slice(0, 12);
   feed('cloud-activity', calls.map(call => activityRow(call,
     actions[call.tool] + ' ' + (call.arguments?.path || call.result?.path || ''), cloudDescription(call))),
     'No file operations observed yet. Uploads, downloads and shares appear after tools run.');
@@ -156,7 +158,7 @@ function snapshotCell(call, text) {
   const cell = node('td', 'snapshot-cell');
   cell.append(node('span', '', call ? text : 'Not observed'));
   if (call) {
-    const link = node('button', 'observation-link', 'Observed ' + clock(observedAt(call)));
+    const link = node('button', 'observation-link', 'Observed ' + clock(call.timestamp));
     link.type = 'button';
     link.addEventListener('click', () => openCall(call));
     cell.append(link);
@@ -177,7 +179,7 @@ function stockAction(call) {
   return [args.bank, result.bank, result.masked_card, result.status].filter(Boolean).join(' · ');
 }
 function renderStock() {
-  const calls = observedCalls().filter(call => namespace(call) === 'stock');
+  const calls = allCalls().filter(call => namespace(call) === 'stock');
   const rows = [], orders = new Map();
   for (const agent of state.agents) {
     const providers = agent.providers?.filter(provider => provider.namespace === 'stock') || [];
@@ -186,7 +188,7 @@ function renderStock() {
     if (!instances.size && agent.tools.some(tool => tool === 'stock' || tool.startsWith('stock.'))) instances.add('default');
     for (const instance of instances) {
       const personal = calls.filter(call => call.agent === agent.name && stockInstance(call) === instance &&
-        call.status === 'success' && call.result_source === 'event');
+        call.status === 'success');
       const cash = personal.find(call => call.tool === 'stock.cash' && call.result?.balance !== undefined);
       const positions = personal.find(call => call.tool === 'stock.positions' && Array.isArray(call.result));
       const row = node('tr');
@@ -219,7 +221,7 @@ function renderStock() {
     row.append(cell);
     $('stock-accounts').append(row);
   }
-  const recent = [...orders.values()].sort((a, b) => (observedAt(b.call) || '').localeCompare(observedAt(a.call) || '')).slice(0, 15);
+  const recent = [...orders.values()].sort((a, b) => Date.parse(b.call.timestamp) - Date.parse(a.call.timestamp)).slice(0, 15);
   feed('stock-orders', recent.map(({call, instance, order}) => activityRow(call,
     `${order.symbol || 'Order'} · ${order.side || (call.tool === 'stock.buy_from_system' ? 'BUY' : 'Side not recorded')} · ${order.status || 'Status not recorded'}`,
     `${instance} · ${number(order.quantity)} shares · Price ${number(order.limit_price ?? order.unit_price)} · ` +
@@ -271,30 +273,60 @@ function renderCards() {
     card.title='Person ID: '+agent.name;
     const top=node('div','agent-top'); top.append(node('span','avatar',title(agent.name)[0].toUpperCase()));
     const identity=node('div'); const asn=agent.service.match(/^hnode_(\d+)_/); identity.append(node('span','agent-name',title(agent.name)),node('span','agent-address',agent.address||(asn?'AS '+asn[1]:'Address pending'))); top.append(identity);
-    const tool=node('div','current-tool',agent.active_tools.length ? agent.active_tools.map(call=>call.tool).join(' · ') : 'No active tool');
-    if (!agent.active_tools.length && agent.calls.length) tool.title='Latest: '+agent.calls[agent.calls.length-1].tool;
-    const footer=node('div','agent-footer'); const count=node('span'); count.append(node('b','',String(agent.tool_count)),' calls'); footer.append(count,node('span','',agent.cycle ? 'Moment '+agent.cycle : agent.round ? 'Round '+agent.round : 'Awaiting life'));
-    card.append(top,badge(agent.status),tool,node('p','agent-task',agent.intention||agent.description||agent.task),footer);
+    const last = agent.calls.at(-1);
+    const tool = node('div', 'latest-tool', last ? 'Last call · ' + last.tool : 'No calls yet');
+    const footer = node('div', 'agent-footer');
+    const count = node('span');
+    count.append(node('b', '', String(agent.tool_count)), ' calls');
+    footer.append(count, node('span', '', agent.cycle ? 'Moment ' + agent.cycle : 'Waiting to start'));
+    card.append(top, badge(agent.status), tool, node('p', 'agent-task', agent.description), footer);
     card.addEventListener('click',()=>{selectedAgent=agent.name;selectedCall=null;$('agent-filter').value=agent.name;render();}); return card;
   }));
 }
 function renderCalls() {
-  const calls=allCalls(); $('call-count').textContent=calls.length+' calls';
-  const tools=[...new Set(calls.map(call=>call.tool))].sort();
-  if(tools.join(',')!==filterTools){const old=$('tool-filter').value;$('tool-filter').replaceChildren(new Option('All tools',''),...tools.map(tool=>new Option(tool,tool)));$('tool-filter').value=old;filterTools=tools.join(',');}
-  const visible=calls.filter(call=>(!$('agent-filter').value||call.agent===$('agent-filter').value)&&(!$('service-filter').value||namespace(call)===$('service-filter').value)&&(!$('tool-filter').value||call.tool===$('tool-filter').value)&&(!$('errors-only').checked||['error','denied','interrupted'].includes(call.status))).slice(0,150);
-  $('empty-calls').classList.toggle('hidden',visible.length>0);
-  if (!visible.length) { $('empty-calls').querySelector('strong').textContent=calls.length ? 'No matching calls' : 'No tool calls yet'; }
-  $('calls').replaceChildren(...visible.map(call=>{
-    const row=node('tr',call.key===selectedCall?'selected':''); row.tabIndex=0;
-    row.append(node('td','time',clock(call.timestamp)),node('td','',title(call.agent)),node('td','mono',call.tool),node('td',''),node('td','number mono',duration(call))); row.children[3].append(badge(call.status,true));
-    const choose=()=>{selectedCall=call.key;renderCalls();}; row.addEventListener('click',choose);row.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();choose();}}); return row;
+  const calls = allCalls();
+  $('call-count').textContent = calls.length + ' calls';
+  const tools = [...new Set(calls.map(call => call.tool))].sort();
+  if (tools.join(',') !== filterTools) {
+    const filter = $('tool-filter');
+    const previous = filter.value;
+    filter.replaceChildren(new Option('All tools', ''), ...tools.map(tool => new Option(tool, tool)));
+    filter.value = tools.includes(previous) ? previous : '';
+    filterTools = tools.join(',');
+  }
+  const visible = calls.filter(call =>
+    (!$('agent-filter').value || call.agent === $('agent-filter').value) &&
+    (!$('service-filter').value || namespace(call) === $('service-filter').value) &&
+    (!$('tool-filter').value || call.tool === $('tool-filter').value) &&
+    (!$('errors-only').checked || call.status !== 'success')).slice(0, 150);
+  $('empty-calls').classList.toggle('hidden', visible.length > 0);
+  if (!visible.length) {
+    $('empty-calls').querySelector('strong').textContent = calls.length ? 'No matching calls' : 'No tool calls yet';
+  }
+  $('calls').replaceChildren(...visible.map(call => {
+    const row = node('tr', call.call_id === selectedCall ? 'selected' : '');
+    row.tabIndex = 0;
+    const status = node('td');
+    status.append(badge(call.status));
+    row.append(node('td', 'time', clock(call.timestamp)), node('td', '', title(call.agent)),
+      node('td', 'mono', call.tool), status, node('td', 'number mono', duration(call)));
+    row.addEventListener('click', () => {
+      selectedCall = call.call_id;
+      renderCalls();
+    });
+    row.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        row.click();
+      }
+    });
+    return row;
   }));
-  const chosen=calls.find(call=>call.key===selectedCall);
+  const chosen = visible.find(call => call.call_id === selectedCall);
   if (chosen) {
-    const {key,order,arguments:parameters,result,...detail}=chosen;
-    $('call-arguments').textContent=JSON.stringify(parameters??{},null,2);
-    $('call-result').textContent=result===undefined ? 'No result recorded yet.' : JSON.stringify(result,null,2);
+    const {arguments: parameters, result, ...detail} = chosen;
+    $('call-arguments').textContent=JSON.stringify(parameters, null, 2);
+    $('call-result').textContent=JSON.stringify(result, null, 2);
     $('call-detail').textContent=JSON.stringify(detail,null,2);
   } else {
     $('call-arguments').textContent='Select a call to inspect every business parameter.';
@@ -305,19 +337,28 @@ function renderCalls() {
   renderBusinessPreview(chosen);
 }
 function renderMail(call) {
-  const panel=$('mail-preview');panel.replaceChildren();
-  let messages=[];
-  if(['email.send','email.reply','email.forward'].includes(call?.tool))messages=[{from:call.result?.sender||title(call.agent),to:call.result?.recipient||call.arguments?.to||call.arguments?.recipient,subject:call.result?.subject||call.arguments?.subject,body:call.arguments?.body}];
-  if(call?.tool==='email.read'&&call.result?.body!==undefined)messages=[call.result];
-  if(call?.tool==='email.inbox'&&Array.isArray(call.result))messages=call.result;
-  if(['email.inbox','email.sent','email.search','email.thread'].includes(call?.tool))messages=call.result?.messages||[];
-  panel.classList.toggle('hidden',!messages.length);
-  for(const message of messages){
-    const article=node('article','mail-message');article.append(node('h3','',message.subject||'(No subject)'));
-    article.append(node('div','mail-meta','From: '+(message.from||'Unknown')+' · To: '+(message.to||title(call.agent))));
-    if(message.inReplyTo)article.append(node('div','mail-meta','In reply to: '+message.inReplyTo));
-    const body=message.body??message.preview;
-    article.append(node('pre','mail-body',body===undefined||body==='[redacted]'?'This event did not record a mail body.':String(body)));
+  const panel = $('mail-preview');
+  panel.replaceChildren();
+  let messages = [];
+  if (['email.send', 'email.reply', 'email.forward'].includes(call?.tool)) {
+    messages = [{
+      from: call.result.sender || title(call.agent),
+      to: call.result.recipient || call.arguments.to || call.arguments.recipient,
+      subject: call.result.subject || call.arguments.subject,
+      body: call.arguments.body
+    }];
+  } else if (call?.tool === 'email.read' && call.status === 'success') {
+    messages = [call.result];
+  } else if (['email.inbox', 'email.sent', 'email.search', 'email.thread'].includes(call?.tool)) {
+    messages = Array.isArray(call.result) ? call.result : call.result.messages || [];
+  }
+  panel.classList.toggle('hidden', !messages.length);
+  for (const message of messages) {
+    const article = node('article', 'mail-message');
+    article.append(node('h3', '', message.subject || '(No subject)'));
+    article.append(node('div', 'mail-meta', 'From: ' + (message.from || 'Unknown') + ' · To: ' + (message.to || title(call.agent))));
+    if (message.inReplyTo) article.append(node('div', 'mail-meta', 'In reply to: ' + message.inReplyTo));
+    article.append(node('pre', 'mail-body', message.body ?? message.preview ?? 'No message text recorded.'));
     panel.append(article);
   }
 }
@@ -325,17 +366,23 @@ function renderDetails() {
   const agent=state.agents.find(agent=>agent.name===selectedAgent); if (!agent) return;
   $('detail-name').textContent=title(agent.name); const status=badge(agent.status); status.id='detail-status'; $('detail-status').replaceWith(status);
   const framework = {dsh:'DeepSeek Harness',langchain:'LangChain'}[agent.framework] || agent.framework;
-  $('detail-meta').textContent=[framework, 'Person '+agent.name,agent.address||'Address not available',agent.run_id?'Run '+agent.run_id.slice(0,12):agent.events.length?'Legacy logs':'No run recorded',agent.last_update?'Last event '+clock(agent.last_update):'No timestamped event'].filter(Boolean).join(' · ');
-  $('detail-background').textContent=agent.description||agent.task||'No resident background configured.';
-  $('detail-intention').textContent=agent.intention||'Intentions are retained in the framework conversation.';
-  $('detail-rest').textContent=agent.wake_at ? (agent.rest_reason||'Resting')+' · next wake '+clock(agent.wake_at) : agent.mode==='resident' ? 'Chooses what to do and when to return.' : 'Earlier task-based image.';
+  $('detail-meta').textContent = [
+    framework, 'Person ' + agent.name, agent.address || 'Address not available',
+    agent.run_id ? 'Run ' + agent.run_id.slice(0, 12) : 'No run recorded',
+    agent.last_update ? 'Last event ' + clock(agent.last_update) : ''
+  ].filter(Boolean).join(' · ');
+  $('detail-background').textContent = agent.description || 'No resident background configured.';
+  $('detail-rest').textContent = agent.rest_reason + (agent.wake_at ? ' · next wake ' + clock(agent.wake_at) : '');
   $('permission-count').textContent='('+agent.tools.length+')'; $('permissions').replaceChildren(...agent.tools.map(tool=>node('span','permission',tool)));
   $('reply').textContent=agent.reply ? typeof agent.reply==='string' ? agent.reply : JSON.stringify(agent.reply,null,2) : 'No reflection yet.';
   $('agent-error').classList.toggle('hidden',!agent.error); $('agent-error').textContent=agent.error||'';
-  const events=agent.events.filter(event=>!['tool_started','tool_finished','tool_failed','tool'].includes(event.event)).slice(-12).reverse();
-  $('events').replaceChildren(...events.map(event=>{
-    const item=node('div','event'); const kind=event.event||event.status||(event.error?'error':'message');
-    let label=kind.replaceAll('_',' '); if(event.cycle)label+=' · moment '+event.cycle; else if(event.round)label+=' · round '+event.round; if(event.services?.length)label+=' · '+event.services.join(', '); if(event.seconds!==undefined)label+=' · '+event.seconds+' s';
+  const events = agent.events.slice(-12).reverse();
+  $('events').replaceChildren(...events.map(event => {
+    const item = node('div', 'event');
+    const kind = event.event;
+    let label = kind.replaceAll('_', ' ');
+    if (event.cycle) label += ' · moment ' + event.cycle;
+    if (event.seconds !== undefined) label += ' · ' + event.seconds + ' s';
     if ((kind === 'device_notification' || kind === 'notification_failed') && event.source) {
       label += ' · ' + (event.instance || event.source);
       if (event.type) label += ' · ' + event.type.replaceAll('_', ' ');
@@ -347,6 +394,9 @@ function renderDetails() {
 function renderNotifications() {
   const rows = [];
   for (const agent of state.agents) {
+    // An operation already in progress when a notification arrived does not count.
+    const calls = agent.calls.map(call => ({tool: call.tool, start: Date.parse(call.timestamp) - call.duration_ms}))
+      .sort((a, b) => a.start - b.start);
     for (const [index, event] of agent.events.entries()) {
       if (!['device_notification', 'reminder_received', 'notification_failed'].includes(event.event)
           || event.source === 'device') continue;
@@ -362,10 +412,10 @@ function renderNotifications() {
         // Multiple notifications can arrive in one turn. Report temporal order only.
         const subsequent = agent.events.slice(index + 1);
         const wake = subsequent.find(e => e.event === 'waking');
-        const call = subsequent.find(e => e.event === 'tool_started');
+        const call = calls.find(c => c.start >= Date.parse(event.timestamp));
         const details = [(event.type || 'reminder').replaceAll('_', ' ')];
         if (wake) details.push('Next turn ' + clock(wake.timestamp));
-        if (call) details.push('Next tool ' + call.tool + ' · ' + clock(call.timestamp));
+        if (call) details.push('Next tool ' + call.tool + ' · ' + clock(call.start));
         item.append(node('small', 'business-meta', details.join(' · ')));
       }
       rows.push({item, time: event.timestamp || ''});
@@ -379,7 +429,7 @@ function renderNotifications() {
 function renderSales() {
   const unique=new Map();
   for(const agent of state.agents){
-    for(const sale of agent.sales||[]){
+    for(const sale of agent.sales){
       const key=sale.checkout||`${sale.shop||'shop'}:${sale.id}`;
       const previous=unique.get(key);
       unique.set(key,{...previous,...sale,agent:agent.name,sellers:sale.sellers?.length?sale.sellers:previous?.sellers||[]});
@@ -391,7 +441,7 @@ function renderSales() {
     const row=node('div','sale-row');
     const buyer=title(sale.agent)||sale.buyer;
     const sellers=sale.sellers.length?sale.sellers.join(', '):'Marketplace';
-    row.append(node('strong','',sale.title||sale.product),node('span','',buyer+' → '+sellers),node('span','mono',(sale.amountMinor/100).toFixed(2)+' '+sale.currency),node('span','mono','Order #' + sale.id));
+    row.append(node('strong','',sale.title),node('span','',buyer+' → '+sellers),node('span','mono',(sale.amountMinor/100).toFixed(2)+' '+sale.currency),node('span','mono','Order #' + sale.id));
     return row;
   }));
   if(!sales.length)$('sales').append(node('p','sales-empty','No verified sales yet. Residents decide whether to buy; only confirmed paid orders appear here.'));
@@ -399,8 +449,8 @@ function renderSales() {
 function render() {
   if (!state.agents.some(agent=>agent.name===selectedAgent)) selectedAgent=state.agents[0]?.name;
   $('nav-count').textContent=String(state.agents.length);
-  $('stat-working').textContent=state.agents.filter(a=>['running','calling_tool'].includes(a.status)).length;
-  $('stat-waiting').textContent=state.agents.filter(a=>['starting','waiting','paused','resting','recovering'].includes(a.status)).length;
+  $('stat-working').textContent=state.agents.filter(a=>a.status === 'running').length;
+  $('stat-waiting').textContent=state.agents.filter(a=>['starting','resting','recovering','container_paused'].includes(a.status)).length;
   $('stat-completed').textContent=state.agents.filter(a=>['completed','failed','stopped','not_started'].includes(a.status)).length;
   $('stat-failures').textContent=state.agents.reduce((sum,a)=>sum+a.failure_count,0);
   const names=state.agents.map(a=>a.name+':'+a.display_name).join(','); if(names!==filterNames){const old=$('agent-filter').value;$('agent-filter').replaceChildren(new Option('All agents',''),...state.agents.map(a=>new Option(title(a.name),a.name)));$('agent-filter').value=old;filterNames=names;}
@@ -409,7 +459,6 @@ function render() {
   $('live-indicator').className='live-indicator '+(fresh?'live':state.error?'offline':'');
   $('updated').textContent=state.updated?'Updated '+clock(state.updated):'Waiting for an observation';
   $('error-banner').classList.toggle('hidden',!state.error);$('error-banner').textContent=state.error||'';
-  $('legacy-banner').classList.toggle('hidden',!state.agents.some(a=>a.events.length&&!a.detailed_events));
   renderCards();renderSystems();renderCalls();renderDetails();renderNotifications();renderSales();renderChat();renderCloud();renderStock();
   renderResources();
 }

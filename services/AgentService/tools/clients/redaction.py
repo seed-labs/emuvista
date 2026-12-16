@@ -24,31 +24,29 @@ class Redactor:
             for item in value:
                 self._find_secrets(item)
 
-    def clean(self, value, depth=0, *, show_verification_codes=False):
+    def clean(self, value, depth=0):
         if depth > 40:
             return '[truncated]'
         if isinstance(value, dict):
             private = r'password|secret|token|api.?key|otp|^authorization$|authorization.?code'
             # Reply and forward arguments can contain mail text without a subject.
-            if not show_verification_codes and ('subject' in value or 'body' in value):
+            if 'subject' in value or 'body' in value:
                 text = ' '.join(str(value.get(k, '')) for k in ('subject', 'preview', 'body'))
                 if re.search(r'(?i)verification|one.time|security code|passcode|\botp\b|验证码|动态码', text):
                     private += r'|^(subject|preview|body)$'
             return {str(key): '[redacted]' if re.search(private, str(key), re.I)
-                    else self.clean(item, depth + 1, show_verification_codes=show_verification_codes)
+                    else self.clean(item, depth + 1)
                     for key, item in value.items()}
         if isinstance(value, (list, tuple)):
-            return [self.clean(item, depth + 1, show_verification_codes=show_verification_codes) for item in value]
+            return [self.clean(item, depth + 1) for item in value]
         if isinstance(value, str):
             for secret in sorted(self.secrets, key=len, reverse=True):
                 value = value.replace(secret, '[redacted]')
             value = re.sub(r'(?i)\b(Bearer|Basic)\s+\S+', r'\1 [redacted]', value)
-            if show_verification_codes:
-                return value
             return re.sub(r'(?i)(\b(?:verification|security|login|one[- ]time)\s+code\s*(?:is\s*)?[:：]?\s*)([a-z0-9]{4,12})\b',
                           r'\1[redacted]', value)
         if isinstance(value, float) and not math.isfinite(value):
             return '[non-finite]'
         if value is None or isinstance(value, (int, float, bool)):
             return value
-        return self.clean(str(value), depth + 1, show_verification_codes=show_verification_codes)
+        return self.clean(str(value), depth + 1)

@@ -148,14 +148,20 @@ class DshAgentServer(AgentServer):
     def _installSkills(self, node, config):
         """Copy service-authored Skills and their libraries into the device."""
         python = ROOT + '/venv/bin/python'
-        node.addSoftware('python3 python3-venv ca-certificates')
-        node.addBuildCommand('python3 -m venv ' + ROOT + '/venv')
+        node.addSoftware('python3 ca-certificates')
         node.addBuildCommand('install -d -m 700 ' + DATA)
-        node.addBuildCommand(shlex.join([python, '-c',
-            'from pathlib import Path; from site import getsitepackages; '
-            f'Path(getsitepackages()[0], "emuvista.pth").write_text({ROOT!r} + "\\n")']))
-        for path in (Path(__file__).parent / 'tools/clients').glob('*.py'):
-            node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
+        # Skills under tools/skills/ use the device's Python clients.
+        skills = [self._packages[name] for name in config['skills']]
+        needs_clients = any(package.skill.parent.name == 'skills' for package in skills)
+        if needs_clients or any(package.requirements for package in skills):
+            node.addSoftware('python3-venv')
+            node.addBuildCommand('python3 -m venv ' + ROOT + '/venv')
+        if needs_clients:
+            node.addBuildCommand(shlex.join([python, '-c',
+                'from pathlib import Path; from site import getsitepackages; '
+                f'Path(getsitepackages()[0], "emuvista.pth").write_text({ROOT!r} + "\\n")']))
+            for path in (Path(__file__).parent / 'tools/clients').glob('*.py'):
+                node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
         node.importFile(str(Path(__file__).parent / 'tools/clients/notifications.mjs'),
                         ROOT + '/packages/notifications.mjs')
         requirements = []

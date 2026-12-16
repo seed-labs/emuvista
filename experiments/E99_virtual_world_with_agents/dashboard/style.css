@@ -324,11 +324,11 @@ h2 {
   background:currentColor;
   border-radius:50%
 }
-.status.running,.status.calling_tool {
+.status.running {
   background:#e7f4ec;
   color:#25805b
 }
-.status.waiting,.status.starting,.status.paused,.status.resting,.status.recovering {
+.status.starting,.status.container_paused,.status.resting,.status.recovering {
   background:#faf2e3;
   color:#a57b2a
 }
@@ -336,14 +336,14 @@ h2 {
   background:#eaf2f8;
   color:#527e9f
 }
-.status.failed,.status.error,.status.denied,.status.interrupted {
+.status.failed,.status.error,.status.denied {
   background:#faeae7;
   color:#b85c50
 }
 .agent>.status {
   margin-top:15px
 }
-.current-tool {
+.latest-tool {
   font:10px var(--mono);
   line-height:1.8;
   overflow-wrap:anywhere;
@@ -745,7 +745,7 @@ footer {
   .filters,.panel-heading {
     padding:15px
   }
-  .current-tool {
+  .latest-tool {
     font-size:9px
   }
   .status {

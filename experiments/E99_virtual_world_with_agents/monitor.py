@@ -4,7 +4,7 @@
 import argparse
 import errno
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -28,16 +28,14 @@ CGROUP_ROOT = Path('/sys/fs/cgroup')
 DOCKER_CGROUP = re.compile(r'docker-([a-f0-9]{64})\.scope|([a-f0-9]{64})')
 
 
-def scrub(value, secrets=()):
+def scrub(value):
     """Keep complete business observations while removing authentication material."""
     if isinstance(value, dict):
         return {key: '[redacted]' if re.search(r'password|secret|token|api.?key|otp|^authorization$|authorization.?code', key, re.I)
-                else scrub(item, secrets) for key, item in value.items()}
+                else scrub(item) for key, item in value.items()}
     if isinstance(value, list):
-        return [scrub(item, secrets) for item in value]
+        return [scrub(item) for item in value]
     if isinstance(value, str):
-        for secret in sorted(secrets, key=len, reverse=True):
-            value = value.replace(secret, '[redacted]')
         value = re.sub(r'\bsk-[A-Za-z0-9_-]+', '[redacted]', value)
         value = re.sub(r'(?i)\b(Bearer|Basic)\s+\S+', r'\1 [redacted]', value)
         return re.sub(r'(?i)(\b(?:verification|security|login|one[- ]time)\s+code\s*(?:is\s*)?[:：]?\s*)([a-z0-9]{4,12})\b',
@@ -47,17 +45,11 @@ def scrub(value, secrets=()):
     return value
 
 
-def paid_orders(log, shop='shop'):
+def paid_orders(calls, shop):
     """Observe buyer-confirmed purchases without asking sellers to query sales."""
     orders = {}
-    for line in log.splitlines():
-        try:
-            event = json.loads(line)
-        except (ValueError, TypeError):
-            continue
-        if (not isinstance(event, dict) or event.get('event') != 'tool_finished'
-                or event.get('status') != 'success'
-                or event.get('tool') not in ('shop.pay', 'shop.orders')):
+    for event in calls:
+        if event['status'] != 'success' or event['tool'] not in ('shop.pay', 'shop.orders'):
             continue
         result = event.get('result')
         if not isinstance(result, dict):
@@ -85,45 +77,35 @@ def paid_orders(log, shop='shop'):
 
 def public_profile(configuration):
     """Expose identities and provider names, leaving connection secrets local."""
-    persona = configuration.get('persona', {})
+    persona = configuration['persona']
+    framework = configuration['framework']['name']
     return {'name': configuration['identity'],
             'display_name': persona.get('name', configuration['identity']),
-            'tools': configuration.get('skills', configuration.get('allowed_tools', [])),
-            'description': persona.get('background', persona.get('task', '')),
-            'mode': persona.get('mode', 'legacy'),
-            'framework': configuration.get('framework', {}).get('name', 'langchain'),
+            'tools': configuration['skills'] if framework == 'dsh' else configuration['allowed_tools'],
+            'description': persona.get('background', ''),
+            'framework': framework,
             'providers': [{'namespace': namespace, 'id': identity,
                            'name': settings.get('name', identity)}
-                          for namespace, providers in configuration.get('tool_config', {}).items()
+                          for namespace, providers in configuration['tool_config'].items()
                           for identity, settings in providers.items()]}
 
 
 # Read local events and public persona fields; never framework memory.
 # Credentials are used for redaction inside the container and never exported.
-COLLECT = ('import json, math, re\n' + inspect.getsource(scrub)
-           + inspect.getsource(paid_orders) + inspect.getsource(public_profile)) + r'''
+COLLECT = inspect.getsource(public_profile) + r'''
 
-import fcntl, glob, json, pathlib, socket, struct, sys
+import fcntl, glob, json, pathlib, re, socket, struct, sys
 p = pathlib.Path(sys.argv[1]).with_name('agent.log')
 text = ''
-modified = None
 if p.is_file():
-    modified = p.stat().st_mtime
     with p.open('rb') as f:
         offset = max(0, p.stat().st_size - 2097152)
         f.seek(offset)
         if offset:
             f.readline()
         text = f.read(2097152).decode(errors='replace')
-configuration = {}
-profile = {}
-try:
-    configuration = json.loads(pathlib.Path('/etc/emuvista-agent/config.json').read_text())
-    profile = public_profile(configuration)
-except (OSError, ValueError, KeyError):
-    pass
-entrypoint = configuration.get('framework', {}).get(
-    'entrypoint', '/opt/emuvista-agent/framework/main.py').encode()
+configuration = json.loads(pathlib.Path('/etc/emuvista-agent/config.json').read_text())
+entrypoint = configuration['framework']['entrypoint'].encode()
 running = False
 for path in glob.glob('/proc/[0-9]*/cmdline'):
     try:
@@ -131,7 +113,7 @@ for path in glob.glob('/proc/[0-9]*/cmdline'):
         if entrypoint in parts:
             running = True
             break
-    except (OSError, PermissionError):
+    except OSError:
         pass
 address = None
 for _, interface in socket.if_nameindex():
@@ -163,11 +145,10 @@ find_secrets(configuration.get('persona', {}))
 find_secrets(configuration.get('tool_config', {}))
 account = configuration.get('persona', {}).get('accounts', {}).get('shop', {})
 shop = account.get('instance') or next(iter(configuration.get('tool_config', {}).get('shop', {})), 'shop')
-sales = paid_orders(text, shop)
 for secret in sorted(secrets, key=len, reverse=True):
     text = text.replace(secret, '[redacted]')
-print(json.dumps({'log': text, 'modified': modified,
-                  'sales': scrub(sales, secrets), 'process_running': running, 'address': address, 'profile': profile}))
+print(json.dumps({'log': text, 'shop': shop, 'process_running': running,
+                  'address': address, 'profile': public_profile(configuration)}))
 '''
 
 
@@ -194,7 +175,7 @@ def parse_events(log):
             event = json.loads(line)
         except (ValueError, TypeError):
             continue
-        if isinstance(event, dict):
+        if isinstance(event, dict) and event.get('event') and event.get('timestamp'):
             events.append(scrub(event))
     # Retain only the current process run when a log contains multiple runs.
     run = next((event['run_id'] for event in reversed(events) if event.get('run_id')), None)
@@ -203,80 +184,37 @@ def parse_events(log):
     return events[-500:]
 
 
-def _time(value):
-    try:
-        parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
-        return parsed.astimezone(timezone.utc) if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-    except (ValueError, AttributeError, TypeError):
-        return None
-
-
 def summarize(metadata, container, observation=None, error=None):
     observation = observation or {}
     metadata = {**metadata, **scrub(observation.get('profile', {}))}
-    events = parse_events(observation.get('log', ''))
-    calls, active = {}, {}
-    phase, terminal, last_error, reply, round_number = 'starting', None, None, '', None
-    cycle, intention, rest_reason, wake_at = None, '', '', None
-    for index, event in enumerate(events):
-        kind = event.get('event')
-        if 'round' in event:
-            round_number = event['round']
-        if 'cycle' in event:
-            cycle = event['cycle']
-        if 'intention' in event:
-            intention = event['intention']
-        if kind == 'run_started':
-            calls.clear()
-            active.clear()
-            terminal = None
-        if kind in ('starting', 'waiting', 'paused', 'round_started', 'round_completed', 'readiness_timeout'):
-            phase = {'round_started': 'running', 'round_completed': 'running',
-                     'readiness_timeout': 'running'}.get(kind, kind)
+    calls, events = [], []
+    phase, terminal, last_error = 'starting', None, None
+    cycle, reply, rest_reason, wake_at = None, '', '', None
+    latest = {}
+    for event in parse_events(observation.get('log', '')):
+        latest = event
+        kind = event['event']
+        if kind == 'tool_call':
+            calls.append(event)
+            continue
+
+        events.append(event)
+        cycle = event.get('cycle', cycle)
         if kind in ('waking', 'moment_completed'):
             phase, wake_at, rest_reason = 'running', None, ''
             if kind == 'moment_completed':
                 last_error = None
-        if kind in ('resting', 'recovering'):
+                reply = event.get('message', '')
+        elif kind in ('resting', 'recovering'):
             phase = kind
             rest_reason, wake_at = event.get('reason', ''), event.get('wake_at')
-        if event.get('message'):
-            reply = event['message']
-        if kind in ('round_failed', 'moment_failed', 'run_failed') or (event.get('error') and kind != 'notification_failed'):
-            last_error = event.get('error', 'Agent execution failed')
-        if kind == 'run_failed' or event.get('status') == 'failed':
-            terminal = 'failed'
-        if event.get('status') == 'complete':
+        elif kind == 'moment_failed':
+            last_error = event['error']
+        elif kind == 'run_failed':
+            terminal, last_error = 'failed', event['error']
+        elif kind == 'run_finished':
             terminal = 'completed'
-        if kind == 'tool_started':
-            identifier = event.get('call_id', str(index))
-            call = {'id': identifier, 'tool': event.get('tool'), 'status': 'running',
-                    'timestamp': event.get('timestamp'), 'arguments': event.get('arguments', {}),
-                    'detail_version': event.get('detail_version', 1), 'arguments_source': 'event',
-                    'source': event.get('source', 'agent')}
-            calls[identifier] = active[identifier] = call
-        elif kind in ('tool_finished', 'tool_failed'):
-            identifier = event.get('call_id', str(index))
-            call = calls.setdefault(identifier, {'id': identifier, 'tool': event.get('tool')})
-            timestamp = call.get('timestamp')
-            if not timestamp:
-                finished = _time(event.get('timestamp'))
-                timestamp = (finished - timedelta(milliseconds=event.get('duration_ms')
-                             or 0)).isoformat() if finished else None
-            call.update(status=event.get('status', 'error' if kind == 'tool_failed' else 'success'),
-                        source=event.get('source', call.get('source', 'agent')),
-                        timestamp=timestamp,
-                        finished_at=event.get('timestamp'),
-                        duration_ms=event.get('duration_ms'), result=event.get('result'),
-                        summary=event.get('summary'), result_source='event' if event.get('detail_version') == 2 else 'summary',
-                        detail_version=event.get('detail_version', call.get('detail_version', 1)),
-                        error=event.get('error'))
-            active.pop(identifier, None)
-        elif kind == 'tool':  # Existing E99 images report completion only.
-            phase = 'running'
-            calls['legacy-' + str(index)] = {'id': 'legacy-' + str(index), 'tool': event.get('tool'),
-                                             'status': event.get('status', 'success'),
-                                             'timestamp': event.get('timestamp'), 'error': event.get('error')}
+
     container_state = container.get('State', 'not_created')
     if error:
         status = 'unavailable'
@@ -284,7 +222,7 @@ def summarize(metadata, container, observation=None, error=None):
         status = {'not_created': 'not_started', 'created': 'not_started',
                   'restarting': 'starting', 'paused': 'container_paused'}.get(container_state, 'stopped')
     elif observation.get('process_running'):
-        status = 'calling_tool' if active else phase
+        status = phase
     elif terminal:
         status = terminal
     elif observation.get('log'):
@@ -292,26 +230,18 @@ def summarize(metadata, container, observation=None, error=None):
         last_error = last_error or 'Process ended before emitting a completion event. Inspect the local startup log.'
     else:
         status = 'starting'
-    if container_state != 'running' or status in ('failed', 'stopped', 'completed', 'not_started', 'unavailable'):
-        for call in active.values():
-            call['status'] = 'unknown' if status == 'unavailable' else 'suspended' if container_state == 'paused' else 'interrupted'
-        active = {}
     address = observation.get('address')
     if not address:
         name = next(iter(container.get('Names', [])), '')
         match = re.search(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b', name)
         address = match[0] if match else None
-    latest = events[-1] if events else {}
     return {**metadata, 'status': status, 'container_state': container_state, 'address': address,
-            'sales': scrub(observation.get('sales', [])),
-            'round': round_number, 'last_update': latest.get('timestamp'),
-            'cycle': cycle, 'intention': intention, 'rest_reason': rest_reason, 'wake_at': wake_at,
-            'run_id': latest.get('run_id'), 'detailed_events': any(e.get('run_id') for e in events),
-            'active_tools': list(active.values()), 'calls': list(calls.values())[-150:],
+            'sales': paid_orders(calls, observation.get('shop', 'shop')),
+            'run_id': latest.get('run_id'), 'last_update': latest.get('timestamp'),
+            'cycle': cycle, 'rest_reason': rest_reason, 'wake_at': wake_at,
             'events': events[-150:], 'reply': reply, 'error': error or last_error,
-            'waiting_for': latest.get('services', []) if phase == 'waiting' else [],
-            'tool_count': len(calls),
-            'failure_count': sum(c['status'] in ('error', 'denied', 'interrupted') for c in calls.values())}
+            'calls': calls[-150:], 'tool_count': len(calls),
+            'failure_count': sum(call['status'] != 'success' for call in calls)}
 
 
 class DockerConnection(HTTPConnection):
