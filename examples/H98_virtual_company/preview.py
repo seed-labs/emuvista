@@ -11,13 +11,15 @@ WORKSTATIONS = {
     10898: 'as164h-office_employee-10.164.50.10',
     10899: 'as163h-visitor-10.163.0.30',
     10900: 'as163h-remote_employee-10.163.0.31',
+    10902: 'as164h-branch_employee-10.164.51.10',
     10901: 'as164h-admin-10.164.40.10',
 }
-WEB_PORTS = {name + '.company.com': (80,) for name in (
-    'www', 'jobs', 'portal', 'ops', 'login', 'erp', 'cloud', 'projects', 'helpdesk', 'knowledge',
+WEB_PORTS = {name + '.alipay.com': (80,) for name in (
+    'www', 'wallet',
+    'portal', 'ops', 'sso', 'erp', 'cloud', 'projects', 'helpdesk', 'wiki',
 )}
-WEB_PORTS.update({'chat.company.com': (443,), 'developers.company.com': (9443, 8243),
-                  'audit.company.com': (3000,)})
+WEB_PORTS.update({'chat.alipay.com': (443,), 'developers.alipay.com': (9443, 8243),
+                  'audit.alipay.com': (3000,)})
 
 
 async def destination(reader, writer):
@@ -91,7 +93,7 @@ async def main():
                for port, node in WORKSTATIONS.items()]
     for port, node in WORKSTATIONS.items():
         print(f'socks5://127.0.0.1:{port}  {node}')
-    print('Website http://127.0.0.1:8094/  Map http://127.0.0.1:8080/', flush=True)
+    print('Website http://127.0.0.1:8094/  Wallet wallet.alipay.com (simulation proxy only)  Map http://127.0.0.1:8080/', flush=True)
     await asyncio.gather(*(server.serve_forever() for server in servers))
 
 
