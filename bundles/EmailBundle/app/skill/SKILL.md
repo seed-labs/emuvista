@@ -1,44 +1,55 @@
 ---
 name: email
-description: Use your mailbox to browse, search, read, send and reply to mail, or look up contacts.
+description: Browse, search, read and manage mail, follow conversations, send messages, reply and forward.
 ---
 
-Run `scripts/email.py` from this Skill directory. Sign in once on this device.
-Pass your own mailbox login as JSON on stdin. Replace the example values.
-
-```sh
-scripts/email.py login --args - <<'JSON'
-{"email":"alice@mail.com","password":"<mailbox password>"}
-JSON
-```
+Your mailbox is ready on this device. Run `scripts/email.py inbox` from this Skill directory.
+Use one full email address for each `--from` or `--to`, including when you email yourself.
 
 ### Find and read mail
 
 | Command | What it does |
 | --- | --- |
-| `scripts/email.py inbox` | Show the newest 10 summaries, including read and unread mail. |
-| `scripts/email.py inbox --unread --limit 5` | Show up to five unread messages. |
+| `scripts/email.py inbox` | List the newest 10 messages with short previews and an unread count. |
+| `scripts/email.py inbox --unread --limit 5` | List up to five unread messages. |
 | `scripts/email.py inbox --before 42` | Continue with messages older than #42. |
-| `scripts/email.py read 42` | Open inbox message #42 and mark it read. |
-| `scripts/email.py sent` | Browse your sent copies. |
-| `scripts/email.py read 7 --sent` | Open #7 in Sent. Numbers are local to each folder. |
-| `scripts/email.py search --from Bob --subject "Lunch" --keyword "Friday"` | Combine any of these filters. Add `--sent` to search Sent. |
+| `scripts/email.py sent` | Browse sent copies. |
+| `scripts/email.py search --from bob@mail.com --subject "Lunch" --keyword "Friday"` | Combine any of these filters. |
+| `scripts/email.py search --sent --to bob@mail.com` | Find messages sent to this address. |
+| `scripts/email.py read 42` | Open Inbox #42 and mark it read. |
+| `scripts/email.py thread 42` | Show the linked replies from Inbox and Sent in chronological order. |
 
-Lists leave read flags unchanged. Repeat the same command with `--before` and
-the returned `nextBefore` until it is null. Page sizes range from 1 to 100.
-A notification such as `Inbox #42` points directly to `read 42`. Notifications
-do not mark mail read. Use verification codes only in the app where you requested
-them. Never forward or quote them.
+Numbers are local to each folder. A notification for Inbox #42 means `read 42`.
+For a number from Sent, add `--sent` to any numbered command, such as `read 7 --sent`.
+Notifications, lists and thread views leave read flags unchanged.
+
+Lists return `total` and `unreadCount` for all matching messages. To see older mail,
+repeat the filters with `--before` and the returned `nextBefore` until it is null.
+Use `--limit` to request 1 to 100 messages per page.
 
 ### Write mail
 
 ```sh
-scripts/email.py contacts Bob
-scripts/email.py send --to Bob --subject "Lunch" --body "Are you free on Friday?"
+scripts/email.py send --to bob@mail.com --subject "Lunch" --body "Free on Friday?"
 scripts/email.py reply 42 --body "Yes, see you at noon."
+scripts/email.py reply 7 --sent --body "Let's meet at the cafe."
+scripts/email.py forward 42 --to carol@mail.com --body "Can you join us?"
 ```
 
-Use a name, nickname or full address in this world. For duplicate names, choose
-a full address from the matches. You can email yourself. Reply fills in the
-recipient, subject and thread automatically. If `sent` is true, the mail server
-accepted your message. Do not resend just because `savedToSent` is false.
+Reply uses the original reply address, or the original recipient for a sent message.
+Forward includes the original text and an optional note. Attachments are omitted.
+Open verification mail with `read` and use codes only in the app where you requested
+them. Never forward or quote them.
+
+If `sent` is true, the server accepted the message. Do not resend just because
+`savedToSent` is false.
+
+### Manage mail
+
+```sh
+scripts/email.py mark 42 unread
+scripts/email.py mark 42 read
+scripts/email.py delete 42
+```
+
+Delete moves only the selected message to Trash. Other messages in the conversation stay in place.

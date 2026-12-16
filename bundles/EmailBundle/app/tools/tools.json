@@ -17,7 +17,8 @@
       "type": "object",
       "properties": {
         "recipient": {
-          "type": "string"
+          "type": "string",
+          "description": "One full email address, such as bob@mail.com."
         },
         "subject": {
           "type": "string",

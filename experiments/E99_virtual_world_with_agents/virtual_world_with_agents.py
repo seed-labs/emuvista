@@ -54,10 +54,7 @@ def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.
         person['mode'] = 'resident'
         person['knowledge'] = {}
         if 'email' in systems:
-            person['knowledge']['emails'] = [
-                {key: other[key] for key in ('name', 'nickname', 'email') if other.get(key)}
-                for other in people
-            ]
+            person['knowledge']['emails'] = [other['email'] for other in people]
         if 'cloud' in systems:
             enabled['cloud'] = {'cloud': {'username': person['id'], 'password': 'CloudDemoPass123!'}}
             person['knowledge']['cloudUsernames'] = {other['name']: other['id'] for other in people}

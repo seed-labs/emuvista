@@ -41,7 +41,7 @@ export async function listen({account, providers, watch, signal}) {
                 const subject = envelope.subject || '(no subject)';
                 const mail = await simpleParser(message.source, {skipImageLinks: true});
                 const body = (mail.text ?? '').replace(/\s+/g, ' ').trim();
-                const sensitive = /verification|one.time|security code|passcode|password|\botp\b/i.test(subject + ' ' + body);
+                const sensitive = /verification|one.time|security code|passcode|password|\botp\b|验证码|动态码/i.test(subject + ' ' + body);
                 const text = sensitive ? sender + ' · Account verification message' :
                     sender + ' · ' + subject + ' · ' + body.slice(0, 140);
                 const type = envelope.inReplyTo ? 'mail_reply' :

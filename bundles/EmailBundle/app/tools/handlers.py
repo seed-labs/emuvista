@@ -23,5 +23,4 @@ def inbox(arguments, context):
 
 def send(arguments, context):
     config = configuration(context)
-    recipient = email.address(arguments['recipient'], email.contacts(context.knowledge))
-    return email.send(config, recipient, arguments['subject'], arguments['body'], arguments.get('inReplyTo'))
+    return email.send(config, arguments['recipient'], arguments['subject'], arguments['body'], arguments.get('inReplyTo'))

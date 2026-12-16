@@ -307,16 +307,17 @@ function renderCalls() {
 function renderMail(call) {
   const panel=$('mail-preview');panel.replaceChildren();
   let messages=[];
-  if(['email.send','email.reply'].includes(call?.tool))messages=[{from:call.result?.sender||title(call.agent),to:call.result?.recipient||call.arguments?.to||call.arguments?.recipient,subject:call.result?.subject||call.arguments?.subject,body:call.arguments?.body}];
+  if(['email.send','email.reply','email.forward'].includes(call?.tool))messages=[{from:call.result?.sender||title(call.agent),to:call.result?.recipient||call.arguments?.to||call.arguments?.recipient,subject:call.result?.subject||call.arguments?.subject,body:call.arguments?.body}];
   if(call?.tool==='email.read'&&call.result?.body!==undefined)messages=[call.result];
   if(call?.tool==='email.inbox'&&Array.isArray(call.result))messages=call.result;
+  if(['email.inbox','email.sent','email.search','email.thread'].includes(call?.tool))messages=call.result?.messages||[];
   panel.classList.toggle('hidden',!messages.length);
   for(const message of messages){
     const article=node('article','mail-message');article.append(node('h3','',message.subject||'(No subject)'));
     article.append(node('div','mail-meta','From: '+(message.from||'Unknown')+' · To: '+(message.to||title(call.agent))));
     if(message.inReplyTo)article.append(node('div','mail-meta','In reply to: '+message.inReplyTo));
-    const hidden=message.body===undefined||message.body==='[redacted]';
-    article.append(node('pre','mail-body',hidden?'This event did not record a mail body.':String(message.body)));
+    const body=message.body??message.preview;
+    article.append(node('pre','mail-body',body===undefined||body==='[redacted]'?'This event did not record a mail body.':String(body)));
     panel.append(article);
   }
 }
