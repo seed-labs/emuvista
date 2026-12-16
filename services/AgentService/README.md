@@ -56,8 +56,8 @@ application credentials. The script calls the service and writes a structured
 observation for Monitor.
 
 Both frameworks can use the same OpenAI-compatible streaming endpoint.
-See the [DSH deployment and runtime guide](../../docs/agent-service/dsh.md)
-for the path from framework selection to startup and how to follow a running resident.
+See the [EmuVista architecture guide](../../docs/agent-service/architecture.md)
+for how resident decisions, agent frameworks, and world services fit together.
 
 AgentService owns one native `ClockServer`, available as `agents.clock`. Bind its
 virtual node to a separate host using the normal SEED binding API. Installation

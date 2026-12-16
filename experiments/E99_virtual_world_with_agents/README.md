@@ -47,8 +47,8 @@ Omit the topology and service flags for the full world. Build the generated
 Compose images and run `python3 start.py` as above. The observer shows the
 framework name and the same tool events for either selection. With `--state`,
 DSH keeps its native sessions alongside the LangChain checkpoints.
-See the [DSH guide](../../docs/agent-service/dsh.md) for
-the deployment chain and commands to inspect a running resident.
+See the [EmuVista architecture guide](../../docs/agent-service/architecture.md) for
+how residents interact with the digital world.
 
 ### Model connection
 

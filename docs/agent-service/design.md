@@ -529,8 +529,8 @@ pinned SDK and its matching CLI. The official SDK Profile provides the agent loo
 JSONL session persistence, Skills and Bash execution. Service Skills describe
 operations, and their scripts call services directly. E99 defaults
 to DeepSeek Harness and exposes the choice
-through `--framework`. The [DSH guide](dsh.md)
-traces the installation and resident application.
+through `--framework`. The [EmuVista architecture guide](architecture.md)
+describes how residents make decisions and interact with the digital world.
 
 With `--state`, existing legacy JSON memory is retained but not imported into
 framework checkpoints; the new conversation starts without that old history.
