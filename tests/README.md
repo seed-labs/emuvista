@@ -102,9 +102,10 @@ up → container readiness → down on pushes and PRs to `main` and `development
 H24 runs `python tests/run_examples.py all H24` using the selected SeedEmu ref.
 Its smoke deployment checks container readiness and successful initialization
 without preparing demo accounts or requiring Alpaca or model credentials.
-H25 builds Mastodon's development image from the upstream commit pinned in its
-manifest, so it needs no local Mastodon checkout; its startup includes the
-account initializer and Mastodon's health checks. Each
+H25, H99 and E99 build Mastodon's development image from the upstream commit
+pinned in their manifests, so they need no local Mastodon checkout; their startup
+includes the social network's account initializer and Mastodon's health checks.
+Update the commit in all three manifests together. Each
 example runs in a separate Ubuntu job, and logs are uploaded on failure.
 
 Use **Actions → Example smoke tests → Run workflow** to choose:

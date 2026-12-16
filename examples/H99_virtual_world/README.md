@@ -1,6 +1,6 @@
 # Virtual world
 
-Email, payment, two banks, a marketplace, domains, cloud storage, chat and stocks on the shared [H00 mini Internet](../H00_mini_internet/).
+Email, payment, two banks, a marketplace, domains, cloud storage, chat, stocks and a social network on the shared [H00 mini Internet](../H00_mini_internet/).
 H00 supplies root, TLD, recursive and shared hosting DNS servers. `createworld`
 registers separate application zones and their A/MX records before rendering.
 Network placement stays in the example through SEED's
@@ -11,6 +11,7 @@ Use the application images already required by H20–H23; customized images are 
 
 ```sh
 docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
+docker compose -f ../../docker_images/social/compose.yml build
 python3 virtual_world.py
 cd output
 DOCKER_BUILDKIT=0 docker compose build
@@ -25,11 +26,12 @@ python3 virtual_world.py --topology compact --services email chat cloud
 ```
 
 Available systems are `email`, `payment`, `south-bank`, `north-bank`, `shop`,
-`domains`, `stock`, `cloud` and `chat`. Selecting a bank or stocks also adds
-email. Selecting the marketplace or domains also adds payment. Optional
+`domains`, `stock`, `cloud`, `chat` and `social`. Selecting a bank or stocks also
+adds email. Selecting the marketplace or domains also adds payment. Optional
 connections, such as bank-card payments, are enabled when their systems are
 selected. An empty `--services` starts the network and DNS without applications.
-Build the Stock API image only for deployments that include `stock`.
+Build the Stock API image only for deployments that include `stock`, and the
+Mastodon image only for those that include `social` (see [Social network](#social-network)).
 Before changing topology or applications, run `docker compose down` from the
 current `output` directory.
 
@@ -47,6 +49,7 @@ current `output` directory.
 | Cloud drive | http://localhost:8451 | `admin` / `CloudAdminDemo123!` |
 | Chat | http://localhost:8452 | Register a chat account |
 | Stock API | https://localhost:8450/health | Self-signed HTTPS; register through the API or Agent tools |
+| Social network | http://localhost:8453 | `admin@social.com` / `mastodonadmin` |
 | Internet Map | http://localhost:8080 | — |
 
 | Account | Password | Use |
@@ -81,14 +84,16 @@ Inside the town, DNS resolves these HTTP addresses:
 | Cloud drive | http://cloud.com |
 | Chat | http://chat.com:6060 |
 | Stock API | https://stock.com:8447 |
+| Social network | http://social.com |
 
 `world.json` contains one entry per application (`email`, `payment`,
-`south-bank`, `north-bank`, `shop`, `domains`, `stock`, `cloud`, `chat`). Common fields have the same meaning:
+`south-bank`, `north-bank`, `shop`, `domains`, `stock`, `cloud`, `chat`, `social`). Common fields have the same meaning:
 
 | Field | Meaning |
 | --- | --- |
 | `hostname` | Internal service domain |
 | `asn` | Deployment autonomous system; this example uses its `net0` network |
+| `address` | Last byte of the first container address in `net0`, default 10, for systems that share an AS |
 | `port` | Host browser port |
 | `configuration` | Application configuration and institutional accounts |
 | `connections` | Partner instance names, grouped by `email`, `bank` or `payment` |
@@ -206,7 +211,7 @@ its own client ID, secret and callbacks. Users still link their own cards throug
 login and consent. No concrete instance pairing is hardcoded in Python.
 
 Without `--state`, compilation starts fresh. `--state .runtime/world` preserves
-bank, email, wallet, marketplace, domain, cloud, chat and stock state. Stop the world with `docker compose down`
+bank, email, wallet, marketplace, domain, cloud, chat, stock and social network state. Stop the world with `docker compose down`
 before recompiling. H99 and E99 use the same host ports; run one at a time.
 
 After upgrading from the intermediary-account payment version, regenerate the
@@ -253,3 +258,24 @@ register their own chat and stock accounts. Stock registration sends a verificat
 email through `stock@mail.com`. Residents can link their own bank cards and fund
 their stock accounts. Live external quotes require separate market-data credentials;
 they are not required to start the local venue or use its simulated order book.
+
+## Social network
+
+`social` deploys [SocialNetworkBundle](../../bundles/SocialNetworkBundle/): Mastodon's
+development version with its recommended timeline, in seven containers. Build its
+image before building the generated deployment:
+
+```sh
+docker compose -f ../../docker_images/social/compose.yml build
+```
+
+The build uses a Mastodon checkout beside this repository, or the path or Git URL
+in `MASTODON_SOURCE`, as described in [docker_images](../../docker_images/README.md).
+Without a checkout, use the Git URL and commit from
+[H25's example.yaml](../H25_social_network_service/example.yaml), as the smoke tests do.
+To leave the social network out, list the other systems in `--services`.
+The containers share AS163 with chat, at `10.163.0.20` (gateway) to `10.163.0.26`.
+Mastodon's development server needs several minutes to start; its initializer and
+health checks show when it is ready. H99 creates only the built-in administrator.
+[E99](../../experiments/E99_virtual_world_with_agents/) adds an account for each
+resident and gives their devices the social Skill.

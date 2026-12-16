@@ -830,6 +830,10 @@ footer {
 .snapshot-cell { white-space:normal; min-width:180px; overflow-wrap:anywhere }
 .observation-link { display:block; background:transparent; border:0; padding:7px 0 0; color:var(--green); font:10px var(--mono); text-align:left }
 .system-card:focus-visible,.business-event:focus-visible,.observation-link:focus-visible { outline:2px solid var(--green); outline-offset:3px }
+.social-activity { margin-bottom:24px }
+.social-feeds { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 24px; padding:0 18px 12px }
+.social-feeds > div { min-width:0 }
+.social-feeds .business-feed { padding:0 4px; max-height:350px }
 @media(max-width:930px) {
-  .business-grid { grid-template-columns:1fr }
+  .business-grid, .social-feeds { grid-template-columns:1fr }
 }

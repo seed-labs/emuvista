@@ -26,10 +26,28 @@ require 'pathname'
 cfg = JSON.parse(File.read('/social-config/initial.json'))
 record = Pathname.new('/social-state/initialized.json')
 
+# Access tokens chosen at compile time, for clients such as E99's residents.
+# Each belongs to an application that its user owns, like a token created
+# under Preferences > Development. Tokens issued before are kept, so this
+# runs on every start.
+def issue_tokens(tokens)
+  tokens.each do |username, value|
+    next if Doorkeeper::AccessToken.exists?(token: value)
+
+    user = Account.find_local!(username).user
+    application = user.applications.create!(name: 'EmuVista device', scopes: 'read write',
+                                            redirect_uri: Doorkeeper.configuration.native_redirect_uri)
+    # Doorkeeper generates a token value on creation; store the one the client has.
+    user.token_for_app(application).update_columns(token: value)
+    puts "Issued an access token for #{username}"
+  end
+end
+
 if record.exist?
   saved = JSON.parse(record.read)
   abort('Initial social network configuration differs from saved state') unless saved['fingerprint'] == cfg['fingerprint']
   puts 'Social network state already initialized'
+  issue_tokens(cfg.fetch('tokens', {}))
   exit 0
 end
 
@@ -96,6 +114,7 @@ temporary = record.sub_ext('.tmp')
 temporary.write("#{JSON.generate(fingerprint: cfg['fingerprint'])}\n")
 temporary.rename(record)
 puts 'Mastodon accounts, follows and posts initialized'
+issue_tokens(cfg.fetch('tokens', {}))
 '''
 
 _GATEWAY = r'''worker_processes 2;

@@ -60,6 +60,8 @@ class SocialNetworkBundle(ContainerBundle):
         self._host_port = None
         self._configured = False
         self._addresses = {}
+        self._tokens = None
+        self._strategy = None
 
     def setHostname(self, hostname):
         """Choose Mastodon's LOCAL_DOMAIN, the canonical hostname of emulated clients."""
@@ -130,7 +132,60 @@ class SocialNetworkBundle(ContainerBundle):
     def setSavePath(self, path):
         if self._configured:
             raise RuntimeError('set social network state before compilation')
+        if self._tokens is not None:
+            raise RuntimeError('set social network state before issuing access tokens')
         self._state_path = Path(path).expanduser().resolve()
+        return self
+
+    def getAccessToken(self, username):
+        """Return an API token for a configured account, issued when Mastodon initializes.
+
+        Mastodon accepts no passwords through its API, so scripted clients use these.
+        Each works like a token from the account's Preferences > Development page,
+        with the read and write scopes. With setSavePath(), tokens are kept in the
+        state directory and stay valid on resume; call it before this method.
+        """
+        users = {user['username'] for user in (self._configuration or {}).get('users', [])}
+        if username not in users | {DEFAULT_ADMIN['username']}:
+            raise ValueError('access tokens require a configured social network username')
+        if self._tokens is None:
+            self._tokens = {}
+            saved = self._state_path / 'tokens.json' if self._state_path else None
+            if saved and saved.exists():
+                self._tokens = json.loads(saved.read_text())
+                if (not isinstance(self._tokens, dict) or any(
+                        not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]{43}', value)
+                        for value in self._tokens.values())):
+                    raise ValueError('saved social network access tokens are invalid')
+        if username not in self._tokens:
+            self._tokens[username] = secrets.token_urlsafe(32)
+            if self._state_path:
+                self._state_path.mkdir(parents=True, exist_ok=True, mode=0o700)
+                saved = self._state_path / 'tokens.json'
+                saved.touch(mode=0o600, exist_ok=True)
+                saved.chmod(0o600)
+                saved.write_text(json.dumps(self._tokens, indent=2) + '\n')
+        return self._tokens[username]
+
+    def getAgentTools(self):
+        """Export the social Skill, its notification receiver and this instance's address."""
+        return {'name': 'social', 'source': Path(__file__).parent / 'tools',
+                'notifications': {'entrypoint': 'notifications.mjs'},
+                'configuration': {self._name: {
+                    'name': (self._configuration or {}).get('title') or 'Social network',
+                    'url': self.getURL()}}}
+
+    def setRecommendationStrategy(self, name):
+        """Rank /api/v1/timelines/recommended with this strategy when a request names none.
+
+        Names are random, popularity, for_you and the variants in the image's
+        config/emuvista/for_you.yml. Without this call the image's default is random.
+        """
+        if self._configured:
+            raise RuntimeError('set the recommendation strategy before compilation')
+        if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9_]{1,64}', name):
+            raise ValueError('a recommendation strategy name has 1 to 64 lowercase letters, digits or "_"')
+        self._strategy = name
         return self
 
     def enableHostAccess(self, port=8450):
@@ -204,10 +259,14 @@ class SocialNetworkBundle(ContainerBundle):
             credentials.write_text(json.dumps(keys) + '\n')
             credentials.chmod(0o600)
         fingerprint = hashlib.sha256(json.dumps(configuration, sort_keys=True).encode()).hexdigest()
+        # Tokens are not part of the fingerprint: they come from state and can be added on resume.
+        tokens = self._tokens or {}
+        if set(tokens) - {user['username'] for user in configuration['users']} - {DEFAULT_ADMIN['username']}:
+            raise ValueError('saved social network access tokens name accounts that are not configured')
         for filename, content in [('initialize.sh', INITIALIZE_SH), ('initialize.rb', INITIALIZE),
                                   ('nginx.conf', gateway_config(self._addresses, self._hostname, self._host_port)),
                                   ('initial.json', json.dumps({'fingerprint': fingerprint, 'admin': DEFAULT_ADMIN['username'],
-                                                               'configuration': configuration}) + '\n'),
+                                                               'configuration': configuration, 'tokens': tokens}) + '\n'),
                                   # Rails development reads secret_key_base from tmp/local_secret.txt.
                                   ('local_secret.txt', keys['secret_key_base'])]:
             (cfg / filename).write_text(content)
@@ -225,6 +284,8 @@ class SocialNetworkBundle(ContainerBundle):
                'ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY': keys['deterministic_key'],
                'ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT': keys['key_derivation_salt'],
                'ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY': keys['primary_key']}
+        if self._strategy:
+            env['RECOMMENDED_TIMELINE_DEFAULT_STRATEGY'] = self._strategy
         commands = {'gateway': ['/docker-entrypoint.sh', 'nginx', '-c', '/social-config/nginx.conf', '-g', 'daemon off;'],
                     'web': ['bundle', 'exec', 'puma', '-C', 'config/puma.rb'],
                     'streaming': ['node', './streaming/index.js'],

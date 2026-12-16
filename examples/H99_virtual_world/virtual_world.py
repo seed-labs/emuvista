@@ -16,6 +16,7 @@ from examples.H00_mini_internet import DNS_RESOLVER, TOPOLOGIES, build_emulator,
 from bundles.BankBundle import BankBundle
 from bundles.EmailBundle import EmailBundle
 from bundles.PaymentBundle import PaymentBundle
+from bundles.SocialNetworkBundle import SocialNetworkBundle
 from bundles.StockBundle import StockBundle
 from services.ChatService import ChatService
 from services.CloudDriveService import CloudDriveService
@@ -29,6 +30,7 @@ BUNDLE_TYPES = {
     'south-bank': BankBundle,
     'north-bank': BankBundle,
     'stock': StockBundle,
+    'social': SocialNetworkBundle,
 }
 _CONFIGURATION = json.loads((HERE / 'world.json').read_text())
 _REQUIRED_CONNECTIONS = {
@@ -164,7 +166,7 @@ def createworld(state=None, *, topology='full', services=None, extra_asns=()):
         system.setHostname(settings['hostname'])
         system.setInitialConfiguration(settings['configuration'])
         zone = host_zone(emu, settings['hostname'])
-        zone.addRecord(f'@ A 10.{settings["asn"]}.0.10')
+        zone.addRecord(f'@ A 10.{settings["asn"]}.0.{settings.get("address", 10)}')
         if isinstance(system, BankBundle):
             system.setDisplayName(settings['name'])
             system.enableHostAccess(settings['port'], staff_port=settings['staffPort'])
@@ -206,9 +208,9 @@ def createcompiler(emu, systems):
     for name, bundle in systems.items():
         if not isinstance(bundle, ContainerBundle):
             continue
-        asn = _CONFIGURATION[name]['asn']
+        asn, first = _CONFIGURATION[name]['asn'], _CONFIGURATION[name].get('address', 10)
         bundle.addInternalNetwork(str(asn), 'net0',
-                                  [f'10.{asn}.0.{i}' for i in range(10, 10 + len(bundle.getContainers()))])
+                                  [f'10.{asn}.0.{i}' for i in range(first, first + len(bundle.getContainers()))])
         compiler.addContainerBundle(bundle)
     return compiler
 

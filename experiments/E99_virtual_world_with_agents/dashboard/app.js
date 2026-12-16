@@ -9,7 +9,7 @@ function duration(call) { if (call.duration_ms !== undefined && call.duration_ms
 function allCalls() { return state.agents.flatMap(agent => agent.calls.map((call,index)=>({...call,agent:agent.name,key:agent.name+':'+(agent.run_id||'legacy')+':'+call.id,order:index}))).sort((a,b)=> a.timestamp && b.timestamp ? b.timestamp.localeCompare(a.timestamp) : a.timestamp ? -1 : b.timestamp ? 1 : b.order-a.order); }
 const systemNames = {
   email: 'Email', payment: 'Payment', bank: 'Banking', shop: 'Marketplace',
-  cloud: 'Cloud drive', chat: 'Chat', stock: 'Stocks',
+  cloud: 'Cloud drive', chat: 'Chat', stock: 'Stocks', social: 'Social network',
   world: 'World discovery', network: 'Network', life: 'Life'
 };
 const failedStatuses = new Set(['error', 'denied', 'interrupted']);
@@ -51,11 +51,11 @@ function feed(id, rows, empty) {
 function renderSystems() {
   const calls = allCalls();
   const configured = new Set(state.agents.flatMap(agent => agent.tools.map(tool => tool.split('.')[0])));
-  for (const name of ['shop', 'chat', 'cloud', 'stock']) {
+  for (const name of ['shop', 'chat', 'cloud', 'stock', 'social']) {
     $(name + '-panel').classList.toggle('hidden', !configured.has(name));
   }
   $('business-panels').classList.toggle('hidden', !configured.has('chat') && !configured.has('cloud'));
-  const applications = ['email', 'payment', 'bank', 'shop', 'cloud', 'chat', 'stock'];
+  const applications = ['email', 'payment', 'bank', 'shop', 'cloud', 'chat', 'stock', 'social'];
   const namespaces = [...new Set([...configured, ...calls.map(namespace)])].sort();
   const previous = $('service-filter').value;
   $('service-filter').replaceChildren(new Option('All systems', ''),
@@ -230,6 +230,106 @@ function renderStock() {
   feed('stock-events', activity.map(call => activityRow(call, call.tool.replace('stock.', '').replaceAll('_', ' '), stockAction(call))),
     'Bank linking, deposits, registration and market observations will appear here.');
 }
+const socialFeeds = {for_you: 'For You', following: 'Following'};
+const socialVisibility = {unlisted: 'unlisted', private: 'followers only', direct: 'mentioned people only'};
+function plural(count, word) {
+  return count + ' ' + (count === 1 ? word : word === 'reply' ? 'replies' : word + 's');
+}
+function socialLine(post) {
+  const text = post.text || '';
+  return post.author + ': ' + (text.length > 160 ? text.slice(0, 160) + '…' : text);
+}
+function socialPosts(calls) {
+  // Post ids with their latest observed author and text, from any social result.
+  const posts = new Map();
+  const remember = post => { if (post && typeof post === 'object' && post.id && post.author) posts.set(post.id, post); };
+  for (const call of calls.slice().reverse()) {
+    const result = call.result || {};
+    for (const key of ['posts', 'recent_posts', 'earlier', 'replies']) {
+      if (Array.isArray(result[key])) result[key].forEach(remember);
+    }
+    remember(result.post);
+    if (call.tool === 'social.post') remember(result);
+    if (Array.isArray(result.notifications)) result.notifications.forEach(item => remember(item.post));
+  }
+  return posts;
+}
+function socialPostRow(call, posts) {
+  const args = call.arguments || {}, result = call.result || {};
+  if (call.tool === 'social.delete') {
+    const post = posts.get(args.id);
+    return activityRow(call, 'Deleted a post', post ? post.text : 'Post ' + (args.id || ''));
+  }
+  const parent = args.reply_to && posts.get(args.reply_to);
+  const heading = args.reply_to ? 'Reply to ' + (parent?.author || 'post ' + args.reply_to) : 'New post';
+  const visibility = socialVisibility[result.visibility || args.visibility];
+  const lines = [call.status === 'success' && result.text !== undefined ? result.text : args.text || ''];
+  if (parent) lines.push('↳ ' + socialLine(parent));
+  if (call.status === 'success' && result.id) lines.push('Post ' + result.id + (visibility ? ' · ' + visibility : ''));
+  return activityRow(call, heading, lines.filter(Boolean).join('\n'));
+}
+function socialActivityRow(call, posts) {
+  const args = call.arguments || {}, result = call.result || {};
+  const action = call.tool.replace('social.', '');
+  const target = posts.get(args.id);
+  const ok = call.status === 'success';
+  const listing = items => (Array.isArray(items) ? items : []).slice(0, 3).map(socialLine).join('\n');
+  if (action === 'timeline' || action === 'hashtag') {
+    const name = action === 'hashtag' ? '#' + String(args.tag || result.hashtag || '').replace(/^#/, '') :
+      (socialFeeds[args.feed || result.feed || 'for_you'] || args.feed) + ' feed';
+    const count = ok && Array.isArray(result.posts) ? ' · ' + plural(result.posts.length, 'post') : '';
+    const more = args.page ? ' · next page' : '';
+    return activityRow(call, 'Read ' + name + count + more, ok ? listing(result.posts) || 'No posts in this feed yet.' : '');
+  }
+  if (['like', 'unlike', 'boost', 'unboost', 'open'].includes(action)) {
+    const verb = {like: 'Liked', unlike: 'Removed like from', boost: 'Boosted', unboost: 'Undid boost of', open: 'Opened'}[action];
+    const post = ok && action === 'open' ? result.post : target;
+    const replies = ok && action === 'open' && Array.isArray(result.replies) ? '\n' + plural(result.replies.length, 'reply') + ' shown' : '';
+    return activityRow(call, verb + ' ' + (post ? post.author + "'s post" : 'post ' + (args.id || '')),
+      post ? post.text + replies : '');
+  }
+  if (action === 'follow' || action === 'unfollow') {
+    const pending = ok && result.requested ? 'Follow request pending' : '';
+    return activityRow(call, (action === 'follow' ? 'Followed ' : 'Unfollowed ') + (result.account || args.account || ''), pending);
+  }
+  if (action === 'profile') {
+    const name = args.account ? (result.account || args.account) + "'s profile" : 'own profile';
+    const counts = ok ? [result.bio, number(result.followers) + ' followers · ' + number(result.following) + ' following' +
+      (result.you_follow ? ' · you follow' : '') + (result.follows_you ? ' · follows you' : '')] : [];
+    return activityRow(call, 'Viewed ' + name, counts.filter(Boolean).join('\n'));
+  }
+  if (action === 'edit_profile') {
+    return activityRow(call, 'Edited profile', [args.name, args.bio].filter(value => typeof value === 'string').join('\n'));
+  }
+  if (action === 'notifications') {
+    const items = ok && Array.isArray(result.notifications) ? result.notifications : [];
+    return activityRow(call, 'Read notifications' + (ok ? ' · ' + items.length : ''),
+      items.slice(0, 4).map(item => String(item.type || 'notification').replaceAll('_', ' ') + (item.from ? ' from ' + item.from : '')).join('\n'));
+  }
+  if (action === 'search') {
+    const found = ok ? [...(result.people || []).map(person => person.account), ...(result.hashtags || []).map(tag => tag.tag)] : [];
+    return activityRow(call, 'Searched "' + (args.query || '') + '"', found.join(' · ') || (ok ? 'Nothing found.' : ''));
+  }
+  return activityRow(call, action.replaceAll('_', ' '), '');
+}
+function renderSocial() {
+  const calls = observedCalls().filter(call => namespace(call) === 'social');
+  const posts = socialPosts(calls);
+  const writes = new Set(['social.post', 'social.delete']);
+  feed('social-posts', calls.filter(call => writes.has(call.tool)).slice(0, 15).map(call => socialPostRow(call, posts)),
+    'No posts yet. Posts and replies appear after residents publish them.');
+  feed('social-activity', calls.filter(call => !writes.has(call.tool)).slice(0, 15).map(call => socialActivityRow(call, posts)),
+    'Feeds read, likes, boosts, follows and profile views appear here.');
+}
+function socialPreviewPosts(call) {
+  const result = call.result || {};
+  if (call.status !== 'success') return [];
+  const list = call.tool === 'social.post' ? [result] : [];
+  if (result.post) list.push(...(result.earlier || []), result.post, ...(Array.isArray(result.replies) ? result.replies : []));
+  for (const key of ['posts', 'recent_posts']) if (Array.isArray(result[key])) list.push(...result[key]);
+  if (Array.isArray(result.notifications)) list.push(...result.notifications.map(item => item.post).filter(Boolean));
+  return list.filter(post => post && post.author);
+}
 function renderBusinessPreview(call) {
   const panel = $('business-preview');
   panel.replaceChildren();
@@ -240,6 +340,21 @@ function renderBusinessPreview(call) {
         node('div', 'mail-meta', 'From: ' + chatName(message.from) + ' · Conversation: ' +
           (message.topic || call.arguments?.topic || '') + (message.seq ? ' · Message #' + message.seq : '')),
         node('pre', 'mail-body', chatText(message.content)));
+      panel.append(article);
+    }
+  }
+  if (call?.tool?.startsWith('social.')) {
+    for (const post of socialPreviewPosts(call)) {
+      const article = node('article', 'mail-message');
+      const posted = Date.parse(post.posted);
+      const facts = ['Post ' + post.id, Number.isNaN(posted) ? '' : new Date(posted).toLocaleString(),
+        post.boosted_by ? 'boosted by ' + post.boosted_by : '', post.reply_to ? 'reply to post ' + post.reply_to : '',
+        socialVisibility[post.visibility] || '', [plural(post.replies, 'reply'), plural(post.boosts, 'boost'), plural(post.likes, 'like')].join(' · '),
+        [post.liked ? 'liked' : '', post.boosted ? 'boosted' : ''].filter(Boolean).join(' and ')];
+      article.append(node('h3', '', post.author + ' · ' + (post.name || '')),
+        node('div', 'mail-meta', facts.filter(Boolean).join(' · ')));
+      if (post.content_warning) article.append(node('div', 'mail-meta', 'Content warning: ' + post.content_warning));
+      article.append(node('pre', 'mail-body', post.text || ''));
       panel.append(article);
     }
   }
@@ -376,7 +491,7 @@ function render() {
   $('updated').textContent=state.updated?'Updated '+clock(state.updated):'Waiting for an observation';
   $('error-banner').classList.toggle('hidden',!state.error);$('error-banner').textContent=state.error||'';
   $('legacy-banner').classList.toggle('hidden',!state.agents.some(a=>a.events.length&&!a.detailed_events));
-  renderCards();renderSystems();renderCalls();renderDetails();renderSales();renderChat();renderCloud();renderStock();
+  renderCards();renderSystems();renderCalls();renderDetails();renderSales();renderChat();renderCloud();renderStock();renderSocial();
   renderResources();
 }
 $('resource-sort').addEventListener('change', renderResources);
