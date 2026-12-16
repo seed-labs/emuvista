@@ -51,10 +51,12 @@ class Observation:
             with open(self._settings['framework']['log_path'], 'ab', buffering=0) as log:
                 log.write((json.dumps(entry, allow_nan=False) + '\n').encode())
 
-    def success(self, result):
+    def success(self, result, *, show_verification_codes=False):
+        # Only the resident's command output can include codes. Always redact the log.
         self._record('tool_finished', status='success', result=result,
                      duration_ms=round((monotonic() - self._started) * 1000))
-        print(json.dumps(self._redactor.clean(result), ensure_ascii=False, allow_nan=False))
+        output = self._redactor.clean(result, show_verification_codes=show_verification_codes)
+        print(json.dumps(output, ensure_ascii=False, allow_nan=False))
         return 0
 
     def failure(self, error):

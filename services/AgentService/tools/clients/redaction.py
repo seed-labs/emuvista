@@ -24,22 +24,26 @@ class Redactor:
             for item in value:
                 self._find_secrets(item)
 
-    def clean(self, value, depth=0):
+    def clean(self, value, depth=0, *, show_verification_codes=False):
         if depth > 40:
             return '[truncated]'
         if isinstance(value, dict):
-            return {str(key): '[redacted]' if re.search(r'password|secret|token|api.?key|otp|^authorization$|authorization.?code', str(key), re.I)
-                    else self.clean(item, depth + 1) for key, item in value.items()}
+            private = r'password|secret|token|api.?key|otp|^authorization$|authorization.?code'
+            return {str(key): '[redacted]' if re.search(private, str(key), re.I)
+                    else self.clean(item, depth + 1, show_verification_codes=show_verification_codes)
+                    for key, item in value.items()}
         if isinstance(value, (list, tuple)):
-            return [self.clean(item, depth + 1) for item in value]
+            return [self.clean(item, depth + 1, show_verification_codes=show_verification_codes) for item in value]
         if isinstance(value, str):
             for secret in sorted(self.secrets, key=len, reverse=True):
                 value = value.replace(secret, '[redacted]')
             value = re.sub(r'(?i)\b(Bearer|Basic)\s+\S+', r'\1 [redacted]', value)
+            if show_verification_codes:
+                return value
             return re.sub(r'(?i)(\b(?:verification|security|login|one[- ]time)\s+code\s*(?:is\s*)?[:：]?\s*)([a-z0-9]{4,12})\b',
                           r'\1[redacted]', value)
         if isinstance(value, float) and not math.isfinite(value):
             return '[non-finite]'
         if value is None or isinstance(value, (int, float, bool)):
             return value
-        return self.clean(str(value), depth + 1)
+        return self.clean(str(value), depth + 1, show_verification_codes=show_verification_codes)

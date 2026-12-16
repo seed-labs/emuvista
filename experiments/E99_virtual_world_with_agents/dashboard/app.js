@@ -307,7 +307,8 @@ function renderCalls() {
 function renderMail(call) {
   const panel=$('mail-preview');panel.replaceChildren();
   let messages=[];
-  if(call?.tool==='email.send')messages=[{from:call.result?.sender||title(call.agent),to:call.arguments?.recipient,subject:call.arguments?.subject,body:call.arguments?.body}];
+  if(['email.send','email.reply'].includes(call?.tool))messages=[{from:call.result?.sender||title(call.agent),to:call.result?.recipient||call.arguments?.to||call.arguments?.recipient,subject:call.result?.subject||call.arguments?.subject,body:call.arguments?.body}];
+  if(call?.tool==='email.read'&&call.result?.body!==undefined)messages=[call.result];
   if(call?.tool==='email.inbox'&&Array.isArray(call.result))messages=call.result;
   panel.classList.toggle('hidden',!messages.length);
   for(const message of messages){

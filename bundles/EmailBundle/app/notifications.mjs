@@ -46,7 +46,8 @@ export async function listen({account, providers, watch, signal}) {
                     sender + ' · ' + subject + ' · ' + body.slice(0, 140);
                 const type = envelope.inReplyTo ? 'mail_reply' :
                     /^(mailer-daemon|postmaster)@/i.test(sender) ? 'delivery_report' : 'new_mail';
-                await send(type, instance + ':' + validity + ':' + message.uid, text);
+                await send(type, instance + ':' + validity + ':' + message.uid,
+                    'Inbox #' + message.uid + ' · ' + text);
                 uid = Math.max(uid, message.uid);
             }
             return {validity, uid};

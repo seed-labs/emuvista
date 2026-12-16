@@ -115,7 +115,7 @@ class DshAgentServer(AgentServer):
             'session_id': session_id,
             'log_path': LOG,
             'notifications': {name: self._packages[name].notifications['entrypoint']
-                              for name in config['skills'] if self._packages[name].notifications},
+                              for name in config['tool_config'] if self._packages[name].notifications},
         }
         node.setFile(CONFIG, json.dumps(config, indent=2, allow_nan=False) + '\n')
         shell = 'cd "$HOME" && exec ' + shlex.join(command) + f' >> {LOG} 2>&1'
@@ -131,7 +131,7 @@ class DshAgentServer(AgentServer):
 
     def _dshConfiguration(self):
         available = {name: package for name, package in self._packages.items()
-                     if (package.source / 'skills' / name / 'SKILL.md').is_file()}
+                     if (package.source / package.skill / 'SKILL.md').is_file()}
         skills = list(available) if self._tools is None else self._tools
         if set(skills) - available.keys():
             raise ValueError('Skills are not installed: ' + ', '.join(sorted(set(skills) - available.keys())))
@@ -140,7 +140,8 @@ class DshAgentServer(AgentServer):
             'root': ROOT,
             'clock': self._clock.getURL(),
             'skills': skills,
-            'tool_config': {name: available[name].configuration for name in skills},
+            'tool_config': {name: package.configuration for name, package in self._packages.items()
+                            if name in skills or (package.notifications or {}).get('background')},
             'persona': self._persona,
         }
 
@@ -159,22 +160,27 @@ class DshAgentServer(AgentServer):
                         ROOT + '/packages/notifications.mjs')
         requirements = []
         npm_requirements = []
-        for name in config['skills']:
+        for name in config['tool_config']:
             package = self._packages[name]
-            requirements.extend(package.requirements)
-            if package.software:
-                node.addSoftware(' '.join(package.software))
+            enabled = name in config['skills']
+            if enabled:
+                requirements.extend(package.requirements)
+                if package.software:
+                    node.addSoftware(' '.join(package.software))
             receiver = package.notifications or {}
             npm_requirements.extend(receiver.get('npm_requirements', ()))
             for path, relative in package.files():
-                if relative.parts[:2] == ('skills', name):
-                    target = f'{ROOT}/.agents/{relative.as_posix()}'
+                if relative.is_relative_to(package.skill):
+                    if not enabled:
+                        continue
+                    item = relative.relative_to(package.skill)
+                    target = f'{ROOT}/.agents/skills/{name}/{item.as_posix()}'
                     node.importFile(str(path), target)
-                    if relative.parts[2] == 'scripts':
+                    if item.parts[0] == 'scripts':
                         node.addBuildCommandAtEnd(shlex.join(['chmod', '755', target]))
                 elif relative.name == receiver.get('entrypoint'):
                     node.importFile(str(path), f'{ROOT}/packages/{name}/{relative.as_posix()}')
-                elif relative.suffix == '.py' and relative.parts[0] != 'skills' and relative.name != 'handlers.py':
+                elif enabled and relative.suffix == '.py' and relative.parts[0] != 'skills' and relative.name != 'handlers.py':
                     node.importFile(str(path), f'{ROOT}/emuvista_tools_{name}/{relative.as_posix()}')
         if requirements:
             node.addBuildCommand(python + ' -m pip install ' + shlex.join(dict.fromkeys(requirements)))
