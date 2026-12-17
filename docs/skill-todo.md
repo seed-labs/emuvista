@@ -47,3 +47,13 @@ Track everyday actions that residents cannot yet perform through each applicatio
 - [ ] Search message history.
 - [ ] Block unwanted contacts, mute conversations and pin important chats.
 - [ ] Update a public nickname and profile picture.
+
+## Cloud Drive
+
+- [ ] Browse Trash and restore deleted files.
+- [ ] View and restore earlier file versions.
+- [ ] Create public links with passwords and expiration dates.
+- [ ] Mark files and folders as favorites.
+- [ ] Inspect storage usage and manage quotas.
+- [ ] Sync selected folders across devices.
+- [ ] Edit documents online with other residents.

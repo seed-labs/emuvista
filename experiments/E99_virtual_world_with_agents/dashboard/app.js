@@ -144,21 +144,42 @@ function renderChat() {
     return activityRow(call, heading, messages.join('\n') || call.result?.hint || call.result?.status?.replaceAll('_', ' '));
   }), 'Messages, friend requests and contact changes will appear here.');
 }
+function cloudHeading(call) {
+  const actions = {
+    login: 'Sign in', logout: 'Sign out',
+    drives: 'List drives', files: 'Browse', search: 'Search files', mkdir: 'Create folder',
+    rename: 'Rename', move: 'Move', copy: 'Copy', delete: 'Delete', read: 'Read',
+    upload: 'Upload', download: 'Download', find: 'Find people', share: 'Share',
+    shared_with_me: 'Incoming shares', shared_by_me: 'Outgoing shares',
+    unshare: 'Stop sharing', permissions: 'Change permissions'
+  };
+  const action = call.tool.slice('cloud.'.length);
+  const args = call.arguments || {}, result = call.result || {};
+  const source = args.query || args.path || result.path;
+  let target;
+  if (['upload', 'move', 'copy', 'rename'].includes(action)) target = result.path || args.to || args.name;
+  if (action === 'download') target = result.localPath || args.to;
+  const subject = target && source && target !== source ? source + ' → ' + target : source;
+  return [actions[action] || action.replaceAll('_', ' '), subject].filter(Boolean).join(' · ');
+}
 function cloudDescription(call) {
   const args = call.arguments || {}, result = call.result || {};
-  const parts = [args.service_id || result.service_id];
-  if (args.recipient) parts.push('Shared with ' + title(args.recipient));
-  const bytes = result.bytes_uploaded ?? result.bytes_downloaded;
-  if (bytes !== undefined) parts.push(number(bytes) + ' bytes');
-  if (result.sha256) parts.push('SHA-256 ' + result.sha256);
+  const parts = [result.instance || args.instance];
+  if (['cloud.login', 'cloud.logout'].includes(call.tool) && result.username) parts.push('@' + result.username);
+  if (['cloud.share', 'cloud.unshare', 'cloud.permissions'].includes(call.tool)) {
+    const recipient = result.recipient || args.to;
+    if (recipient) parts.push('@' + recipient);
+    parts.push(result.permission || args.permission);
+  }
+  if (result.bytes != null) parts.push(memoryUsage(result.bytes));
+  if (result.total != null) parts.push(number(result.total) + (result.total === 1 ? ' result' : ' results'));
+  parts.push(result.hint);
   return parts.filter(Boolean).join(' · ');
 }
 function renderCloud() {
-  const actions = {'cloud.file_upload': 'Upload', 'cloud.file_download': 'Download', 'cloud.file_share': 'Share'};
-  const calls = allCalls().filter(call => actions[call.tool]).slice(0, 12);
-  feed('cloud-activity', calls.map(call => activityRow(call,
-    actions[call.tool] + ' ' + (call.arguments?.path || call.result?.path || ''), cloudDescription(call))),
-    'No file operations observed yet. Uploads, downloads and shares appear after tools run.');
+  const calls = allCalls().filter(call => namespace(call) === 'cloud').slice(0, 12);
+  feed('cloud-activity', calls.map(call => activityRow(call, cloudHeading(call), cloudDescription(call))),
+    'Account activity, file operations and sharing will appear here.');
 }
 function stockInstance(call) {
   const agent = state.agents.find(agent => agent.name === call.agent);
@@ -254,23 +275,11 @@ function renderBusinessPreview(call) {
       panel.append(article);
     }
   }
-  if (call?.tool?.startsWith('cloud.file_')) {
+  if (call?.tool?.startsWith('cloud.')) {
     const article = node('article', 'mail-message');
-    article.append(node('h3', '', call.arguments?.path || call.result?.path || 'Cloud file'),
-      node('div', 'mail-meta', cloudDescription(call)));
-    const content = call.result?.content_base64 || call.arguments?.content_base64;
-    if (call.tool === 'cloud.file_upload' && typeof call.arguments?.text === 'string') {
-      const text = call.arguments.text;
-      article.append(node('pre', 'mail-body', text.slice(0, 9216) + (text.length > 9216 ? '\n[Preview truncated]' : '')));
-    } else if (content && /\.(txt|md|csv|json|log)$/i.test(call.arguments?.path || '')) {
-      try {
-        const bytes = Uint8Array.from(atob(content.slice(0, 12288)), character => character.charCodeAt(0));
-        const text = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
-        article.append(node('pre', 'mail-body', text + (content.length > 12288 ? '\n[Preview truncated]' : '')));
-      } catch {
-        article.append(node('p', 'business-empty', 'This file has no UTF-8 text preview.'));
-      }
-    }
+    article.append(node('h3', '', cloudHeading(call)), node('div', 'mail-meta', cloudDescription(call)));
+    if (call.error) article.append(node('p', 'business-error', call.error));
+    if (call.result?.preview) article.append(node('pre', 'mail-body', call.result.preview));
     panel.append(article);
   }
   panel.classList.toggle('hidden', !panel.childElementCount);

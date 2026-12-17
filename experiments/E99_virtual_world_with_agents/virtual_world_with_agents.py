@@ -50,8 +50,7 @@ def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.
         if 'email' in systems:
             person['knowledge']['emails'] = [other['email'] for other in people]
         if 'cloud' in systems:
-            enabled['cloud'] = {'cloud': {'username': person['id'], 'password': 'CloudDemoPass123!'}}
-            person['knowledge']['cloudUsernames'] = {other['name']: other['id'] for other in people}
+            enabled['cloud'] = {'cloud': accounts['cloud']}
         if 'stock' in systems:
             enabled['stock'] = {'password': 'StockDemoPass123!'}
         known_chat_users = person.pop('knownChatUsernames', [])

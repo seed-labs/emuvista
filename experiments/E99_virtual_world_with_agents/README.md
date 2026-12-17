@@ -206,7 +206,7 @@ The simulation clock is included in each decision's system prompt.
 | Payment | Incoming and outgoing wallet or card payments, failed outgoing payments, linked and unlinked cards. |
 | Shop | While signed in, residents receive sale, payment, cancellation, refund, failure and download updates. An unpaid order triggers one reminder 15 simulated minutes after creation. |
 | Bank | Banks email configured customers about new accounts and posted deposits or withdrawals, including card debits. |
-| Cloud | Incoming shares, permission changes and removed access. |
+| Cloud | Incoming shares, permission changes, removed access, edits to shared files and new files in shared folders. |
 | Stock | Partial and complete fills, cancellations, rejections, system purchases and deposit decisions after email verification. Rebuild the Stock API image for the activity endpoint. |
 | Domains | The registrar uses its own email templates and mail queue when Email is installed. |
 
@@ -247,13 +247,13 @@ Internal service domains are `payment.com`, `mail.com`, `southbank.com` and
 Assembly keeps people and infrastructure independent:
 
 ```python
-people = createpeople("people.json")
 emu, systems = createworld()  # H99 world; optionally pass args.state.
+people = createpeople(systems)
 initialize_accounts(people, systems)
-agents = AgentService(tools=prepare_tools(systems))
+agents = AgentService(tools=prepare_tools(systems, 'dsh'))
 network = emu.getLayer('Base').getAutonomousSystem(171)
 for index, person in enumerate(people, 1):
-    agent = agents.createagent(person)
+    agent = agents.createagent(person, framework='dsh')
     network.createHost(agent.vnode).joinNetwork('net0', address=f'10.171.0.{79+index}')
     emu.addBinding(Binding(agent.vnode, filter=Filter(asn=171, nodeName=agent.vnode)))
 emu.addLayer(agents)
@@ -263,8 +263,8 @@ emu.compile(createcompiler(emu, systems), "output", override=True)
 
 `createpeople` loads stable UUIDs, names and backgrounds. IDs are saved in
 `people.json` and stay unchanged when names or deployment hosts change. Each person's
-`accounts` declares their email address/password, payment group/password/opening
-balance, bank profiles with savings accounts and cards, and shop credentials.
+`accounts` declares their email, cloud and chat logins, payment group, password
+and opening balance, and bank profiles with savings accounts and cards.
 Each card identifies its deposit account by `account`. BankBundle sets the card
 type to `debit` by default and uses the account's currency.
 These personal accounts are not defined in H99's `world.json`. Each infrastructure
@@ -276,7 +276,7 @@ option and does not read world settings.
 After Agent setup, `emu.render()` and `emu.compile(createcompiler(emu, systems), ...)`
 use H99's network placement and the native Docker compiler.
 `initialize_accounts(people, systems)` in `virtual_world_with_agents.py` declares
-mailboxes, wallets and bank customers
+mailboxes, cloud accounts, wallets and bank customers
 through each system's `addUser` or `addCustomer` method before
 compilation. Mailu creates the mailboxes first. Each bank then registers customers
 independently and sends verification codes from its own mailbox.
@@ -291,10 +291,10 @@ start without product knowledge and discover the catalog through tools.
 `agents.createagent(person)` stores that configuration in one Agent and assigns
 its virtual node name. Host creation and binding are explicit in the main flow.
 `prepare_tools` collects service-owned scripts and connection settings for the
-selected framework. DSH copies whole Skills. Its system prompt includes each
-resident's own application logins, which the resident passes explicitly to
-scripts over stdin. The scripts look up endpoints and return business results.
-Monitor records these results and masks credentials.
+selected framework. DSH copies whole Skills. Email and Cloud Drive are ready at
+startup. For apps that require a login, residents follow the Skill instructions
+and supply their password on standard input.
+Monitor records tool results and masks credentials.
 
 LangChain keeps its action catalog and supplies credentials through the
 execution context. E99 passes the selected framework when creating each
@@ -347,6 +347,29 @@ the matching `confirm` command. Use `cancel` to discard the preview.
 Only `completed` confirms payment. For uncertain outcomes, check the same
 `receipt NUMBER` or look up the payment with `transactions` before paying again.
 Card funding currently supports matching USD accounts.
+
+## Cloud Drive
+
+Each resident's device starts signed in to the drive configured in
+`accounts.cloud` in [people.json](people.json). The demo usernames are `alice`,
+`bob`, `carol`, `dave` and `erin`. All use `CloudDemoPass123!` at
+<http://localhost:8451>. If an earlier run used UUIDs as drive usernames, use a
+fresh `--state` directory. Files and shares stay with the original accounts.
+
+From the [Cloud Skill](../../services/CloudDriveService/app/skill/SKILL.md),
+Alice can upload a local file to the root folder, look up Bob's drive username
+and share the file. The upload destination is a folder.
+
+```sh
+scripts/cloud.py files
+scripts/cloud.py upload ~/report.pdf --to /
+scripts/cloud.py find Bob
+scripts/cloud.py share /report.pdf --to bob
+scripts/cloud.py shared_by_me
+```
+
+Bob can run `scripts/cloud.py shared_with_me` at any time, then use the path
+shown there to download the file with `scripts/cloud.py download /report.pdf --to ~`.
 
 ## Chat
 

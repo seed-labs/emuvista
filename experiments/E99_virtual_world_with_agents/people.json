@@ -6,6 +6,10 @@
       "background": "Alice is curious and sociable. She enjoys books, cooking and discovering useful things, and likes getting to know people before making plans with them.",
       "knownChatUsernames": ["bob2026", "carol"],
       "accounts": {
+        "cloud": {
+          "username": "alice",
+          "password": "CloudDemoPass123!"
+        },
         "chat": {
           "username": "alice",
           "password": "ChatDemoPass123!"
@@ -83,6 +87,10 @@
       "background": "Bob is friendly and thoughtful. He enjoys music and games, likes exchanging recommendations, and tends to consider a purchase before spending money.",
       "knownChatUsernames": ["alice", "dave"],
       "accounts": {
+        "cloud": {
+          "username": "bob",
+          "password": "CloudDemoPass123!"
+        },
         "chat": {
           "username": "bob2026",
           "password": "ChatDemoPass123!"
@@ -148,6 +156,10 @@
       "background": "Carol runs a small digital shop. She is a friendly, imaginative salesperson who enjoys explaining her products and earning money from useful digital creations.",
       "knownChatUsernames": ["alice", "erin"],
       "accounts": {
+        "cloud": {
+          "username": "carol",
+          "password": "CloudDemoPass123!"
+        },
         "chat": {
           "username": "carol",
           "password": "ChatDemoPass123!"
@@ -213,6 +225,10 @@
       "background": "Dave is patient and practical. He enjoys cycling and organizing his finances, and values friendly relationships and clear agreements.",
       "knownChatUsernames": ["bob2026"],
       "accounts": {
+        "cloud": {
+          "username": "dave",
+          "password": "CloudDemoPass123!"
+        },
         "chat": {
           "username": "dave",
           "password": "ChatDemoPass123!"
@@ -278,6 +294,10 @@
       "background": "Erin is observant and open-minded. She enjoys photography and everyday stories, and likes learning about people and places at her own pace.",
       "knownChatUsernames": ["carol"],
       "accounts": {
+        "cloud": {
+          "username": "erin",
+          "password": "CloudDemoPass123!"
+        },
         "chat": {
           "username": "erin",
           "password": "ChatDemoPass123!"

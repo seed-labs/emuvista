@@ -156,7 +156,7 @@ class CloudDriveService(Service):
         """Export local cloud tools after the drive bindings are configured."""
         return {
             'name': 'cloud',
-            'source': Path(__file__).parent / 'tools',
+            'source': Path(__file__).parent / 'app',
             'notifications': {'entrypoint': 'notifications.mjs'},
             'configuration': {
                 vnode: {'url': server.getURL()}
