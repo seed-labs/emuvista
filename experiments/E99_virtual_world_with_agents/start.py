@@ -30,7 +30,7 @@ for name in json.loads(sys.argv[1]):
 
 
 class Startup:
-    def __init__(self, output, timeout=900):
+    def __init__(self, output, timeout=1800):
         self.output = Path(output).resolve()
         self.timeout = timeout
         self.compose_files = ['docker-compose.yml']
@@ -200,7 +200,8 @@ class Startup:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=HERE / 'output')
-    parser.add_argument('--timeout', type=int, default=900)
+    # Mastodon's development server can take several minutes to become healthy.
+    parser.add_argument('--timeout', type=int, default=1800)
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--infrastructure-only', action='store_true')
     group.add_argument('--agents-only', action='store_true')

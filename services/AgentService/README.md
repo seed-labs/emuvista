@@ -94,11 +94,14 @@ The entrypoint exports
 `event_id` is optional. The resident sends the notification as one observation
 through the official SDK and returns the accepted message ID. The receiver
 uses `signal` to stop listening.
+For example, the social app listens to Mastodon's notification stream and
+reports mentions and new followers as `mention` and `follow` events.
 
 The system prompt uses the resident's profile, initial knowledge and asset
 descriptions. DSH Skills that require a login accept credentials over stdin.
-Email uses the device mailbox. LangChain reads credentials from its execution
-context. Each service enforces its own authentication and authorization.
+Email uses the device mailbox. The social Skill uses the access token stored
+on the device. LangChain reads credentials from its execution context.
+Each service enforces its own authentication and authorization.
 
 DSH and its tools run as the device's `node` user with passwordless `sudo`.
 Other frameworks use the node image's default user.

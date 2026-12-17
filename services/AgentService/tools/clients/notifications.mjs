@@ -35,7 +35,7 @@ export function receiver({source, directory, signal, notify, reportError}) {
             await pause(delay, undefined, {signal}).catch(() => {});
         }
     }
-    return {watch, signal};
+    return {watch, signal, notify, reportError};
 }
 
 export function basic(name, password) {
