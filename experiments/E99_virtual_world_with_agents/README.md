@@ -13,6 +13,7 @@ Pass `--framework langchain` to use LangChain instead.
 # Install dependencies before the first run:
 python3 -m pip install -r ../../requirements.txt
 # Set the model connection as described below.
+docker compose -f ../../docker_images/bank/compose.yml build
 docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
 python3 virtual_world_with_agents.py
 cd output
@@ -137,7 +138,7 @@ two samples. A reading of 100% corresponds to one logical CPU.
 
 Select a system to filter the call table. Email messages, chat messages and
 text files have readable previews. The stock panel shows cash, positions,
-orders, deposits and market data. Select an observation time to see the
+order previews, submitted orders, executions, transfers and market data. Select an observation time to see the
 corresponding call. The dashboard reads the current run's events from each
 resident's `agent.log`. Passwords, verification codes and access tokens stay hidden.
 Closing the observer leaves the world running. Use `--port 8091` if the default
@@ -207,7 +208,7 @@ The simulation clock is included in each decision's system prompt.
 | Shop | While signed in, residents receive sale, payment, cancellation, refund, failure and download updates. An unpaid order triggers one reminder 15 simulated minutes after creation. |
 | Bank | Banks email configured customers about new accounts and posted deposits or withdrawals, including card debits. |
 | Cloud | Incoming shares, permission changes, removed access, edits to shared files and new files in shared folders. |
-| Stock | Partial and complete fills, cancellations, rejections, system purchases and deposit decisions after email verification. Rebuild the Stock API image for the activity endpoint. |
+| Stock | While signed in, receive fills, cancellations, rejections, bank transfer updates and watchlist price alerts. |
 | Domains | The registrar uses its own email templates and mail queue when Email is installed. |
 
 Mail and chat use live connections. Other receivers check account changes every
@@ -459,15 +460,19 @@ Compose services before starting.
 H99 also supplies cloud storage, chat and the stock market. Each resident receives
 a personal cloud account and credentials for registering with chat and stocks.
 The cloud, chat and stock tool packages are copied into every Agent container.
-After `stock.register`, residents read the verification email with `email.inbox`
-and pass the code as `otp` to `stock.verify_email`. Wallet and stock card linking
-reuse the selected bank session. Only the Email Skill needs a mailbox password.
+The [Stock Skill](../../bundles/StockBundle/app/skill/SKILL.md) registers residents
+with their own email. They open the verification message using the Email Skill,
+enter the code with `verify-email`, then sign in. A linked USD card supports deposits
+and withdrawals. A bank login is required for card linking.
 
-When stocks are selected, build the Stock API image before building the generated world:
+For a small stock experiment use `--topology compact --services stock south-bank`.
+With `--state`, the stock app keeps the login, watchlist and pending preview across
+container rebuilds. Use `preview` before confirming a saved instruction.
 
-```sh
-docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
-```
+Email is included automatically. Build both bank images and the Stock API together
+when upgrading. Selecting only `stock` omits bank funding. Local orders require a
+matching counterparty. Direct purchases require external quotes. See
+[market configuration](../../services/StockService/README.md#market-data-and-liquidity).
 
 `start.py` waits for the venue's database migration as well as the other system
 initializers before starting the five residents.

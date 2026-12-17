@@ -171,6 +171,13 @@
     "port": 8450,
     "configuration": {
       "sender": "stock@mail.com",
+      "listings": {
+        "AMZ": {"name": "Amazon", "ticker": "AMZN"},
+        "MSF": {"name": "Microsoft", "ticker": "MSFT"},
+        "NFC": {"name": "Netflix", "ticker": "NFLX"},
+        "VODI": {"name": "Vodafone"},
+        "VOW": {"name": "Volkswagen"}
+      },
       "images": {
         "quantreplay": "ghcr.io/quod-financial/deploy_marketsim@sha256:e77cbd4bcc34e9247898441db9e97b17168630db92915e453ed639adc1fbca61",
         "quantreplay-db": "ghcr.io/quod-financial/postgres_marketsim@sha256:776e4761f9bd05c0ac6c3c47300e4c6b295dd9f8bc79eba506c4630fd78cc39e",

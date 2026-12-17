@@ -3,24 +3,25 @@
 from __future__ import annotations
 
 import hmac
+import logging
 import json
 import re
 import smtplib
 import uuid
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, BeforeValidator, EmailStr, Field, TypeAdapter
 
 from .db import connection, initialize_schema
 from .fix_gateway import QuantReplayFixGateway
-from . import banking
+from . import banking, history, markets
 from .mail import EmailNotConfigured, send_verification_code
 from .market_data import AlpacaMarketData
 from .security import (
@@ -55,6 +56,16 @@ market_data = AlpacaMarketData(
 )
 
 
+async def reconcile_transfers():
+    # Keep pending transfers moving even when the resident closes the app.
+    while True:
+        try:
+            await asyncio.to_thread(banking.reconcile_pending)
+        except Exception:
+            logging.exception("Could not reconcile pending bank transfers")
+        await asyncio.sleep(15)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     global fix_gateway, fix_report_task
@@ -68,9 +79,13 @@ async def lifespan(_: FastAPI):
         )
         await fix_gateway.start()
         fix_report_task = asyncio.create_task(_consume_fix_reports(fix_gateway))
+    worker = asyncio.create_task(reconcile_transfers()) if settings.bank_providers else None
     try:
         yield
     finally:
+        if worker:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
         if fix_gateway:
             if fix_report_task:
                 fix_report_task.cancel()
@@ -158,10 +173,11 @@ class OrderRequest(BaseModel):
     symbol: str = Field(min_length=1, max_length=16, pattern=r"^[A-Za-z0-9._-]+$")
     side: Literal["BUY", "SELL"]
     quantity: int = Field(gt=0, le=2**53 - 1)
-    limit_price: Decimal = Field(gt=0, max_digits=20, decimal_places=2)
+    limit_price: Decimal = Field(gt=0, lt=10**12, max_digits=20, decimal_places=2)
 
 
 class OrderResponse(BaseModel):
+    number: int
     id: uuid.UUID
     client_order_id: str
     symbol: str
@@ -182,6 +198,7 @@ class SystemPurchaseRequest(BaseModel):
 
 
 class SystemPurchaseResponse(BaseModel):
+    number: int
     client_order_id: uuid.UUID
     symbol: str
     quantity: int
@@ -211,7 +228,7 @@ class BankLinkFinish(BaseModel):
     code: str = Field(min_length=1, max_length=2000)
 
 
-class CashDepositRequest(BaseModel):
+class TransferRequest(BaseModel):
     id: uuid.UUID
     bank_link_id: uuid.UUID
     amount: Decimal = Field(gt=0, le=1_000_000, max_digits=20, decimal_places=2)
@@ -301,7 +318,7 @@ def register(payload: Registration) -> dict[str, str]:
         send_verification_code(email, code)
     except (EmailNotConfigured, OSError, smtplib.SMTPException) as error:
         raise HTTPException(status_code=503, detail="Email verification is temporarily unavailable") from error
-    return {"status": "verification_sent"}
+    return {"status": "verification_sent", "valid_seconds": str(settings.verification_ttl_seconds)}
 
 
 @app.post("/api/v1/accounts/resend-verification", status_code=status.HTTP_202_ACCEPTED)
@@ -332,7 +349,7 @@ def resend_verification(payload: ResendVerification) -> dict[str, str]:
         send_verification_code(email, code)
     except (EmailNotConfigured, OSError, smtplib.SMTPException) as error:
         raise HTTPException(status_code=503, detail="Email verification is temporarily unavailable") from error
-    return {"status": "verification_sent"}
+    return {"status": "verification_sent", "valid_seconds": str(settings.verification_ttl_seconds)}
 
 
 @app.post("/api/v1/accounts/verify-email")
@@ -453,6 +470,12 @@ def _bank_error(error: Exception) -> HTTPException:
     return HTTPException(status_code=503, detail="Bank operation is temporarily unavailable")
 
 
+@app.get("/api/v1/banks")
+def supported_banks() -> list[dict]:
+    return [{"id": key, "app": bank["id"], "name": bank["name"]} for key, bank in settings.bank_providers.items()
+            if "USD" in bank["currencies"]]
+
+
 @app.get("/api/v1/bank-links")
 def bank_links(account: dict = Depends(authenticated_account)) -> list[dict[str, object]]:
     try:
@@ -486,8 +509,24 @@ def remove_bank_link(link_id: uuid.UUID, account: dict = Depends(authenticated_a
     return {"id": str(link_id), "status": "unlinked"}
 
 
+@app.post("/api/v1/cash/withdrawals")
+def withdraw_cash(payload: TransferRequest, account: dict = Depends(authenticated_account)) -> dict:
+    try:
+        return banking.withdraw(account, payload.id, payload.bank_link_id, payload.amount)
+    except Exception as error:
+        raise _bank_error(error) from error
+
+
+@app.get("/api/v1/cash/withdrawals/{withdrawal_id}")
+def withdrawal_status(withdrawal_id: uuid.UUID, account: dict = Depends(authenticated_account)) -> dict:
+    try:
+        return banking.withdrawal_status(account, withdrawal_id)
+    except Exception as error:
+        raise _bank_error(error) from error
+
+
 @app.post("/api/v1/cash/deposits")
-def deposit_cash(payload: CashDepositRequest, account: dict = Depends(authenticated_account)) -> dict[str, object]:
+def deposit_cash(payload: TransferRequest, account: dict = Depends(authenticated_account)) -> dict[str, object]:
     try:
         return banking.deposit(account, payload.id, payload.bank_link_id, payload.amount)
     except Exception as error:
@@ -572,8 +611,8 @@ def _release_order_reserve(conn, order: dict) -> None:
                 raise ValueError("Could not release the remaining buy cash reservation")
             conn.execute(
                 """INSERT INTO stock_cash_ledger
-                     (entry_id, account_id, entry_type, reserved_delta, order_id)
-                   VALUES (%s, %s, 'RELEASE', %s, %s)""",
+                     (entry_id, account_id, entry_type, balance_delta, reserved_delta, order_id)
+                   VALUES (%s, %s, 'RELEASE', 0, %s, %s)""",
                 (uuid.uuid4(), order["account_id"], -amount, order["id"]),
             )
     else:
@@ -602,7 +641,7 @@ def _process_fix_report(report) -> None:
                VALUES (%s, %s, %s) ON CONFLICT DO NOTHING RETURNING execution_id""",
             (order["id"], report.execution_id, report.execution_type),
         ).fetchone()
-        if accepted is None:
+        if accepted is None or order["status"] in {"FILLED", "REJECTED", "CANCELED"}:
             return
 
         execution_type = report.execution_type
@@ -671,22 +710,26 @@ def _process_fix_report(report) -> None:
         new_status = status_map.get(report.order_status, order["status"])
         if filled >= order["quantity"]:
             new_status = "FILLED"
-        if execution_type in {"4", "8", "CANCEL_REJECT"}:
+        # A rejected cancellation leaves the original order and its reservation live.
+        if execution_type == "CANCEL_REJECT":
+            conn.execute(
+                """UPDATE stock_orders SET cancel_client_order_id = NULL, cancel_rejected_at = now(),
+                     updated_at = now(), status = %s WHERE id = %s AND cancel_client_order_id = %s""",
+                ("PARTIALLY_FILLED" if filled else "NEW", order["id"], report.client_order_id),
+            )
+            return
+        if execution_type in {"4", "8"}:
             _release_order_reserve(conn, {**order, "filled_quantity": filled})
-            if execution_type == "CANCEL_REJECT":
-                new_status = "PARTIALLY_FILLED" if filled else "NEW"
-            elif execution_type == "8":
-                new_status = "REJECTED"
-            else:
-                new_status = "CANCELED"
+            new_status = "REJECTED" if execution_type == "8" else "CANCELED"
+        elif order["cancel_client_order_id"] and filled < order["quantity"]:
+            new_status = "CANCEL_PENDING"
         conn.execute(
-            """UPDATE stock_orders SET filled_quantity = %s, average_fill_price = %s,
+            """UPDATE stock_orders SET filled_quantity = %s, average_fill_price = COALESCE(%s, average_fill_price),
                  status = %s, quantreplay_order_id = COALESCE(NULLIF(%s, ''), quantreplay_order_id),
-                 cancel_client_order_id = CASE WHEN %s = 'CANCEL_REJECT' THEN NULL
-                     WHEN %s IN ('4', '8') THEN NULL ELSE cancel_client_order_id END,
+                 cancel_client_order_id = CASE WHEN %s IN ('4', '8') THEN NULL ELSE cancel_client_order_id END,
                  updated_at = now() WHERE id = %s""",
             (filled, report.average_price, new_status, report.exchange_order_id,
-             execution_type, execution_type, order["id"]),
+             execution_type, order["id"]),
         )
 
 
@@ -699,7 +742,6 @@ async def _consume_fix_reports(gateway: QuantReplayFixGateway) -> None:
         try:
             await asyncio.to_thread(_process_fix_report, report)
         except Exception:
-            import logging
             logging.exception("Could not apply QuantReplay execution report %s", report.execution_id)
         finally:
             queue.task_done()
@@ -707,7 +749,7 @@ async def _consume_fix_reports(gateway: QuantReplayFixGateway) -> None:
 
 def _order_response(row: dict) -> OrderResponse:
     return OrderResponse(
-        id=row["id"], client_order_id=row["client_order_id"], symbol=row["symbol"],
+        number=row["number"], id=row["id"], client_order_id=row["client_order_id"], symbol=row["symbol"],
         side=row["side"], quantity=row["quantity"], filled_quantity=row["filled_quantity"],
         limit_price=row["limit_price"], average_fill_price=row["average_fill_price"],
         status=row["status"], created_at=row["created_at"],
@@ -774,7 +816,7 @@ def buy_from_system(
         price = quote["last_trade_price"]
         if payload.max_unit_price is not None and price > payload.max_unit_price:
             raise HTTPException(status_code=409, detail="Current price exceeds max_unit_price")
-        total = (price * payload.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        total = _order_value(price, payload.quantity)
         if total <= 0:
             raise HTTPException(status_code=422, detail="Purchase total is below one cent")
         if cash is None or cash["balance"] - cash["reserved"] < total:
@@ -802,13 +844,21 @@ def buy_from_system(
     return SystemPurchaseResponse(**receipt)
 
 
+def _order_value(price: Decimal, quantity: int) -> Decimal:
+    value = price * quantity
+    if value >= 10**18:
+        raise HTTPException(422, "Order amount too large. Reduce the price or quantity.")
+    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 @app.post("/api/v1/orders", response_model=OrderResponse, status_code=status.HTTP_202_ACCEPTED)
 def submit_order(payload: OrderRequest, account: dict = Depends(authenticated_account)) -> OrderResponse:
     if not fix_gateway or not fix_gateway.connected:
         raise HTTPException(status_code=503, detail="QuantReplay is not connected")
     symbol = payload.symbol.upper()
+    markets.require_symbol(symbol)
     limit_price = payload.limit_price.quantize(Decimal("0.01"))
-    reserve = (limit_price * payload.quantity).quantize(Decimal("0.01"))
+    reserve = _order_value(limit_price, payload.quantity)
     order_id = uuid.uuid4()
     fix_client_order_id = str(order_id)
     with connection() as conn:
@@ -897,96 +947,59 @@ def list_orders(account: dict = Depends(authenticated_account)) -> list[OrderRes
     return [_order_response(row) for row in rows]
 
 
+@app.get("/api/v1/history/{section}")
+def account_history(
+    section: Literal["orders", "transactions", "funds"],
+    account: dict = Depends(authenticated_account),
+    number: int | None = Query(None, ge=1), symbol: str | None = None, side: str | None = None,
+    status: str | None = None, start: date | None = None, end: date | None = None,
+    page: int = Query(1, ge=1), limit: int = Query(10, ge=1, le=100),
+) -> dict:
+    return history.statement(account["id"], section, number, symbol, side, status, start, end, page, limit)
+
+
 @app.get("/api/v1/activity")
 def account_activity(account: dict = Depends(authenticated_account)) -> dict:
-    """Recent personal execution and deposit updates. Reading never initiates a trade or bank debit."""
+    """Read recent changes without initiating orders or bank transfers."""
     with connection() as conn:
         orders = conn.execute(
-            """SELECT id, client_order_id, symbol, side, quantity, filled_quantity, status
+            """SELECT number, symbol, side, quantity, filled_quantity, status,
+                      limit_price, average_fill_price, updated_at, cancel_rejected_at
                FROM stock_orders WHERE account_id = %s ORDER BY updated_at DESC LIMIT 100""",
             (account["id"],),
         ).fetchall()
         purchases = conn.execute(
-            """SELECT client_order_id, symbol, quantity FROM stock_system_purchases
+            """SELECT number, symbol, quantity, unit_price, total, created_at FROM stock_system_purchases
                WHERE account_id = %s ORDER BY created_at DESC LIMIT 100""",
             (account["id"],),
         ).fetchall()
-        deposits = conn.execute(
-            """SELECT id, amount, currency, status FROM stock_cash_deposits
+        transfers = conn.execute(
+            """SELECT number, direction, amount, currency, status, updated_at FROM stock_cash_deposits
                WHERE account_id = %s ORDER BY updated_at DESC LIMIT 100""",
             (account["id"],),
         ).fetchall()
-    return {"orders": orders, "purchases": purchases, "deposits": deposits}
+    return {"orders": orders, "purchases": purchases, "transfers": transfers}
+
+
+@app.get("/api/v1/market")
+def market_list(q: str = "") -> list[dict]:
+    return markets.list_markets(q, bool(fix_gateway and fix_gateway.connected), market_data)
 
 
 @app.get("/api/v1/market/{symbol}")
-def market_view(symbol: str) -> dict[str, object]:
-    symbol = symbol.upper()
-    if not re.fullmatch(r"[A-Z0-9._-]{1,16}", symbol):
-        raise HTTPException(status_code=422, detail="Invalid symbol")
+def market_view(symbol: str) -> dict:
+    return markets.market_view(symbol, bool(fix_gateway and fix_gateway.connected), market_data)
+
+
+@app.post("/api/v1/orders/by-number/{number}/cancel")
+def cancel_by_number(number: int, account: dict = Depends(authenticated_account)) -> dict:
     with connection() as conn:
-        orders = conn.execute(
-            """SELECT o.id, o.account_id, a.display_name, o.side, o.limit_price,
-                      o.quantity - o.filled_quantity AS leaves,
-                      o.created_at
-               FROM stock_orders o JOIN stock_accounts a ON a.id = o.account_id
-               WHERE o.symbol = %s AND (
-                   o.status IN ('NEW', 'PARTIALLY_FILLED')
-                   OR (o.status = 'CANCEL_PENDING' AND o.quantreplay_order_id IS NOT NULL)
-               )
-                 AND o.quantity > o.filled_quantity
-               ORDER BY CASE WHEN o.side = 'BUY' THEN 0 ELSE 1 END,
-                        CASE WHEN o.side = 'BUY' THEN o.limit_price END DESC,
-                        CASE WHEN o.side = 'SELL' THEN o.limit_price END ASC,
-                        o.created_at ASC""",
-            (symbol,),
-        ).fetchall()
-        fills = conn.execute(
-            """SELECT f.execution_id, f.quantity, f.price, f.executed_at, o.side, o.account_id,
-                      a.display_name
-               FROM stock_fills f JOIN stock_orders o ON o.id = f.order_id
-               JOIN stock_accounts a ON a.id = o.account_id
-               WHERE o.symbol = %s AND o.side = 'BUY'
-               ORDER BY f.executed_at DESC, f.execution_id DESC LIMIT 50""",
-            (symbol,),
-        ).fetchall()
-        positions = conn.execute(
-            """SELECT a.id AS account_id, a.display_name,
-                      COALESCE(p.quantity, 0) AS quantity, COALESCE(p.reserved, 0) AS reserved
-               FROM (
-                   SELECT account_id FROM stock_positions WHERE symbol = %s
-                   UNION
-                   SELECT account_id FROM stock_orders WHERE symbol = %s
-               ) participants JOIN stock_accounts a ON a.id = participants.account_id
-               LEFT JOIN stock_positions p ON p.account_id = a.id AND p.symbol = %s
-               ORDER BY quantity DESC, a.id""",
-            (symbol, symbol, symbol),
-        ).fetchall()
-    # Orders are sorted best price first on each side. Each trade is already
-    # represented by its buy-side fill in the most recent first result.
-    last_trade = fills[0] if fills else None
-    return {
-        "symbol": symbol,
-        "quote": market_data.quote(symbol),
-        "virtual_quote": {
-            "best_bid": next((row["limit_price"] for row in orders if row["side"] == "BUY"), None),
-            "best_ask": next((row["limit_price"] for row in orders if row["side"] == "SELL"), None),
-            "last_trade_price": last_trade["price"] if last_trade else None,
-            "last_trade_at": last_trade["executed_at"] if last_trade else None,
-        },
-        "orders": [{"id": row["id"], "account_id": row["account_id"],
-                    "agent": row["display_name"] or "Agent " + str(row["account_id"])[:8], "side": row["side"],
-                    "price": row["limit_price"], "quantity": row["leaves"],
-                    "created_at": row["created_at"]} for row in orders],
-        "fills": [{"execution_id": row["execution_id"], "account_id": row["account_id"],
-                   "side": row["side"], "agent": row["display_name"] or "Agent " + str(row["account_id"])[:8],
-                   "quantity": row["quantity"], "price": row["price"],
-                   "executed_at": row["executed_at"]} for row in fills],
-        "positions": [{"account_id": row["account_id"],
-                       "agent": row["display_name"] or "Agent " + str(row["account_id"])[:8],
-                       "quantity": row["quantity"], "reserved": row["reserved"]}
-                      for row in positions],
-    }
+        order = conn.execute("SELECT client_order_id FROM stock_orders WHERE account_id = %s AND number = %s",
+                             (account["id"], number)).fetchone()
+    if not order:
+        raise HTTPException(404, "No limit order with this number. Only open limit orders can be canceled.")
+    cancel_order(uuid.UUID(order["client_order_id"]), account)
+    return history.statement(account["id"], "orders", number=number, limit=1)["items"][0]
 
 
 @app.post("/api/v1/orders/{client_order_id}/cancel", status_code=status.HTTP_202_ACCEPTED)
@@ -1014,9 +1027,11 @@ def cancel_order(client_order_id: uuid.UUID, account: dict = Depends(authenticat
     except (ConnectionError, ValueError) as error:
         with connection() as conn:
             conn.execute(
-                """UPDATE stock_orders SET cancel_client_order_id = NULL, status = %s, updated_at = now()
-                   WHERE id = %s AND cancel_client_order_id = %s""",
-                ("PARTIALLY_FILLED" if order["filled_quantity"] else "NEW", order["id"], cancel_id),
+                """UPDATE stock_orders SET cancel_client_order_id = NULL,
+                       status = CASE WHEN filled_quantity > 0 THEN 'PARTIALLY_FILLED' ELSE %s END,
+                       updated_at = now()
+                   WHERE id = %s AND status = 'CANCEL_PENDING' AND cancel_client_order_id = %s""",
+                (order["status"], order["id"], cancel_id),
             )
         raise HTTPException(status_code=503, detail="Cancel request could not be sent") from error
     return {"status": "cancel_pending"}

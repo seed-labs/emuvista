@@ -172,3 +172,14 @@ CREATE TABLE IF NOT EXISTS stock_cash_deposits (
 
 CREATE INDEX IF NOT EXISTS stock_orders_account_created_idx
     ON stock_orders (account_id, created_at DESC);
+ALTER TABLE stock_cash_deposits ADD COLUMN IF NOT EXISTS direction TEXT NOT NULL DEFAULT 'DEPOSIT'
+    CHECK (direction IN ('DEPOSIT', 'WITHDRAWAL'));
+CREATE INDEX IF NOT EXISTS stock_cash_deposits_pending_idx ON stock_cash_deposits (updated_at)
+    WHERE status IN ('REQUESTED', 'PENDING', 'NEEDS_REVIEW');
+
+-- Short, stable references for the app. Request UUIDs stay internal for safe retries.
+CREATE SEQUENCE IF NOT EXISTS stock_receipt_numbers;
+ALTER TABLE stock_orders ADD COLUMN IF NOT EXISTS number BIGINT NOT NULL UNIQUE DEFAULT nextval('stock_receipt_numbers');
+ALTER TABLE stock_system_purchases ADD COLUMN IF NOT EXISTS number BIGINT NOT NULL UNIQUE DEFAULT nextval('stock_receipt_numbers');
+ALTER TABLE stock_cash_deposits ADD COLUMN IF NOT EXISTS number BIGINT NOT NULL UNIQUE DEFAULT nextval('stock_receipt_numbers');
+ALTER TABLE stock_orders ADD COLUMN IF NOT EXISTS cancel_rejected_at TIMESTAMPTZ;

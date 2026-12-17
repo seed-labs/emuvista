@@ -71,7 +71,7 @@
   {
     "name": "stock.market",
     "handler": "handlers:market",
-    "description": "Read real-world prices and freshness through quote, and the separate virtual_quote, order book, recent fills, and holdings for a simulated ticker.",
+    "description": "Read real-world prices and freshness through quote, and the separate virtual_quote, anonymous order book and recent fills for a simulated ticker.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -134,7 +134,7 @@
   {
     "name": "stock.bank_links",
     "handler": "handlers:bank_links",
-    "description": "List your linked bank cards and current bank balances. Card numbers and bank credentials are not returned to the Agent.",
+    "description": "List your linked bank cards. Check bank balances in the bank app.",
     "input_schema": {
       "type": "object",
       "properties": {"instance": {"type": "string", "minLength": 1}},
@@ -204,7 +204,7 @@
   {
     "name": "stock.deposit_status",
     "handler": "handlers:deposit_status",
-    "description": "Check and reconcile one bank deposit by its original UUID. Only a confirmed completed debit credits your Stock Service cash balance.",
+    "description": "Check one bank deposit by its original UUID. Only a confirmed completed debit credits your Stock Service cash balance.",
     "input_schema": {
       "type": "object",
       "properties": {

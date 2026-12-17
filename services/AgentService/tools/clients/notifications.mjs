@@ -1,12 +1,10 @@
 // Device-local state for service receivers. Store cursors, never message bodies or credentials.
-import {existsSync, readFileSync, renameSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {setTimeout as pause} from 'node:timers/promises';
 
 export function receiver({source, directory, signal, notify, reportError}) {
     const file = join(directory, 'notifications-' + source + '.json');
-    // The stock receiver waits for the resident to open an account.
-    const registration = () => statSync(join(directory, source + '.ready'), {throwIfNoEntry: false})?.mtimeMs ?? 0;
     let state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
     function save(next) {
         if (JSON.stringify(state) === JSON.stringify(next)) return;
@@ -37,7 +35,7 @@ export function receiver({source, directory, signal, notify, reportError}) {
             await pause(delay, undefined, {signal}).catch(() => {});
         }
     }
-    return {watch, signal, registration};
+    return {watch, signal};
 }
 
 export function basic(name, password) {

@@ -196,18 +196,49 @@ function snapshotCell(call, text) {
   }
   return cell;
 }
+function stockOrders(call) {
+  if (call.status !== 'success') return [];
+  const result = call.result;
+  if (call.tool === 'stock.orders') return Array.isArray(result) ? result : result?.items ?? [];
+  if (!result?.symbol || !result.number || result.status === 'confirmation_required') return [];
+  if (call.tool === 'stock.buy_from_system') {
+    return [{...result, side: 'BUY', kind: 'SYSTEM', status: 'FILLED',
+      filled_quantity: result.quantity, average_fill_price: result.unit_price}];
+  }
+  return result.side && result.status ? [result] : [];
+}
 function stockAction(call) {
   const args = call.arguments || {}, result = call.result || {};
-  if (['stock.deposit', 'stock.deposit_status'].includes(call.tool)) {
-    return 'Bank funding · ' + number(result.amount ?? args.amount) + ' ' + (result.currency || '') +
-      ' · ' + (result.status || (call.status === 'success' ? 'Outcome not recorded' : labels[call.status]));
+  if (call.status !== 'success') return result.hint;
+  if (result.virtual_quote) {
+    const {symbol, currency, virtual_quote: market, quote} = result;
+    return `${symbol} (${currency}) · Local bid / ask ${number(market.best_bid)} / ${number(market.best_ask)}` +
+      ` · Last trade ${number(market.last_trade_price)} · External reference ${number(quote.last_trade_price)}` +
+      ` (${quote.trade_status.replaceAll('_', ' ')})`;
   }
-  if (call.tool === 'stock.market') {
-    return (result.symbol || args.symbol || '') + ' · Real quote ' + number(result.quote?.last_trade_price) +
-      ' (' + (result.quote?.trade_status || 'not observed') + ') · Virtual bid / ask ' +
-      number(result.virtual_quote?.best_bid) + ' / ' + number(result.virtual_quote?.best_ask);
+  if (Array.isArray(result) && ['stock.market', 'stock.search'].includes(call.tool)) {
+    return result.map(item => item.symbol).join(', ') || 'No symbols';
   }
-  return [args.bank, result.bank, result.masked_card, result.status].filter(Boolean).join(' · ');
+  if (result.watchlist) return Object.keys(result.watchlist).join(', ') || 'Empty watchlist';
+  if (result.banks) return result.banks.join(', ') || result.hint;
+  if (result.cards) return result.cards.map(card => card.bank + ' ••••' + card.last4).join(', ') || result.hint;
+  if (result.signedIn !== undefined) return result.signedIn ? 'Signed in as ' + result.email : 'Signed out';
+  if (['stock.funds', 'stock.transactions'].includes(call.tool)) {
+    return (result.items ?? []).slice(0, 3).map(item => [item.number && '#' + item.number, item.symbol,
+      item.side || item.kind.replaceAll('_', ' '), item.status, item.quantity && number(item.quantity) + ' shares',
+      item.price && 'Price ' + number(item.price), number(item.amount ?? item.total) + ' ' + item.currency]
+      .filter(Boolean).join(' · ')).join('\n') || 'No records';
+  }
+  const preview = result.status === 'confirmation_required';
+  return [preview && 'Preview only', result.direction || result.side, result.number && '#' + result.number,
+    result.symbol || args.symbol, result.quantity && number(result.quantity) + ' shares',
+    result.limitPrice && 'Limit ' + number(result.limitPrice) + ' USD',
+    result.maxUnitPrice && 'Cap ' + number(result.maxUnitPrice) + ' USD',
+    result.estimatedTotal && 'Estimated ' + number(result.estimatedTotal) + ' USD',
+    result.alerts?.above && 'Alert above ' + result.alerts.above + ' USD',
+    result.alerts?.below && 'Alert below ' + result.alerts.below + ' USD',
+    result.bank || args.bank, result.last4 && 'Ending ' + result.last4, result.amount && number(result.amount) + ' USD',
+    !preview && result.status?.replaceAll('_', ' '), result.hint].filter(Boolean).join(' · ');
 }
 function renderStock() {
   const calls = allCalls().filter(call => namespace(call) === 'stock');
@@ -229,18 +260,10 @@ function renderStock() {
         snapshotCell(positions, positions ? positions.result.map(item =>
           item.symbol + ' ' + number(item.quantity) + ' / ' + number(item.reserved)).join(', ') || 'No holdings' : ''));
       rows.push(row);
-      for (const call of personal.slice().reverse()) {
-        let values = [];
-        if (call.tool === 'stock.orders' && Array.isArray(call.result)) values = call.result;
-        if (['stock.place_order', 'stock.cancel_order', 'stock.buy_from_system'].includes(call.tool)) {
-          values = [{client_order_id: call.arguments?.client_order_id, ...call.result}];
-        }
-        for (const order of values) {
-          if (!order.client_order_id) continue;
-          const key = agent.name + ':' + instance + ':' + order.client_order_id;
-          const previous = orders.get(key)?.order;
-          const status = call.tool === 'stock.buy_from_system' ? 'PURCHASED' : order.status;
-          orders.set(key, {call, instance, order: {...previous, ...order, status}});
+      for (const call of personal) {
+        for (const order of stockOrders(call)) {
+          const key = agent.name + ':' + instance + ':' + order.number;
+          if (!orders.has(key)) orders.set(key, {call, instance, order});
         }
       }
     }
@@ -253,15 +276,18 @@ function renderStock() {
     $('stock-accounts').append(row);
   }
   const recent = [...orders.values()].sort((a, b) => Date.parse(b.call.timestamp) - Date.parse(a.call.timestamp)).slice(0, 15);
-  feed('stock-orders', recent.map(({call, instance, order}) => activityRow(call,
-    `${order.symbol || 'Order'} · ${order.side || (call.tool === 'stock.buy_from_system' ? 'BUY' : 'Side not recorded')} · ${order.status || 'Status not recorded'}`,
-    `${instance} · ${number(order.quantity)} shares · Price ${number(order.limit_price ?? order.unit_price)} · ` +
-    `Filled ${number(order.filled_quantity)} · ${order.client_order_id}`)),
-    'No orders observed. A submitted order is not a completed trade; status comes from tool results.');
-  const activity = calls.filter(call => !['stock.cash', 'stock.positions', 'stock.orders',
-    'stock.place_order', 'stock.cancel_order', 'stock.buy_from_system'].includes(call.tool)).slice(0, 10);
-  feed('stock-events', activity.map(call => activityRow(call, call.tool.replace('stock.', '').replaceAll('_', ' '), stockAction(call))),
-    'Bank linking, deposits, registration and market observations will appear here.');
+  feed('stock-orders', recent.map(({call, instance, order}) => {
+    const heading = `#${order.number} · ${order.side} ${order.symbol} · ${order.status.replaceAll('_', ' ')}`;
+    const details = [instance, order.kind === 'SYSTEM' ? 'Direct purchase' : 'Limit order',
+      `Filled ${number(order.filled_quantity)} / ${number(order.quantity)} shares`];
+    if (order.limit_price != null) details.push('Limit ' + number(order.limit_price) + ' USD');
+    if (order.average_fill_price != null) details.push('Average ' + number(order.average_fill_price) + ' USD');
+    return activityRow(call, heading, details.join(' · '));
+  }), 'No submitted orders observed.');
+  const activity = calls.filter(call => !stockOrders(call).length &&
+    !['stock.cash', 'stock.positions'].includes(call.tool)).slice(0, 12);
+  feed('stock-events', activity.map(call => activityRow(call, call.tool.slice(6).replaceAll('-', ' '), stockAction(call))),
+    'Account changes, transfers, quotes and order previews will appear here.');
 }
 function renderBusinessPreview(call) {
   const panel = $('business-preview');

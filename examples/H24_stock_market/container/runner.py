@@ -557,7 +557,6 @@ def refresh_participant_balance(name: str) -> None:
     state = agent_control(name, "/state")
     with STATE_LOCK:
         participant = next(item for item in PARTICIPANTS if item["name"] == name)
-        participant["bank_balance"] = state["bank_balance"]
         participant["shares"] = sum(item["quantity"] for item in state["positions"]
                                      if item["symbol"] == SYMBOL)
         participant["stock_cash"] = float(state["cash"]["balance"])
@@ -630,11 +629,8 @@ def prepare() -> None:
     for name, account in AGENTS.items():
         positions = account_request(account, "/api/v1/positions")
         quantity = sum(item["quantity"] for item in positions if item["symbol"] == SYMBOL)
-        linked = next((item for item in account_request(account, "/api/v1/bank-links")
-                       if item.get("bank") == "h24-bank"), {})
         cash = account_request(account, "/api/v1/cash")
         PARTICIPANTS.append({"account_id": account["account_id"], "name": name, "shares": quantity,
-                             "bank_balance": (linked.get("balance_minor") or 0) / 100,
                              "stock_cash": float(cash["balance"]),
                              "stock_cash_available": float(cash["available"])})
     provision_agent_vms(AGENTS)
