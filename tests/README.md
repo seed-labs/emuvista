@@ -70,6 +70,10 @@ continues testing the remaining examples. `result.json` records the workspace
 and Compose project; generated files remain there for inspection. Remove those
 workspaces when finished.
 
+For PaymentBundle, the runner saves Friendbot and Horizon output from Supervisor
+in `logs/runtime-<stellar-service>-<program>.log` before removing the containers.
+Check these logs if the payment accounting service fails to start.
+
 Builds run one service at a time, with SEED's generated base images first.
 `build.images` prepares the example's custom image groups from `docker_images/`.
 After building, the runner pulls missing images for services without a build

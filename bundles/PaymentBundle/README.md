@@ -29,6 +29,10 @@ emu.compile(compiler, './output', override=True)
 
 Run `docker compose build` and `docker compose up -d` in `output/`. Compilation creates routing wrappers for the prepared images; building installs `iproute2` when absent. Startup sets each container's default route through the emulated router. No application source checkout is needed.
 
+Accounting waits for Stellar Core, Horizon and Friendbot. The health check allows
+Horizon to trail Core by up to two ledgers. It checks Friendbot without sending a
+funding request. The three-minute startup grace period ends on the first success.
+
 The network must already exist and its addresses must be free. Without an explicit network, the bundle reserves 14 free addresses on a rendered host network. To place a component elsewhere, call `payment.getContainer(role).joinInternalNetwork(network, hostname, ip_address, default_route)` before compilation. Remaining components use the default network.
 
 Addresses are assigned in this order:

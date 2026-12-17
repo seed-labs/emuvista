@@ -18,7 +18,7 @@ from bundles import urls
 from bundles.container import prepare_image
 
 from .initialization import _account_number, _identifier, load_configuration, prepare_bundle
-from .templates import BACKEND_START, BROWSER_LINKS, DATABASE_START, INITIALIZE, nginx_config
+from .templates import BACKEND_START, BROWSER_LINKS, DATABASE_START, INITIALIZE, STELLAR_HEALTH, nginx_config
 
 
 DEFAULT_IMAGES = {
@@ -372,6 +372,7 @@ class PaymentBundle(ContainerBundle):
         state = self._state_path or Path(tempfile.mkdtemp(prefix='seedemu-payment-'))
         state.mkdir(parents=True, exist_ok=True, mode=0o700)
         for name, content in [('database.sh', DATABASE_START), ('backend.sh', BACKEND_START),
+                              ('stellar-health.sh', STELLAR_HEALTH),
                               ('initialize.mjs', INITIALIZE), ('browser-links.mjs', BROWSER_LINKS),
                               ('nginx.conf', nginx_config(self._addresses, self._host_port, self.getURL(), self._host_url_mappings))]:
             (config / name).write_text(content)
@@ -440,7 +441,8 @@ class PaymentBundle(ContainerBundle):
         volume(value, 'redis', '/data')
         value = create('stellar', images['stellar'], ['/start', '--local', '--enable', 'core,horizon'],
                        {'STELLAR_MODE': 'persistent', 'POSTGRES_PASSWORD': key['stellar']},
-                       healthcheck={'test': ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8000/'], 'interval': '3s', 'timeout': '5s', 'retries': 180})
+                       healthcheck={'test': ['CMD', 'bash', '/payment-config/stellar-health.sh'],
+                                    'start_period': '3m', 'interval': '3s', 'timeout': '8s', 'retries': 180})
         volume(value, 'stellar', '/opt/stellar')
         value = create('files', images['files'], ['node', '/s3/node_modules/s3rver/bin/s3rver.js', '-d', '/data', '-a', '0.0.0.0', '-p', '9090', '--configure-bucket', 'komunitin'],
                        healthcheck=health(9090, '/komunitin'))
