@@ -118,29 +118,31 @@ function renderResources() {
     return row;
   }));
 }
-function chatName(identity) {
-  const registration = allCalls().find(call => call.tool === 'chat.register' &&
-    call.status === 'success' && call.result?.user === identity);
-  return registration ? title(registration.agent) : title(identity);
-}
-function chatText(content) {
-  if (typeof content === 'string') return content;
-  return content?.txt || JSON.stringify(content ?? '');
+function chatName(contact) {
+  if (!contact) return '';
+  const display = contact.remark && contact.remark !== contact.name ?
+    `${contact.remark} (${contact.name})` : contact.name;
+  return `${display} · @${contact.username}`;
 }
 function chatMessages(call) {
-  if (call.tool === 'chat.send') return [{from: title(call.agent),
-    topic: call.result?.recipient || call.arguments?.recipient, content: call.arguments?.text}];
-  return Array.isArray(call.result?.messages) ? call.result.messages : [];
+  if (call.status !== 'success') return [];
+  if (call.tool === 'chat.send') {
+    return [{sender: title(call.agent), text: call.result.text, time: call.result.time || call.timestamp}];
+  }
+  return call.tool === 'chat.read' ? call.result.messages : [];
 }
 function renderChat() {
-  const calls = allCalls().filter(call => ['chat.send', 'chat.read'].includes(call.tool)).slice(0, 12);
+  const actions = {
+    'chat.send': 'Send message', 'chat.read': 'Read messages', 'chat.add_friend': 'Send friend request',
+    'chat.accept_friend': 'Accept friend request', 'chat.reject_friend': 'Decline friend request',
+    'chat.remark': 'Set remark', 'chat.remove_friend': 'Remove friend'
+  };
+  const calls = allCalls().filter(call => actions[call.tool]).slice(0, 12);
   feed('chat-activity', calls.map(call => {
-    const heading = call.tool === 'chat.send' ? 'Message to ' + chatName(call.arguments?.recipient) :
-      'Read conversation ' + (call.arguments?.topic || '');
-    const contents = call.status === 'success' ?
-      chatMessages(call).slice(-3).map(message => chatName(message.from) + ': ' + chatText(message.content)).join('\n') : '';
-    return activityRow(call, heading, contents || 'No message contents recorded.');
-  }), 'No chat messages observed yet. Registration and discovery calls appear in Tool activity.');
+    const heading = [actions[call.tool], chatName(call.result?.contact)].filter(Boolean).join(' · ');
+    const messages = chatMessages(call).slice(-3).map(message => message.sender + ': ' + message.text);
+    return activityRow(call, heading, messages.join('\n') || call.result?.hint || call.result?.status?.replaceAll('_', ' '));
+  }), 'Messages, friend requests and contact changes will appear here.');
 }
 function cloudDescription(call) {
   const args = call.arguments || {}, result = call.result || {};
@@ -246,10 +248,9 @@ function renderBusinessPreview(call) {
   if (call?.tool?.startsWith('chat.')) {
     for (const message of chatMessages(call)) {
       const article = node('article', 'mail-message');
-      article.append(node('h3', '', 'Chat message'),
-        node('div', 'mail-meta', 'From: ' + chatName(message.from) + ' · Conversation: ' +
-          (message.topic || call.arguments?.topic || '') + (message.seq ? ' · Message #' + message.seq : '')),
-        node('pre', 'mail-body', chatText(message.content)));
+      article.append(node('h3', '', 'Chat with ' + chatName(call.result.contact)),
+        node('div', 'mail-meta', message.sender + ' · ' + clock(message.time)),
+        node('pre', 'mail-body', message.text));
       panel.append(article);
     }
   }

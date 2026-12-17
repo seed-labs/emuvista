@@ -202,7 +202,7 @@ The simulation clock is included in each decision's system prompt.
 | Source | What the resident can notice |
 | --- | --- |
 | Email | Incoming messages, including self-addressed mail, replies and delivery reports. |
-| Chat | Incoming private messages after registration. Messages in a short burst share a preview. |
+| Chat | Friend requests, accepted requests and private messages for the signed-in account. Signing out stops notifications. |
 | Payment | Incoming and outgoing wallet or card payments, failed outgoing payments, linked and unlinked cards. |
 | Shop | While signed in, residents receive sale, payment, cancellation, refund, failure and download updates. An unpaid order triggers one reminder 15 simulated minutes after creation. |
 | Bank | Banks email configured customers about new accounts and posted deposits or withdrawals, including card debits. |
@@ -284,8 +284,8 @@ The stable person UUID is the bank's external customer identifier. Payment and
 bank balances/cards retain their configured values. Each Agent's generated runtime
 configuration contains its personal metadata; the observer reads it inside the container.
 
-`createpeople` loads people and [market.json](market.json), builds their contact
-directory, and assigns inventory to its owner by person UUID. Product definitions
+`createpeople` loads people and [market.json](market.json), prepares each resident's
+initial knowledge and assigns inventory to its owner by person UUID. Product definitions
 occur once in `market.json` and are passed to ShopService during account initialization; only the store name remains in the owner's Agent metadata. Other residents
 start without product knowledge and discover the catalog through tools.
 `agents.createagent(person)` stores that configuration in one Agent and assigns
@@ -347,6 +347,28 @@ the matching `confirm` command. Use `cancel` to discard the preview.
 Only `completed` confirms payment. For uncertain outcomes, check the same
 `receipt NUMBER` or look up the payment with `transactions` before paying again.
 Card funding currently supports matching USD accounts.
+
+## Chat
+
+Each resident has a chat username in `people.json` under `accounts.chat` and uses
+their name as their initial nickname. The demo usernames are `alice`, `bob2026`,
+`carol`, `dave` and `erin`. All use `ChatDemoPass123!`. Each resident starts
+with only the handles in their own `knownChatUsernames` list. Residents decide
+whether to register, send requests and accept friends.
+
+For example, Alice can run `scripts/chat.py register --username alice --name Alice`
+in the Chat Skill, or `scripts/chat.py login --username alice` for an existing
+account. Both commands read the password from standard input. Once both residents
+have registered, Alice can use `add_friend bob2026` and Bob can use `accept_friend alice`.
+Nicknames can repeat. Each nonempty private remark must be unique in your own
+contacts. If a friend has no remark, you can use their nickname when it is
+unique. Use `@username` (such as `@bob2026`) to distinguish people with the same nickname.
+
+```sh
+scripts/chat.py remark bob2026 --name "Work Bob"
+scripts/chat.py send --to "Work Bob" --text "Hello!"
+scripts/chat.py read --with "Work Bob"
+```
 
 ## Marketplace
 
@@ -417,7 +439,6 @@ The cloud, chat and stock tool packages are copied into every Agent container.
 After `stock.register`, residents read the verification email with `email.inbox`
 and pass the code as `otp` to `stock.verify_email`. Wallet and stock card linking
 reuse the selected bank session. Only the Email Skill needs a mailbox password.
-Use `chat.register` once before chat operations.
 
 When stocks are selected, build the Stock API image before building the generated world:
 

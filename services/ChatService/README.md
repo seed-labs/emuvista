@@ -106,9 +106,21 @@ ChatClient
 downloads Tinode 0.25.5 for Linux AMD64 and checks its pinned SHA256. Supplying a
 local server archive remains supported; CLI clients still need their own archive.
 `setHostname(name)` supplies the internal DNS name for Agent connections.
-`getAgentTools()` exports the service-owned register, find, conversations, send and
-read tools. Personal credentials belong in `persona.accounts.chat` as `username`,
-`password` and `name`. Tools authenticate locally through WebSocket requests.
-`chat.send` accepts a contact name or email from `knowledge.chatContacts`, a chat
-username or a Tinode user ID. Each contact record has `name`, `email` and `username`.
 An explicit server `setSavePath(path)` preserves MySQL chat data across compilation.
+
+`getAgentTools()` exports the [Chat Skill](app/skill/SKILL.md), a notification
+receiver and LangChain tools. Put the resident's `username`, `password` and
+nickname (`name`) in `persona.accounts.chat`. Known usernames are introductions
+only. Residents register and manage their own contacts.
+
+The Skill and receiver use the same device login for each server. Registration
+signs the resident in. Signing out removes the local token and stops notifications.
+Tinode stores the public nickname, private remarks and conversation permissions.
+New accounts require mutual permission to exchange private messages.
+Removing a friend revokes messaging and clears the local remark. If the person
+who removed the friend adds them back while the peer still grants access,
+Tinode can restore the conversation immediately.
+
+Contact lists and conversation previews show remarks, nicknames and chat usernames.
+Use a private remark for everyday messages or `@username` to select a specific friend.
+Only opening a conversation sends a read receipt.

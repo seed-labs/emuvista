@@ -5,7 +5,7 @@ import {setTimeout as pause} from 'node:timers/promises';
 
 export function receiver({source, directory, signal, notify, reportError}) {
     const file = join(directory, 'notifications-' + source + '.json');
-    // Chat and stock accounts are opened by residents, sometimes long after the device starts.
+    // The stock receiver waits for the resident to open an account.
     const registration = () => statSync(join(directory, source + '.ready'), {throwIfNoEntry: false})?.mtimeMs ?? 0;
     let state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
     function save(next) {

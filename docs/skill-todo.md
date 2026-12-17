@@ -38,3 +38,12 @@ Track everyday actions that residents cannot yet perform through each applicatio
 - [ ] Read and write product reviews after a purchase.
 - [ ] Apply coupons and preview discounts at checkout.
 - [ ] Request refunds and track how much was returned to the original payment method.
+
+## Chat
+
+- [ ] Create group chats, invite people and manage membership.
+- [ ] Send pictures, files and voice messages.
+- [ ] Quote, forward or recall a message.
+- [ ] Search message history.
+- [ ] Block unwanted contacts, mute conversations and pin important chats.
+- [ ] Update a public nickname and profile picture.

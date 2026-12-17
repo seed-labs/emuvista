@@ -2,7 +2,6 @@
 """Run five autonomous residents inside the shared H99 virtual world."""
 
 import argparse
-import base64
 import json
 import os
 from pathlib import Path
@@ -38,11 +37,6 @@ def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.
     people = json.loads(Path(path).read_text())['people']
     for person in people:
         person['email'] = person['accounts']['email']['email']
-    if 'chat' in systems:
-        chat_usernames = {person['id']: base64.b32encode(UUID(person['id']).bytes).decode().rstrip('=').lower()
-                          for person in people}
-        chat_contacts = [{'name': person['name'], 'email': person['email'],
-                          'username': chat_usernames[person['id']]} for person in people]
     market = json.loads(Path(market_path).read_text()) if 'shop' in systems else None
 
     for person in people:
@@ -60,10 +54,10 @@ def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.
             person['knowledge']['cloudUsernames'] = {other['name']: other['id'] for other in people}
         if 'stock' in systems:
             enabled['stock'] = {'password': 'StockDemoPass123!'}
+        known_chat_users = person.pop('knownChatUsernames', [])
         if 'chat' in systems:
-            enabled['chat'] = {'username': chat_usernames[person['id']],
-                               'password': 'ChatDemoPass123!', 'name': person['name']}
-            person['knowledge']['chatContacts'] = chat_contacts
+            enabled['chat'] = {**accounts['chat'], 'name': person['name']}
+            person['knowledge']['knownChatUsernames'] = known_chat_users
         if market:
             enabled['shop'] = {'password': 'ShopDemoPass123!'}
         person['accounts'] = enabled
