@@ -92,7 +92,8 @@ uses `signal` to stop listening.
 
 The system prompt uses the resident's profile, initial knowledge and asset
 descriptions. For DSH it also includes that resident's simulated application
-logins. The model passes credentials to scripts over stdin. LangChain reads
+logins. The model passes credentials to scripts over stdin; the social Skill
+instead uses the access token stored on the device, as a signed-in app does. LangChain reads
 credentials from its execution context. Monitor redacts credentials and retains
 business arguments and results, including mail bodies. Application permissions
 are enforced by the service's own authentication and authorization.

@@ -188,5 +188,16 @@
     "hostname": "chat.com",
     "asn": 163,
     "port": 8452
+  },
+  "social": {
+    "hostname": "social.com",
+    "asn": 163,
+    "address": 20,
+    "port": 8453,
+    "configuration": {
+      "title": "SEED Social",
+      "registrations": "open",
+      "users": []
+    }
   }
 }
