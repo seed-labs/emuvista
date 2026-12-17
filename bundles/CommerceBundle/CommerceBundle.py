@@ -106,6 +106,7 @@ exec runuser -u nobody -- "$@"
         (workspace / 'settings.json').chmod(0o600)
         company.prepare_container(self.getContainer('initialize'), {
             'image': 'handsonsecurity/seedemu-base:2.0',
+            'labels': {'org.emuvista.component': 'initialize'},
             'command': ['python3', '-Bu', '/workspace/workspace.py'], 'dns': [self._resolver],
             'volumes': [f'./{workspace}:/workspace:ro', f'{state / "initialized"}:/initialized'],
             'restart': 'on-failure:2',

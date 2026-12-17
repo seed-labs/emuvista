@@ -115,6 +115,7 @@ def install_bank(output, project, generation):
     )
     services['company-bank-initialize'] = dict(
         common,
+        labels={**common['labels'], 'org.emuvista.component': 'initialize'},
         image=DEFAULT_IMAGES['runtime'],
         networks=['partner_core'],
         depends_on={'company-bank-core': {'condition': 'service_healthy'}},
