@@ -151,7 +151,8 @@ public class CustomerTransactionsController {
             String card, Posting posting, String status, String direction) {
         return new Transaction(account.getAccountNo(),
                 posting == null ? LocalDate.ofInstant(payment.getCreatedAt(), ZoneOffset.UTC) : posting.date(),
-                "Card payment", direction, posting == null ? payment.getAmount() : posting.amount(),
+                payment.isPayout() ? "Card payout" : "Card payment", direction,
+                posting == null ? payment.getAmount() : posting.amount(),
                 account.getCurrency(), status, card, payment.getPlatform(), payment.getPayeeName(), payment.getDescription(),
                 payment.getCreatedAt(), posting == null ? Long.MAX_VALUE : posting.id(), payment.getBankCardId());
     }

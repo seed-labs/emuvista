@@ -181,11 +181,11 @@ def transactions(session, args):
             page['hint'] = 'No transactions yet.'
     for row in page['transactions']:
         if row['status'] == 'pending':
-            row['hint'] = 'The payment is still processing. Check again later before paying again.'
+            row['hint'] = 'This transaction is still processing. Check again later before retrying.'
         elif row['status'] == 'needs_review':
-            row['hint'] = 'The bank could not confirm the debit. Check the account and the merchant receipt before retrying.'
+            row['hint'] = 'The bank could not confirm the transaction. Check the account and receipt before retrying.'
         elif row['status'] == 'declined':
-            row['hint'] = 'The bank declined this payment. No debit was confirmed.'
+            row['hint'] = 'The bank declined this transaction. No funds moved.'
         elif row['status'] == 'reversed':
             row['hint'] = 'This transaction was reversed and is excluded from money in and out.'
     return page

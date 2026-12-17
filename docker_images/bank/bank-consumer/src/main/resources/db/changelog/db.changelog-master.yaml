@@ -40,3 +40,5 @@ databaseChangeLog:
       file: db/changelog/openbanking/011-direct-card-payments.yaml
   - include:
       file: db/changelog/openbanking/012-bank-card-type.yaml
+  - include:
+      file: db/changelog/openbanking/013-card-payouts.yaml

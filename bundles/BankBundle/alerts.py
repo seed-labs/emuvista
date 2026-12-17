@@ -51,8 +51,8 @@ def notify(customer, cursors):
             if not tx.get('reversed') and (kind.get('deposit') or kind.get('withdrawal')):
                 label = 'Deposit' if kind.get('deposit') else 'Withdrawal'
                 payment = (tx.get('paymentDetailData') or {}).get('paymentType') or {}
-                if kind.get('withdrawal') and tx.get('externalId') and payment.get('name') == 'Simulation':
-                    label = 'Card debit'
+                if tx.get('externalId') and payment.get('name') == 'Simulation':
+                    label = 'Card credit' if kind.get('deposit') else 'Card debit'
                 amount = f"{tx['amount']:.2f} {currency}"
                 send(customer['email'], f'{label} · {amount}',
                      f'Account ending in {suffix}. {label} of {amount}. Transaction #{tx["id"]}.')

@@ -89,10 +89,10 @@ class BankBundle(ContainerBundle):
     def getURL(self):
         return 'http://' + (self._hostname or self.getAddress())
 
-    def registerAPIClient(self, client_id, redirect_uris, *, read_card_balance=False):
+    def registerAPIClient(self, client_id, redirect_uris, *, read_card_balance=False, allow_payouts=False):
         """Register a third-party API client, without linking any customer.
 
-        Balance access requires an explicit request and the customer's consent.
+        Payouts require both the approved partner and the customer's linked card.
         """
         if self._configured:
             raise RuntimeError('register API clients before compilation')
@@ -104,7 +104,7 @@ class BankBundle(ContainerBundle):
                            or any(c in uri for c in ',\n\r') for uri in uris):
             raise ValueError('API callbacks require HTTP URLs')
         self._api_clients[client_id] = {'clientId': client_id, 'redirectURIs': uris,
-                                        'readCardBalance': read_card_balance}
+                                        'readCardBalance': read_card_balance, 'allowPayouts': allow_payouts}
         return self
 
     def _credentials(self):

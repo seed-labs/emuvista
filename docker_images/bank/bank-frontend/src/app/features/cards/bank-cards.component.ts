@@ -18,6 +18,7 @@ interface BankCard {
 
 interface CardPayment {
   id: string;
+  payout: boolean;
   accountId: number;
   created: string;
   status: string;
@@ -65,17 +66,17 @@ interface CardPayment {
       </ion-card-content>
     </ion-card>
     <ion-card>
-      <ion-card-header><ion-card-title>Card payments</ion-card-title></ion-card-header>
+      <ion-card-header><ion-card-title>Card activity</ion-card-title></ion-card-header>
       <ion-card-content>
         @for (payment of visiblePayments(); track payment.id) {
           <article class="bank-card">
-            <strong>{{ payment.payeeName }} · {{ payment.amount | currency: payment.currency }}</strong>
+            <strong>{{ payment.payout ? 'From' : 'To' }} {{ payment.payeeName }} · {{ payment.amount | currency: payment.currency }}</strong>
             <p>{{ payment.platform }} · {{ payment.status }} · {{ payment.created | date: 'medium' }}</p>
             <p>{{ payment.description }}</p>
-            <p>Recipient account: {{ payment.payeeId }}</p>
-            <p>Bank debit: {{ payment.transactionId }} · Payment: {{ payment.id }}</p>
+            <p>{{ payment.payout ? 'Sender' : 'Recipient' }} account: {{ payment.payeeId }}</p>
+            <p>Bank {{ payment.payout ? 'credit' : 'debit' }}: {{ payment.transactionId }} · Payment: {{ payment.id }}</p>
           </article>
-        } @empty { <p>No card payments recorded.</p> }
+        } @empty { <p>No card activity recorded.</p> }
       </ion-card-content>
     </ion-card>
   `,
