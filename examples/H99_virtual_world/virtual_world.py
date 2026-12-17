@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the shared Internet with all non-company application systems."""
+"""Build the shared Internet with selected non-company application systems."""
 
 import argparse
 import json
@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from seedemu.compiler import Docker, Platform
 from seedemu.core import Binding, Filter, Emulator
 from seedemu.containerBundle import ContainerBundle, InternetMap
-from examples.H00_mini_internet import DNS_RESOLVER, build_emulator as build_mini_internet, host_zone
+from examples.H00_mini_internet import DNS_RESOLVER, TOPOLOGIES, build_emulator, host_zone
 from bundles.BankBundle import BankBundle
 from bundles.EmailBundle import EmailBundle
 from bundles.PaymentBundle import PaymentBundle
@@ -31,6 +31,34 @@ BUNDLE_TYPES = {
     'stock': StockBundle,
 }
 _CONFIGURATION = json.loads((HERE / 'world.json').read_text())
+_REQUIRED_CONNECTIONS = {
+    'south-bank': ('email',),
+    'north-bank': ('email',),
+    'stock': ('email',),
+    'shop': ('payment',),
+    'domains': ('payment',),
+}
+
+
+def add_world_arguments(parser):
+    parser.add_argument('--topology', choices=TOPOLOGIES, default='full')
+    parser.add_argument('--services', nargs='*', choices=tuple(_CONFIGURATION),
+                        help='Application systems to install (default: all)')
+
+
+def _select_configuration(services):
+    if services is None:
+        return _CONFIGURATION
+    selected = set(services)
+    pending = list(selected)
+    while pending:
+        name = pending.pop()
+        for kind in _REQUIRED_CONNECTIONS.get(name, ()):
+            for partner in _CONFIGURATION[name]['connections'][kind]:
+                if partner not in selected:
+                    selected.add(partner)
+                    pending.append(partner)
+    return {name: _CONFIGURATION[name] for name in _CONFIGURATION if name in selected}
 
 
 def create_cloud(emu, settings, state=None):
@@ -104,26 +132,35 @@ def create_domains(emu, settings, state=None):
     return registrar
 
 
-def createworld(state=None):
-    """Return the native emulator and its separately held application systems."""
+def createworld(state=None, *, topology='full', services=None, extra_asns=()):
+    """Return the native emulator and its installed application systems."""
     state = Path(state).resolve() if state else None
-    emu = build_mini_internet()
-    dns_extension = Emulator()
-    dns_extension.addLayer(DnsService())
-    emu = emu.merge(dns_extension, [DnsServiceMerger()])
+    configuration = _select_configuration(services)
+    service_asns = {*extra_asns, *(settings['asn'] for settings in configuration.values())}
+    if 'domains' in configuration:
+        domains = configuration['domains']
+        service_asns.update((domains['registry']['asn'], domains['hosting']['primaryAsn'],
+                             domains['hosting']['secondaryAsn']))
+    emu = build_emulator(topology=topology, service_asns=service_asns)
+    if 'domains' in configuration:
+        dns_extension = Emulator()
+        dns_extension.addLayer(DnsService())
+        emu = emu.merge(dns_extension, [DnsServiceMerger()])
     systems = {name: bundle(emu, name=name, resolver=DNS_RESOLVER)
-               for name, bundle in BUNDLE_TYPES.items()}
-    systems['domains'] = create_domains(emu, _CONFIGURATION['domains'], state)
-    shop = ShopService(resolver=DNS_RESOLVER)
-    systems['shop'] = shop.install('shop')
-    emu.addLayer(shop)
-    asn = _CONFIGURATION['shop']['asn']
-    emu.getLayer('Base').getAutonomousSystem(asn).createHost('shop').joinNetwork(
-        'net0', address=f'10.{asn}.0.10')
-    emu.addBinding(Binding('shop', filter=Filter(asn=asn, nodeName='shop')))
+               for name, bundle in BUNDLE_TYPES.items() if name in configuration}
+    if 'domains' in configuration:
+        systems['domains'] = create_domains(emu, domains, state)
+    if 'shop' in configuration:
+        shop = ShopService(resolver=DNS_RESOLVER)
+        systems['shop'] = shop.install('shop')
+        emu.addLayer(shop)
+        asn = configuration['shop']['asn']
+        emu.getLayer('Base').getAutonomousSystem(asn).createHost('shop').joinNetwork(
+            'net0', address=f'10.{asn}.0.10')
+        emu.addBinding(Binding('shop', filter=Filter(asn=asn, nodeName='shop')))
 
     for name, system in systems.items():
-        settings = _CONFIGURATION[name]
+        settings = configuration[name]
         system.setHostname(settings['hostname'])
         system.setInitialConfiguration(settings['configuration'])
         zone = host_zone(emu, settings['hostname'])
@@ -140,18 +177,23 @@ def createworld(state=None):
         if state:
             system.setSavePath(state / name)
 
-    systems['cloud'] = create_cloud(emu, _CONFIGURATION['cloud'], state)
-    systems['chat'] = create_chat(emu, _CONFIGURATION['chat'], state)
+    if 'cloud' in configuration:
+        systems['cloud'] = create_cloud(emu, configuration['cloud'], state)
+    if 'chat' in configuration:
+        systems['chat'] = create_chat(emu, configuration['chat'], state)
 
-    for name, settings in _CONFIGURATION.items():
+    for name, settings in configuration.items():
         for email in settings.get('connections', {}).get('email', []):
-            systems[name].connectEmail(systems[email])
-    for name, settings in _CONFIGURATION.items():
+            if email in systems:
+                systems[name].connectEmail(systems[email])
+    for name, settings in configuration.items():
         for bank in settings.get('connections', {}).get('bank', []):
-            systems[name].connectBank(systems[bank])
-    for name, settings in _CONFIGURATION.items():
+            if bank in systems:
+                systems[name].connectBank(systems[bank])
+    for name, settings in configuration.items():
         for payment in settings.get('connections', {}).get('payment', []):
-            systems[name].connectPayment(systems[payment])
+            if payment in systems:
+                systems[name].connectPayment(systems[payment])
     return emu, systems
 
 
@@ -175,10 +217,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=Path('output'))
     parser.add_argument('--state', type=Path)
+    add_world_arguments(parser)
     args = parser.parse_args()
     if args.state and (args.state.resolve() == args.output.resolve() or args.output.resolve() in args.state.resolve().parents):
         parser.error('state must be outside output')
-    emu, systems = createworld(args.state)
+    emu, systems = createworld(args.state, topology=args.topology, services=args.services)
     emu.render()
     emu.compile(createcompiler(emu, systems), str(args.output.resolve()), override=True)
 

@@ -53,7 +53,7 @@
   {
     "name": "chat.send",
     "handler": "handlers:send",
-    "description": "Send text to a user ID returned by chat.find.",
+    "description": "Send text to a contact by display name, email or chat username. A user ID returned by chat.find also works. Omit instance when there is one chat server.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -62,8 +62,8 @@
         },
         "recipient": {
           "type": "string",
-          "minLength": 4,
-          "maxLength": 64
+          "minLength": 1,
+          "maxLength": 254
         },
         "text": {
           "type": "string",

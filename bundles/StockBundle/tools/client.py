@@ -51,14 +51,17 @@ def connection(context, instance=None):
         context._stock_sessions = sessions
         cached = sessions.get(config["url"])
         if cached:
-            return config, cached[1], cached[2]
-        transport = opener(config)
-        response = request(config, "/api/v1/accounts/login", method="POST", opener=transport,
-                           body={"email": config["email"], "password": config["password"]})
-        token = response["api_key"]
-        headers = {"Authorization": "Bearer " + token}
-        sessions[config["url"]] = (token, transport, headers)
+            return config, *cached
+        transport, headers = login(config)
+        sessions[config["url"]] = (transport, headers)
         return config, transport, headers
+
+
+def login(config):
+    transport = opener(config)
+    response = request(config, "/api/v1/accounts/login", method="POST", opener=transport,
+                       body={"email": config["email"], "password": config["password"]})
+    return transport, {"Authorization": "Bearer " + response["api_key"]}
 
 
 def call(context, path, *, method="GET", body=None, instance=None):
