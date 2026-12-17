@@ -121,7 +121,7 @@ async function listen(source, entrypoint, notify, signal) {
         if (!account) return;
         const directory = join(config.framework.state_directory, '..');
         await listen({...receiver({source, directory, notify, reportError, signal}),
-            account, email: account.email ?? config.persona.email, clock: config.clock,
+            identity: config.identity, account, email: account.email ?? config.persona.email, clock: config.clock,
             providers: config.tool_config[source]});
     } catch (error) {
         reportError(error);

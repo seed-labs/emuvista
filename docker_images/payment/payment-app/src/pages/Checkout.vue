@@ -17,6 +17,9 @@
         <q-banner v-if="session.status === 'paid'" class="bg-green-1">
           Payment completed. Your merchant may take a moment to confirm the order.
         </q-banner>
+        <q-banner v-else-if="session.status === 'cancelled'" class="bg-grey-2">
+          This checkout was cancelled. No payment was taken. Return to the merchant to place a new order.
+        </q-banner>
         <template v-else-if="session.status !== 'unpaid'">
           <q-banner v-if="session.status === 'failed'" class="bg-red-1">
             Payment failed. Check your receipt and contact the merchant.

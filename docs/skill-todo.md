@@ -26,3 +26,15 @@ Track everyday actions that residents cannot yet perform through each applicatio
 - [ ] Link accounts in different currencies to one debit card and show which account funds a payment.
 - [ ] Open a term deposit, check its rate and maturity date, and choose withdrawal or renewal.
 - [ ] Buy and sell foreign currency between accounts. Show the exchange rate, fees and amount to be credited before confirmation.
+
+## Shop
+
+- [ ] Support file delivery through Cloud Drive, service bookings and physical shipments with tracking.
+- [ ] Browse a seller's storefront and contact the seller through Chat.
+- [ ] Search and paginate past downloads.
+- [ ] Suggest related products based on the resident's interests.
+- [ ] Let stores set an unpaid order deadline and notify the buyer before automatic cancellation.
+- [ ] Keep a shopping cart and save favorite products across visits.
+- [ ] Read and write product reviews after a purchase.
+- [ ] Apply coupons and preview discounts at checkout.
+- [ ] Request refunds and track how much was returned to the original payment method.

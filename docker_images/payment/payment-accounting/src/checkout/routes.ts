@@ -113,6 +113,23 @@ export function getRoutes(service: BaseService) {
     if (session.merchant !== partner.id) throw forbidden('Checkout belongs to another merchant')
     res.json(publicSession(session))
   }))
+  router.post('/:code/checkout/merchants/:merchant/sessions/:id/cancel', asyncHandler(async (req, res) => {
+    const partner = merchant(req.params.merchant, req.headers.authorization)
+    const currency = await service.getCurrencyController(req.params.code)
+    // Use the same queue as payment so only one can claim an unpaid checkout.
+    const session = await serialize(req.params.id, async () => {
+      const current = await load(currency, req.params.id)
+      if (current.merchant !== partner.id) throw forbidden('Checkout belongs to another merchant')
+      if (current.status === 'cancelled') return current
+      if (current.status !== 'unpaid') {
+        throw badRequest('Only an unpaid checkout can be cancelled. Check the payment receipt before trying again.')
+      }
+      current.status = 'cancelled'
+      await save(currency, current)
+      return current
+    })
+    res.json(publicSession(session))
+  }))
   router.get('/:code/checkout/sessions/:id', asyncHandler(async (req, res) => {
     res.json(publicSession(await load(await service.getCurrencyController(req.params.code), req.params.id)))
   }))

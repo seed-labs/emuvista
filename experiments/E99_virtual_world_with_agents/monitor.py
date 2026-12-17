@@ -48,31 +48,31 @@ def scrub(value):
 def paid_orders(calls, shop):
     """Observe buyer-confirmed purchases without asking sellers to query sales."""
     orders = {}
+    buyer_tools = {'shop.order', 'shop.order_details', 'shop.checkout', 'shop.pay', 'shop.cancel', 'shop.orders'}
     for event in calls:
-        if event['status'] != 'success' or event['tool'] not in ('shop.pay', 'shop.orders'):
+        if event['status'] != 'success' or event['tool'] not in buyer_tools:
             continue
         result = event.get('result')
         if not isinstance(result, dict):
             continue
-        payment = result.get('payment') or {}
-        for order in result.get('orders', []):
-            if not isinstance(order, dict) or order.get('paid') is not True or not order.get('id'):
+        instance = (event.get('arguments') or {}).get('instance') or shop
+        rows = result.get('orders', []) if event['tool'] == 'shop.orders' else [result]
+        for order in rows:
+            if not isinstance(order, dict) or order.get('paid') is not True or not order.get('order'):
                 continue
-            checkout = order.get('checkout')
-            receipt = payment if checkout and payment.get('id') == checkout else {}
-            instance = receipt.get('merchant', shop)
-            key = checkout or f'{instance}:{order["id"]}'
+            key = (instance, order['order'])
             previous = orders.get(key, {})
-            sellers = [item['label'] for item in receipt.get('allocations', []) if item.get('label')]
+            items = order.get('items', [])
+            sellers = list(dict.fromkeys(item['store'] for item in items if item.get('store')))
             orders[key] = {
-                'id': order['id'], 'checkout': checkout, 'shop': instance,
+                'id': order['order'], 'shop': instance,
                 'buyer': order.get('buyer'), 'paid': True,
-                'title': ', '.join(item['title'] for item in order.get('items', [])),
-                'amountMinor': order.get('amountMinor'), 'currency': order.get('currency'),
+                'title': ', '.join(item['title'] for item in items),
+                'amount': order.get('amount'), 'currency': order.get('currency'),
                 'sellers': sellers or previous.get('sellers', []),
                 'observed_at': previous.get('observed_at') or event.get('timestamp'),
             }
-    return list(orders.values())[-30:]
+    return sorted(orders.values(), key=lambda row: (row['observed_at'], row['id']), reverse=True)[:30]
 
 
 def public_profile(configuration):

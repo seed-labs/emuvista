@@ -438,7 +438,7 @@ function renderSales() {
   const unique=new Map();
   for(const agent of state.agents){
     for(const sale of agent.sales){
-      const key=sale.checkout||`${sale.shop||'shop'}:${sale.id}`;
+      const key=`${sale.shop}:${sale.id}`;
       const previous=unique.get(key);
       unique.set(key,{...previous,...sale,agent:agent.name,sellers:sale.sellers?.length?sale.sellers:previous?.sellers||[]});
     }
@@ -449,7 +449,7 @@ function renderSales() {
     const row=node('div','sale-row');
     const buyer=title(sale.agent)||sale.buyer;
     const sellers=sale.sellers.length?sale.sellers.join(', '):'Marketplace';
-    row.append(node('strong','',sale.title),node('span','',buyer+' → '+sellers),node('span','mono',(sale.amountMinor/100).toFixed(2)+' '+sale.currency),node('span','mono','Order #' + sale.id));
+    row.append(node('strong','',sale.title),node('span','',buyer+' → '+sellers),node('span','mono',sale.amount+' '+sale.currency),node('span','mono','Order #' + sale.id));
     return row;
   }));
   if(!sales.length)$('sales').append(node('p','sales-empty','No verified sales yet. Residents decide whether to buy; only confirmed paid orders appear here.'));

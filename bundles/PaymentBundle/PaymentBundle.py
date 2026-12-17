@@ -17,7 +17,7 @@ from seedemu.containerBundle.ContainerBundle import PreparedContainer
 from bundles import urls
 from bundles.container import prepare_image
 
-from .initialization import _identifier, load_configuration, prepare_bundle
+from .initialization import _account_number, _identifier, load_configuration, prepare_bundle
 from .templates import BACKEND_START, BROWSER_LINKS, DATABASE_START, INITIALIZE, nginx_config
 
 
@@ -228,6 +228,15 @@ class PaymentBundle(ContainerBundle):
                     if user['email'] == email.lower():
                         return _identifier('account', user['email'], group)
         raise ValueError('wallet is not defined in the initial payment configuration')
+
+    def getMerchantWallets(self, group):
+        """Return the wallet display name and public numbers for preconfigured recipients."""
+        for community in (self._initial_configuration or {}).get('groups', []):
+            if community['code'] == group:
+                numbers = {_identifier('account', user['email'], group): _account_number(group, index)
+                           for index, user in enumerate(community['users'], 1)}
+                return community['name'], numbers
+        return group, {}
 
     def configureApplication(self, role, *, environment=None, files=None,
                              dependencies=()):

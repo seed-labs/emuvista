@@ -48,7 +48,10 @@ foreach (em_shop_config()['users'] as $person) {
         'user_pass' => $person['password'], 'display_name' => $person['name'], 'role' => 'customer',
     ]);
     if (is_wp_error($id)) throw new Exception($id->get_error_message());
-    if (!empty($person['wallet'])) update_user_meta($id, 'em_payment_wallet', $person['wallet']);
+    if (!empty($person['wallet']) && !empty($person['walletNumber'])) {
+        update_user_meta($id, 'em_payment_wallet', $person['wallet']);
+        update_user_meta($id, 'em_payment_wallet_number', $person['walletNumber']);
+    }
     if (!empty($person['store'])) {
         wp_set_current_user($id);
         $store = em_create_store($person['store']['name']);

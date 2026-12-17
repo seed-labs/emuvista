@@ -94,9 +94,9 @@ def initialize_accounts(people, systems):
             })
         if 'shop' in accounts:
             shop = {'id': person['id'], 'name': person['name'], 'email': person['email'],
-                    'password': accounts['shop']['password'],
-                    'wallet': systems['payment'].getInitialAccountId(wallet['group'], person['email'])}
+                    'password': accounts['shop']['password']}
             if person['possessions'].get('shop'):
+                shop['wallet'] = systems['payment'].getInitialAccountId(wallet['group'], person['email'])
                 shop['store'] = person['possessions']['shop']
                 person['possessions']['shop'] = {'name': shop['store']['name']}
             systems['shop'].addUser(shop)
@@ -154,6 +154,8 @@ def main():
     model_settings = {**dotenv_values(HERE / '.env', interpolate=False), **os.environ}
     agents = AgentService(tools=prepare_tools(systems, args.framework, args.personas),
                           model_settings=model_settings)
+    if 'shop' in systems:
+        systems['shop'].connectClock(agents.clock)
     network = emu.getLayer('Base').getAutonomousSystem(AGENT_ASN)
     prefix = f'10.{AGENT_ASN}.0.'
     emu.addBinding(Binding(agents.clock.vnode, action=Action.NEW,

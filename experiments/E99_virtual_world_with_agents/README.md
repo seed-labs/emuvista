@@ -204,7 +204,7 @@ The simulation clock is included in each decision's system prompt.
 | Email | Incoming messages, including self-addressed mail, replies and delivery reports. |
 | Chat | Incoming private messages after registration. Messages in a short burst share a preview. |
 | Payment | Incoming and outgoing wallet or card payments, failed outgoing payments, linked and unlinked cards. |
-| Shop | New sales, payment confirmations, cancellations, refunds, failed orders and available downloads. Buyers receive one reminder if an order stays pending for 15 simulated minutes after first observation. |
+| Shop | While signed in, residents receive sale, payment, cancellation, refund, failure and download updates. An unpaid order triggers one reminder 15 simulated minutes after creation. |
 | Bank | Banks email configured customers about new accounts and posted deposits or withdrawals, including card debits. |
 | Cloud | Incoming shares, permission changes and removed access. |
 | Stock | Partial and complete fills, cancellations, rejections, system purchases and deposit decisions after email verification. Rebuild the Stock API image for the activity endpoint. |
@@ -357,18 +357,18 @@ their mailbox address and `ShopDemoPass123!`; the administrator is `admin` /
 are imported by ShopService. Other residents discover products through
 `shop.catalog`; delivery contents are not injected into their prompt.
 
-Residents can create an unpaid order with `shop.order`, inspect its Payment
-link with `shop.checkout` and pay with `shop.pay`. Omit both `bank` and `card`
-for wallet balance or supply both for a linked card. Payment pays each seller
-directly and the shop independently verifies the receipt. `shop.orders` and `shop.sales`
-show buyer and seller views. `shop.downloads` and `shop.read_download` expose
-purchased digital content only after payment. Sellers can open stores and
-publish more products using `shop.open_store` and `shop.publish`.
+Residents can browse without signing in. The [Shop Skill](../../services/ShopService/app/skill/SKILL.md)
+uses separate Shop and Payment logins. Buyers create an unpaid order, review
+the total with `checkout`, then use `pay` to confirm a balance or linked-card
+payment. They can cancel unpaid orders. Paid text downloads appear under
+`downloads`. Only Carol's initial store has a receiving wallet. New sellers
+use `open_store`, `bind_wallet` and `publish` to start selling. Every listing
+requires a text download. Buyers keep access to revisions after a withdrawal.
 
 The observer shows actual tool arguments and payment results. **Verified sales**
 updates on the next dashboard refresh when a buyer's `shop.pay` returns a paid
-order; the seller does not need to call `shop.sales`. Buyer `shop.orders` results
-also update the panel. Repeated observations are deduplicated by checkout ID,
+order. The seller does not need to call `shop.sales`. Buyer `shop.orders` and
+`shop.order_details` also update the panel. Entries are grouped by shop and order number,
 and newly observed purchases appear first with their actual receiving stores.
 No per-Agent shop server or JSON order book is used. See
 [H23](../../examples/H23_shop_service/) for manual browser testing.
