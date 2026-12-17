@@ -14,9 +14,20 @@
         </q-list>
         <p class="text-h6">Total: {{ (session.amountMinor / 100).toFixed(2) }} {{ session.currency }}</p>
         <p>Status: {{ session.status }}</p>
-        <template v-if="session.status === 'paid'">
-          <q-banner class="bg-green-1">Payment completed. The recipients have received their payment.</q-banner>
-          <q-btn label="Return to merchant" color="primary" class="q-mt-md" :href="session.returnURL" />
+        <q-banner v-if="session.status === 'paid'" class="bg-green-1">
+          Payment completed. Your merchant may take a moment to confirm the order.
+        </q-banner>
+        <template v-else-if="session.status !== 'unpaid'">
+          <q-banner v-if="session.status === 'failed'" class="bg-red-1">
+            Payment failed. Check your receipt and contact the merchant.
+          </q-banner>
+          <q-banner v-else class="bg-amber-1">
+            <span v-if="session.status === 'debited'">The bank confirmed a debit. Wallet credit is pending.</span>
+            <span v-else-if="session.status === 'unknown'">Payment could not be confirmed.</span>
+            <span v-else>Payment is being checked.</span>
+            Check the status again later. Do not pay again.
+          </q-banner>
+          <q-btn label="Check payment status" color="primary" class="q-mt-md" :loading="busy" @click="refresh()" />
         </template>
         <q-form v-else-if="!token" @submit="login" class="q-gutter-md">
           <p>Sign in with your Payment account.</p>
@@ -31,7 +42,7 @@
           <q-btn type="submit" label="Confirm payment" color="primary" :loading="busy" :disable="!payer || busy" />
           <q-btn label="Bank cards" flat to="/bank-accounts" target="_blank" />
         </q-form>
-        <q-btn label="Return without another payment" flat class="q-mt-md" :href="session.returnURL" />
+        <q-btn label="Return to merchant" flat class="q-mt-md" :href="session.returnURL" />
       </template>
     </q-page>
   </q-page-container>
@@ -51,11 +62,16 @@ const accounts = ref<{ id: string; name: string }[]>([])
 const sources = ref(fundingOptions([]))
 const base = config.ACCOUNTING_URL + '/' + encodeURIComponent(String(route.params.code))
 const path = '/checkout/sessions/' + encodeURIComponent(String(route.params.id))
+class Rejection extends Error {}
+
 async function request(url: string, options: RequestInit = {}) {
-  const response = await fetch(url, { ...options, headers: { 'Content-Type': 'application/json',
+  const response = await fetch(url, { signal: AbortSignal.timeout(120000), ...options, headers: { 'Content-Type': 'application/json',
     ...(token.value ? { Authorization: 'Bearer ' + token.value } : {}), ...options.headers } })
   const body = await response.json()
-  if (!response.ok) throw new Error(body.errors?.[0]?.detail || body.message || 'Payment request failed')
+  if ([400, 401, 403, 422].includes(response.status)) {
+    throw new Rejection(body.errors?.[0]?.detail || body.message || 'Payment request declined')
+  }
+  if (!response.ok) throw new Error('Payment service unavailable')
   return body
 }
 async function login() {
@@ -76,16 +92,33 @@ async function login() {
   finally { busy.value = false }
 }
 async function pay() {
-  if (busy.value) return
+  if (busy.value || session.value?.status !== 'unpaid') return
   busy.value = true; error.value = ''
   try {
-    session.value = await request(base + path + '/pay', { method: 'POST', body: JSON.stringify({ payer: payer.value, source: source.value }) })
-    if (session.value?.status !== 'paid') error.value = session.value?.error || 'Payment is pending; retry to check the same payment.'
-  } catch (e) { error.value = e instanceof Error ? e.message : 'Payment failed' }
+    const receipt = await request(base + path + '/pay', { method: 'POST', body: JSON.stringify({ payer: payer.value, source: source.value }) })
+    if (!receipt?.status) throw new Error('Missing payment result')
+    session.value = receipt
+  } catch (e) {
+    if (e instanceof Rejection) error.value = e.message
+    else {
+      // A timeout can occur after a debit. Keep the payment form closed while checking the original session.
+      session.value.status = 'unknown'
+      await refresh()
+    }
+  }
+  finally { busy.value = false }
+}
+async function refresh() {
+  busy.value = true; error.value = ''
+  try {
+    const latest = await request(base + path)
+    if (!latest?.status) throw new Error('Checkout unavailable')
+    if (!session.value || latest.status !== 'unpaid') session.value = latest
+  }
+  catch (e) { error.value = e instanceof Error ? e.message : 'Checkout unavailable' }
   finally { busy.value = false }
 }
 onMounted(async () => {
-  try { session.value = await request(base + path) }
-  catch (e) { error.value = e instanceof Error ? e.message : 'Checkout unavailable' }
+  await refresh()
 })
 </script>

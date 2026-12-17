@@ -89,10 +89,10 @@ class BankBundle(ContainerBundle):
     def getURL(self):
         return 'http://' + (self._hostname or self.getAddress())
 
-    def registerAPIClient(self, client_id, redirect_uris):
+    def registerAPIClient(self, client_id, redirect_uris, *, read_card_balance=False):
         """Register a third-party API client, without linking any customer.
 
-        Customers authorize card access in the bank website.
+        Balance access requires an explicit request and the customer's consent.
         """
         if self._configured:
             raise RuntimeError('register API clients before compilation')
@@ -103,7 +103,8 @@ class BankBundle(ContainerBundle):
         if not uris or any(urlsplit(uri).scheme != 'http' or not urlsplit(uri).hostname
                            or any(c in uri for c in ',\n\r') for uri in uris):
             raise ValueError('API callbacks require HTTP URLs')
-        self._api_clients[client_id] = {'clientId': client_id, 'redirectURIs': uris}
+        self._api_clients[client_id] = {'clientId': client_id, 'redirectURIs': uris,
+                                        'readCardBalance': read_card_balance}
         return self
 
     def _credentials(self):
@@ -492,8 +493,7 @@ http {{
             clients = []
             for client_id, client in self._api_clients.items():
                 connection = self.getOpenBankingConnection(client_id)
-                clients.append({key: connection[key] for key in (
-                    'clientId', 'clientSecret', 'redirectURIs')})
+                clients.append({**client, 'clientSecret': connection['clientSecret']})
             (cfg / 'payment-clients.json').write_text(json.dumps(clients) + '\n')
             (cfg / 'payment-clients.json').chmod(0o600)
             bff['environment']['CONSUMER_PAYMENTS_CLIENTS_CONFIG'] = '/bank/payment-clients.json'

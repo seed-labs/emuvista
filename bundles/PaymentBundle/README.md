@@ -82,9 +82,10 @@ using its existing asset issuer, without debiting another wallet or prefunding
 an intermediary account. Receipts retain the actual payer wallet as business
 identity, bank transaction ID and ledger hash. A saved signed transaction is
 reused during recovery so another credit is not created after an uncertain reply.
-Incoming credits are visible on the Bank cards page and through payment receipt
-and history tools. A backend recovery loop resumes unfinished requests independently
-of agents; receipt queries remain read-only. Retrying uses the same ID and body.
+Incoming credits are visible on the Bank cards page and in `transactions`.
+If the response is lost, the Skill checks the original receipt once. If that
+check is inconclusive, it returns `unknown` and a receipt number. The backend
+continues checking unfinished bank payments even after the app closes.
 
 `configureApplication(role, environment=..., files=..., dependencies=...)`
 passes settings to a deployed application. Text files are mounted read-only under
@@ -154,19 +155,25 @@ recorded in [docker_images](../../docker_images/README.md) and its Dockerfiles.
 Before compilation, `payment.addUser(group_code, user)` adds an initial wallet
 to a configured community. The user fields are `name`, `email`, `password` and `balance`.
 
-Exports wallet balance/transfers, supported banks, linked cards, card-funded
-payments and payment receipts, plus native wallet transfer receipt/history queries. Card payments use a linked source ID and an
-idempotent operation UUID; only `completed` confirms success. The package's
-`client.py` provides payment API calls for composing authorization workflows.
-Bank customer login and consent remain in the bank package.
+`payment.getAgentTools()` provides the payment service origin. The
+[Payment Skill](tools/skills/payment/SKILL.md) discovers wallets and currencies
+from active memberships at runtime. The background receiver tracks these
+wallets independently of the interactive session.
 
-`payment.getAgentTools()` exports the package and private instance settings:
-the service origin and initialized groups' email-to-wallet mappings. AgentService
-stores these separately in `context.tool_config['payment']`. Personal
-`accounts.payment` contains the group and password, with an optional `instance`
-selector; the email defaults to the person's mailbox. Tools resolve account IDs
-and API endpoints themselves. The model supplies a recipient email and amount;
-service routing data never enters its persona or prompt.
+DSH residents use `login --email ADDRESS` with a password on standard input.
+The session is shared with checkout and card linking. `balance` reports
+wallet units and currency symbols. Use `--currency` or `--wallet` to select a wallet.
+
+`transfer` previews a wallet payment to a public contact email. Include both
+`--bank` and `--card` to pay by card. Use `link-card` with the full number
+after bank sign-in. Later, the last four digits suffice if unique at that bank.
+Check card balances in the bank app. Card payments stay within one community.
+
+Each eligible wallet has its own `confirm` command. The client rechecks the
+recipient and any exchange estimate at confirmation. `cancel` discards only
+the current preview. Use `transactions` to search payments across wallets
+and `receipt NUMBER` to check a result. Local numbers belong to one payment
+login on this device. Only `completed` confirms payment.
 
 ## Merchant checkout
 
@@ -182,11 +189,14 @@ and a merchant-authenticated receipt lookup at the same path with `/<id>`.
 A session fixes the order, recipients and amounts. Buyers open
 `/checkout/<group>/<id>` in the app, sign in and choose wallet balance or a
 linked card. `POST /<group>/checkout/sessions/<id>/pay` uses the buyer's JWT.
-The original transfer IDs are retained for retries. Multi-vendor sessions are
-confirmed only after every recipient payment completes; partial results stay
-pending for reconciliation. Shipping, fee distribution, refunds and
+Only an unpaid checkout can start a payment. Subsequent requests return the
+current status. Every 10 seconds the backend checks open orders against their
+original transfers. All recipients must be credited before an order is paid.
+Partial payments with missing receipts require manual reconciliation.
+Shipping, fee distribution, refunds and
 cross-currency merchant checkout are not included in this version.
 
-Notifications contain the checkout ID. Merchants independently retrieve and
-verify the receipt before completing their order; a browser redirect alone
-cannot confirm payment. Rebuild both customized payment images when upgrading.
+Merchants receive the checkout ID, independently verify the receipt and confirm
+their order with an HTTP success response containing `{"paid": true}`. Payment
+retries unacknowledged notifications without charging the buyer again.
+Rebuild both customized payment images when upgrading.

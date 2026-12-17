@@ -46,6 +46,11 @@
     "input_schema": {
       "type": "object",
       "properties": {
+        "card": {
+          "type": "string",
+          "pattern": "^[0-9]{16,19}$",
+          "description": "Full card number for a single-card consent check."
+        },
         "bank": {
           "type": "string",
           "minLength": 1,

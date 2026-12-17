@@ -25,29 +25,5 @@
       ],
       "additionalProperties": false
     }
-  },
-  {
-    "name": "world.link_card",
-    "handler": "handlers:link_card",
-    "description": "Link a card to your wallet after signing in to the bank. Choose a bank from payment.banks and a full card number from bank.cards. Returns a masked card and source ID for payment.card_payment.",
-    "input_schema": {
-      "type": "object",
-      "properties": {
-        "bank": {
-          "type": "string",
-          "minLength": 1
-        },
-        "cardNumber": {
-          "type": "string",
-          "minLength": 16,
-          "maxLength": 25
-        }
-      },
-      "required": [
-        "bank",
-        "cardNumber"
-      ],
-      "additionalProperties": false
-    }
   }
 ]

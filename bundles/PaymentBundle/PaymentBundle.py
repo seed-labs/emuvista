@@ -46,15 +46,10 @@ class PaymentBundle(ContainerBundle):
 
     def getAgentTools(self):
         """Export tools and this instance's private routing configuration."""
-        groups = (self._initial_configuration or {}).get('groups', [])
-        wallets = {group['code']: {user['email']: self.getInitialAccountId(group['code'], user['email'])
-                                   for user in group['users']}
-                   for group in groups}
         return {'name': 'payment', 'source': Path(__file__).parent / 'tools',
                 'notifications': {'entrypoint': 'notifications.mjs'},
                 'configuration': {self._name: {'name': self._name.replace('-', ' ').title(),
-                                               'url': self.getURL(), 'wallets': wallets,
-                                               'currencies': {g['code']: g['currency']['symbol'] for g in groups}}}}
+                                               'url': self.getURL()}}}
 
     def __init__(self, emulator=None, images=None, name='payment', resolver=None):
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,31}', name):

@@ -17,7 +17,7 @@ export async function orderChanges(previous, orders, sales, downloads, now, send
                 entry.pendingSince = before?.pendingSince ?? now;
                 entry.reminded = before?.reminded ?? false;
                 if (!entry.reminded && now - entry.pendingSince >= reminderDelay) {
-                    await send('awaiting_payment', row.id, label + ' is still awaiting payment.');
+                    await send('awaiting_payment', row.id, label + ' · Payment has not been confirmed. Check the order and your payment receipt.');
                     entry.reminded = true;
                 }
             }

@@ -1,4 +1,4 @@
-import { randomBytes, createHash } from 'node:crypto'
+import { randomBytes, createHash, createHmac, type KeyObject } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Prisma } from '@prisma/client'
 import type { CurrencyService } from '../controller'
@@ -32,6 +32,8 @@ interface Connection {
   expires: number
   active: boolean
   cardId: string
+  cardFingerprint: string
+  type: string
   maskedCard: string
   currency: string
 }
@@ -41,6 +43,7 @@ interface Link {
   redirectURI: string
   expires: number
   cardId: string
+  cardFingerprint: string
   currency: string
 }
 export interface BankIntent {
@@ -54,6 +57,7 @@ export interface BankIntent {
 interface Receipt extends BankIntent {
   status: string
   created: string
+  maskedCard: string
   bankTransactionId?: number
   bank?: string
   currency: string
@@ -70,7 +74,6 @@ interface BankCard {
   type: string
   maskedCard: string
   currency: string
-  availableBalanceMinor: number | null
 }
 interface CardConsent {
   consentId: string
@@ -158,6 +161,23 @@ export class BankFunding {
     })
   }
 
+  // Match full card numbers within a user's bank bindings without storing the numbers.
+  private cardFingerprint(key: KeyObject, bank: string, cardNumber: string) {
+    return createHmac('sha256', key)
+      .update(`card:${this.currency.model.code}:${this.ctx.userId}:${bank}:${cardNumber}`)
+      .digest('hex')
+  }
+
+  async resolve(bank: string, cardNumber: string) {
+    const fingerprint = this.cardFingerprint(await this.currency.keys.encryptionKey(), bank, cardNumber)
+    const matches = (await this.list<Connection>('connection:')).filter(connection =>
+      connection.active && connection.owner === this.ctx.userId && connection.bank === bank
+      && connection.cardFingerprint === fingerprint)
+    if (!matches.length) throw notFound('No linked card matches this bank and card number')
+    if (matches.length > 1) throw badRequest('Multiple linked cards match this bank and card number')
+    return { id: matches[0].id }
+  }
+
   async begin(bank: string, cardNumber: string, redirectURI: string) {
     const provider = this.provider(bank)
     if (!this.walletEmail) throw forbidden('A verified wallet email is required to bind a card')
@@ -173,9 +193,10 @@ export class BankFunding {
     if (existing) throw badRequest('This card is already linked')
     const state = randomBytes(32).toString('base64url')
     const verifier = randomBytes(32).toString('base64url')
-    const link: Link = { bank, verifier, redirectURI, expires: Date.now() + 600000,
-      cardId: consent.cardId, currency: consent.currency }
-    await this.set('link:' + state, { ...link, verifier: await encrypt(verifier, await this.currency.keys.encryptionKey()) })
+    const key = await this.currency.keys.encryptionKey()
+    const link: Link = { bank, verifier: await encrypt(verifier, key), redirectURI, expires: Date.now() + 600000,
+      cardId: consent.cardId, cardFingerprint: this.cardFingerprint(key, bank, cardNumber), currency: consent.currency }
+    await this.set('link:' + state, link)
     const url = new URL(provider.browserURL + '/api/v1/oauth2/authorize')
     url.search = new URLSearchParams({ response_type: 'code', client_id: provider.clientId,
       redirect_uri: redirectURI, scope: 'openbanking:cards.read openbanking:payments', state,
@@ -198,7 +219,8 @@ export class BankFunding {
     const id = createHash('sha256').update(link.bank + ':' + card.cardId).digest('hex').slice(0, 32)
     const connection: Connection = { id, owner: this.ctx.userId!, bank: link.bank,
       secret: await encrypt(JSON.stringify(tokens), key), expires: Date.now() + tokens.expires_in * 1000,
-      active: true, cardId: card.cardId, maskedCard: card.maskedCard, currency: card.currency }
+      active: true, cardId: card.cardId, cardFingerprint: link.cardFingerprint,
+      type: card.type, maskedCard: card.maskedCard, currency: card.currency }
     const record = JSON.parse(JSON.stringify(connection)) as Prisma.InputJsonValue
     try {
       const existing = await this.get<Connection>('connection:' + id)
@@ -260,16 +282,13 @@ export class BankFunding {
     const sources = []
     for (const connection of connections) {
       const provider = this.provider(connection.bank)
-      const item = { id: connection.id, connection: connection.id, bank: provider.id,
-        label: provider.name, maskedCard: connection.maskedCard,
-        currency: connection.currency, availableBalanceMinor: null as number | null, available: false }
+      const item = { id: connection.id, bank: provider.id, label: provider.name, type: connection.type,
+        maskedCard: connection.maskedCard, currency: connection.currency, available: false }
       try {
         const card = await this.bank<BankCard>(provider, '/openbanking/cards/current', {
           headers: { Authorization: 'Bearer ' + await this.access(connection) }
         })
         if (card.cardId !== connection.cardId || card.currency !== connection.currency) throw forbidden('Card changed')
-        item.label += ' · ' + card.type + ' card'
-        item.availableBalanceMinor = card.availableBalanceMinor ?? null
         item.available = true
       } catch { /* One unavailable bank must not hide other linked cards. */ }
       sources.push(item)
@@ -293,8 +312,9 @@ export class BankFunding {
   }
 
   private publicReceipt(receipt: Receipt) {
-    const { owner, payeeOwners, ledgerXdr, bankAttempted, ...result } = receipt
-    return result
+    const { owner, payeeOwners, ledgerXdr, bankAttempted, maskedCard, ...result } = receipt
+    return { ...result, bank: this.providers.find(provider => provider.id === receipt.bank)?.name,
+      maskedCard: owner === this.ctx.userId ? maskedCard : undefined }
   }
 
   async receipt(id: string) {
@@ -304,7 +324,7 @@ export class BankFunding {
     return this.publicReceipt(receipt)
   }
 
-  async history() {
+  async history(offset = 0, limit?: number) {
     const rows = await this.currency.db.value.findMany({ where: { tenantId: this.currency.model.code,
       key: { startsWith: 'bank:payment:' } } })
     const payments = []
@@ -313,7 +333,9 @@ export class BankFunding {
       if (receipt.owner !== this.ctx.userId && !receipt.payeeOwners.includes(this.ctx.userId!)) continue
       payments.push(this.publicReceipt(receipt))
     }
-    return { payments: payments.sort((a, b) => b.created.localeCompare(a.created)) }
+    payments.sort((a, b) => b.created.localeCompare(a.created) || a.id.localeCompare(b.id))
+    const end = limit ? offset + limit : payments.length
+    return { payments: payments.slice(offset, end), nextOffset: end < payments.length ? end : null }
   }
 
   private async payeeName(account: string): Promise<string> {
@@ -355,7 +377,7 @@ export class BankFunding {
       if (card.cardId !== connection!.cardId || card.currency !== provider.currency) throw forbidden('Card changed')
       receipt = { ...intent, status: 'pending', created: new Date().toISOString(), currency: provider.currency,
         owner: this.ctx.userId!, payeeOwners: payee.users?.map(user => user.id) ?? [],
-        payeeName: await this.payeeName(intent.payee), bank: provider.id }
+        payeeName: await this.payeeName(intent.payee), bank: provider.id, maskedCard: card.maskedCard }
       try {
         await this.currency.db.value.create({ data: { key: this.receiptKey(intent.id),
           value: JSON.parse(JSON.stringify(receipt)) as Prisma.InputJsonValue } })
@@ -381,14 +403,15 @@ export class BankFunding {
             ...(attempted ? {} : { body: JSON.stringify({ cardId: connection!.cardId, amount: amount.toFixed(2), currency: provider.currency,
               payeeId: intent.payee, payeeName: receipt.payeeName, description: intent.description }) })
           })
-        if (bank.status === 'declined') {
-          receipt.status = 'failed'; receipt.error = 'Bank declined the payment'
-          await this.saveReceipt(receipt); return this.publicReceipt(receipt)
-        }
-        if (bank.status !== 'completed' || !bank.transactionId || bank.id !== intent.id || bank.clientId !== provider.clientId
+        if (bank.id !== intent.id || bank.clientId !== provider.clientId
             || bank.currency !== provider.currency || !Big(bank.amount).eq(amount) || bank.payeeId !== intent.payee
             || bank.payeeName !== receipt.payeeName || bank.description !== intent.description
             || bank.platform !== process.env.APP_URL) throw badRequest('Bank has not confirmed the intended payment')
+        if (bank.status === 'declined' && !bank.transactionId) {
+          receipt.status = 'failed'; receipt.error = 'Bank declined the payment'
+          await this.saveReceipt(receipt); return this.publicReceipt(receipt)
+        }
+        if (bank.status !== 'completed' || !bank.transactionId) throw badRequest('Bank debit is not confirmed')
         receipt.bankTransactionId = bank.transactionId
         receipt.status = 'bank_debited'
         await this.saveReceipt(receipt)
@@ -406,7 +429,9 @@ export class BankFunding {
       delete receipt.error
     } catch (error) {
       receipt.status = 'needs_review'
-      receipt.error = 'Payment is pending reconciliation; retry the same payment ID. No second debit is issued.'
+      receipt.error = receipt.bankTransactionId
+        ? 'Bank debit confirmed. Wallet credit is being checked. Do not pay again.'
+        : 'Checking the original payment with the bank. Do not pay again.'
     }
     await this.saveReceipt(receipt)
     return this.publicReceipt(receipt)

@@ -130,7 +130,7 @@ class StockBundle(ContainerBundle):
         if len(client_id) > 80:
             raise ValueError("generated Bank API client ID is too long")
         callback = f"http://{self._hostname or self._address_for_tools()}:8447/bank-callback"
-        bank.registerAPIClient(client_id, [callback])
+        bank.registerAPIClient(client_id, [callback], read_card_balance=True)
         self._banks[alias] = (bank, client_id, callback)
         return self
 

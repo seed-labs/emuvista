@@ -24,6 +24,10 @@ def accounts(arguments, context):
 
 
 def cards(arguments, context):
+    if 'card' in arguments:
+        session = BankSession(configuration(context, arguments.get('bank')), context.identity)
+        session.connection()
+        return session.card_for_consent(arguments['card'])
     return read(context, 'cards', arguments.get('bank'))
 
 

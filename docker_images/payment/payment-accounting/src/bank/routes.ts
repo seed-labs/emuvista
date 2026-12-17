@@ -7,6 +7,9 @@ import { context } from '../utils/context'
 import { badRequest } from '../utils/error'
 import { BankFunding } from './funding'
 
+const card = z.object({ bank: z.string(), cardNumber: z.string().transform(value => value.replace(/[ -]/g, ''))
+  .pipe(z.string().regex(/^[0-9]{16,19}$/)) }).strict()
+
 const intent = z.object({ id: z.uuid(), source: z.string().regex(/^[a-f0-9]{32}$/), payer: z.uuid(), payee: z.uuid(),
   amountMinor: z.number().int().positive().max(100000000), description: z.string().trim().min(1).max(500) }).strict()
 
@@ -22,11 +25,21 @@ export function getRoutes(service: BaseService) {
       const payload = request.auth?.payload
       const email = payload?.email_verified === true && typeof payload.email === 'string' ? payload.email.toLowerCase() : undefined
       const funding = new BankFunding(currency, ctx, email)
-      response.json(await callback(funding, request.body))
+      response.json(await callback(funding, request.method === 'GET' ? request.query : request.body))
     })
   router.get('/:code/bank/providers', route(async funding => ({ banks: funding.banks() })))
   router.get('/:code/bank/sources', route(funding => funding.sources()))
-  router.get('/:code/bank/payments', route(funding => funding.history()))
+  router.post('/:code/bank/sources/resolve', route((funding, body) => {
+    const result = card.safeParse(body)
+    if (!result.success) throw badRequest('Bank and full card number are required')
+    return funding.resolve(result.data.bank, result.data.cardNumber)
+  }))
+  router.get('/:code/bank/payments', route((funding, query) => {
+    const page = z.object({ offset: z.coerce.number().int().nonnegative().optional(),
+      limit: z.coerce.number().int().min(1).max(200).optional() }).safeParse(query)
+    if (!page.success) throw badRequest('Use a nonnegative offset and a limit between 1 and 200')
+    return funding.history(page.data.offset, page.data.limit)
+  }))
   router.get('/:code/bank/payments/:id', asyncHandler(async (request, response) => {
     const currency = await service.getCurrencyController(request.params.code)
     await currency.users.checkUser(context(request))
@@ -34,7 +47,7 @@ export function getRoutes(service: BaseService) {
     response.json(await funding.receipt(request.params.id))
   }))
   router.post('/:code/bank/links', route((funding, body) => {
-    const result = z.object({ bank: z.string(), cardNumber: z.string().transform(value => value.replace(/[ -]/g, '')).pipe(z.string().regex(/^[0-9]{16,19}$/)), redirectURI: z.url() }).strict().safeParse(body)
+    const result = card.extend({ redirectURI: z.url() }).safeParse(body)
     if (!result.success) throw badRequest('Bank, card number and callback address are required')
     return funding.begin(result.data.bank, result.data.cardNumber, result.data.redirectURI)
   }))

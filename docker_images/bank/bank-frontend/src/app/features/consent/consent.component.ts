@@ -34,10 +34,11 @@ interface CardPreview {
   type: string;
   maskedCard: string;
   currency: string;
+  readCardBalance: boolean;
 }
 
 const SCOPE_LABEL_KEYS: Record<string, string> = {
-  'openbanking:cards.read': 'View this card and its balance',
+  'openbanking:cards.read': 'View this card’s type, last four digits and currency',
   'openbanking:accounts.read': 'consent.scope.accountsRead',
   'openbanking:payments': 'consent.scope.payments',
 };
@@ -159,6 +160,9 @@ export class ConsentComponent {
   }
 
   protected scopeLabelKey(scope: string): string {
+    if (scope === 'openbanking:cards.read' && this.card()?.readCardBalance) {
+      return 'View this card and its balance';
+    }
     return SCOPE_LABEL_KEYS[scope] ?? scope;
   }
 }

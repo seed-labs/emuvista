@@ -122,8 +122,6 @@ def prepare_tools(systems, framework, personas=None):
     world = ToolPackage('world', HERE / 'tools/world')
     tools = [world]
     if framework == 'langchain':
-        if 'payment' not in systems or not {'south-bank', 'north-bank'}.intersection(systems):
-            world.manifest = [tool for tool in world.manifest if tool['name'] != 'world.link_card']
         tools.extend([
             ToolPackage('network', ROOT / 'services/AgentService/tools/network'),
             ToolPackage('life', HERE / 'tools/life'),

@@ -118,7 +118,7 @@
   {
     "name": "shop.pay",
     "handler": "handlers:pay",
-    "description": "Pay your shop order through Payment and verify the result. Omit source for balance or use a linked card ID from payment.cards. Check shop.orders when the outcome is pending or unknown. If retrying is appropriate, keep the same order and source.",
+    "description": "Pay and verify a shop order. Supply both bank and card for a linked card, or omit both for wallet balance. For uncertain results check shop.orders before retrying with the same payment method.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -126,9 +126,14 @@
           "type": "integer",
           "minimum": 1
         },
-        "source": {
+        "bank": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Bank name as shown by payment.banks."
+        },
+        "card": {
+          "type": "string",
+          "description": "Last four digits as text, or the full card number if several cards match."
         }
       },
       "additionalProperties": false,

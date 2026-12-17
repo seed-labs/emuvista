@@ -69,7 +69,7 @@ def build_system_prompt(persona, clean, *, encode_template_braces=False, show_lo
         rendered.append(title + '\n' + text)
     if show_logins and accounts:
         def login(account):
-            fields = ('email', 'username', 'password', 'group', 'instance')
+            fields = ('email', 'username', 'password', 'instance')
             result = {key: account[key] for key in fields if key in account}
             if not result:
                 return {name: login(value) for name, value in account.items() if isinstance(value, dict)}

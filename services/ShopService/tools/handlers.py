@@ -15,7 +15,7 @@ def _request(context):
 def pay(arguments, context):
     context.tools.invoke('payment.banks', {}, source='checkout')
     from emuvista_tools_payment.client import connection
-    return shop.pay(arguments, _request(context), lambda: connection(context))
+    return shop.pay(arguments, _request(context), lambda group: connection(context, group=group))
 
 
 

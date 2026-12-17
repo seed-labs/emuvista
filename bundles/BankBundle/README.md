@@ -86,9 +86,10 @@ and payment. Existing configurations without cards retain basic banking. See
 The customer website shows card numbers on Summary, Savings and account
 detail pages, with a copy button. `GET /api/v1/cards` returns only the signed-in
 bank customer's cards and their account numbers, balances, status and expiry.
-Payment authorization APIs continue to expose masked card numbers. Account
-numbers and card numbers are separate identifiers; multiple cards may share one
-account.
+Card authorization exposes the last four digits. Payment can check card
+availability and initiate payments. Only partners registered with
+`read_card_balance=True`, such as Stock, can request a balance, and the
+customer must grant that permission. Multiple cards may share one account.
 
 ## Agent tools
 

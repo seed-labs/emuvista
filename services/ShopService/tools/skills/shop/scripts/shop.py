@@ -1,7 +1,9 @@
 #!/opt/emuvista-agent/venv/bin/python -I
 """Marketplace tools authenticate as the resident, never as the shop administrator."""
-from emuvista_agent.http import ServiceHTTPError, basic, request
 from functools import partial
+from http.client import HTTPException
+
+from emuvista_agent.http import ServiceHTTPError, basic, request
 from emuvista_agent.outcome import ToolOutcomeError
 from emuvista_agent.observation import Observation, command_arguments, device_settings
 
@@ -9,9 +11,7 @@ from emuvista_agent.observation import Observation, command_arguments, device_se
 PAYMENT_ERRORS = {
     'You cannot purchase from your own wallet': 'You cannot purchase from your own store.',
     'Payment balance is insufficient': 'Your wallet balance is insufficient.',
-    'This checkout already has a payment attempt; retry with the original source':
-        'This checkout already has a payment attempt. Check the order and use the original source.',
-    'Choose a wallet and payment source': 'Omit source for balance or use a linked card ID from payment.cards.',
+    'Choose a wallet and payment source': 'Use both bank and card for a linked card, or omit both for balance.',
 }
 
 
@@ -57,49 +57,73 @@ def checkout(arguments, shop):
     return shop(f'/orders/{int(arguments["order"])}/checkout', {})
 
 
+def checkout_status(payment, path, headers):
+    try:
+        session = request(payment, path, headers=headers)
+        return session if isinstance(session, dict) else {}
+    except (ServiceHTTPError, HTTPException, OSError):
+        return {}
+
+
 def pay(arguments, shop, payment_session):
+    if 'source' in arguments or ('card' in arguments) != ('bank' in arguments):
+        raise ToolOutcomeError('rejected', 'Specify both bank name and card ending, or omit both for wallet balance.',
+                               retryable=False)
     order_id = int(arguments['order'])
-    checkout = shop(f'/orders/{order_id}/checkout', {})
-    if checkout.get('status') == 'paid':
-        return orders({}, shop)
-    config, headers = payment_session()
-    if checkout['group'] != config['group']:
+    checkout_info = checkout(arguments, shop)
+    if checkout_info.get('status') == 'paid':
+        return {'status': 'paid', **orders({}, shop)}
+    config, headers = payment_session(group=checkout_info['group'])
+    if checkout_info['group'] != config['group']:
         raise ToolOutcomeError('rejected', 'Order currency community does not match your payment wallet.',
                                retryable=False, order=order_id)
     payment = {'url': config['accountingURL'], 'timeout': 120}
-    session_path = '/checkout/sessions/' + checkout['id']
-    session = request(payment, session_path, headers=headers)
-    if session.get('status') == 'paid':
-        receipt = session
-    else:
-        if any(item['payee'] == config['account'] for item in session.get('allocations', [])):
+    session_path = '/checkout/sessions/' + checkout_info['id']
+    receipt = checkout_status(payment, session_path, headers)
+    if receipt.get('status') == 'unpaid':
+        if any(item['payee'] == config['account'] for item in receipt['allocations']):
             raise ToolOutcomeError('rejected', 'You cannot purchase from your own store.',
                                    retryable=False, order=order_id)
+        source = 'balance'
+        if 'card' in arguments:
+            from emuvista_tools_payment.client import linked_card
+
+            source = linked_card(config, headers, arguments['bank'], arguments['card'])['id']
         try:
             receipt = request(payment, session_path + '/pay', method='POST', headers=headers,
-                              body={'payer': config['account'], 'source': arguments.get('source', 'balance')},
+                              body={'payer': config['account'], 'source': source},
                               read_error=True)
-        except (ServiceHTTPError, OSError) as error:
+        except (ServiceHTTPError, HTTPException, OSError) as error:
             reason = payment_reason(error.details) if isinstance(error, ServiceHTTPError) else None
             if reason:
                 raise ToolOutcomeError('rejected', reason, retryable=False, order=order_id) from None
-            raise ToolOutcomeError('unknown', 'Payment could not be confirmed. Check shop.orders before '
-                                   'retrying the same order and source.', retryable=False, order=order_id) from None
-    if receipt.get('status') != 'paid':
-        reason = payment_reason(receipt)
-        if reason:
-            raise ToolOutcomeError('rejected', reason, retryable=False, order=order_id)
-        raise ToolOutcomeError('pending', 'Payment is not confirmed yet. Check shop.orders for this order.',
-                               retryable=False, order=order_id)
+            receipt = None
+        # A lost response may follow a successful debit. Only read the original checkout.
+        if not isinstance(receipt, dict) or not receipt.get('status'):
+            receipt = checkout_status(payment, session_path, headers)
+
+    status = receipt.get('status')
+    if status != 'paid':
+        if status == 'failed':
+            hint = payment_reason(receipt) or 'Payment failed. Check your payment receipt and contact the shop.'
+        elif status == 'debited':
+            hint = 'The bank confirmed a debit. The order is awaiting payment confirmation. Do not pay again.'
+        elif status in ('pending', 'processing'):
+            status = 'processing'
+            hint = 'Payment is being checked. Wait for confirmation or check orders. Do not pay again.'
+        else:
+            status = 'unknown'
+            hint = 'Payment could not be confirmed. Check orders and your payment receipt. Do not pay again.'
+        return {'order': order_id, 'status': status, 'hint': hint}
+
     try:
         result = orders({}, shop)
-    except (ServiceHTTPError, OSError):
-        raise ToolOutcomeError('pending', 'Payment reports paid. Check shop.orders for shop confirmation.',
-                               retryable=False, order=order_id) from None
-    if not any(item['id'] == order_id and item.get('paid') is True for item in result['orders']):
-        raise ToolOutcomeError('pending', 'Payment reports paid. Check shop.orders for shop confirmation.',
-                               retryable=False, order=order_id)
-    return {'payment': receipt, 'orders': result['orders']}
+    except (ServiceHTTPError, HTTPException, OSError):
+        result = {}
+    if not any(item['id'] == order_id and item.get('paid') is True for item in result.get('orders', [])):
+        return {'order': order_id, 'status': 'paid',
+                'hint': 'Payment completed. Wait for the shop to confirm the order. Do not pay again.'}
+    return {'status': 'paid', 'payment': receipt, 'orders': result['orders']}
 
 
 def orders(arguments, shop):
@@ -142,13 +166,10 @@ def main():
         account = {key: arguments[key] for key in ('email', 'password')}
         shop = partial(shop_request, provider, account)
         if operation == 'pay':
-            from emuvista_tools_payment.client import login, wallet
+            from emuvista_tools_payment.client import PaymentSession
 
-            payment_account = arguments['wallet']
-            payments = settings['tool_config']['payment']
-            payment_provider = payments[payment_account.get('instance') or next(iter(payments))]
-            payment_config = wallet(payment_provider, payment_account)
-            result = pay(arguments, shop, lambda: login(payment_config))
+            payment = PaymentSession(settings, arguments.get('paymentInstance'))
+            result = pay(arguments, shop, partial(payment.connection, wallet=arguments.get('wallet')))
         else:
             result = COMMANDS[operation](arguments, shop)
     except Exception as error:

@@ -112,6 +112,13 @@ class BankSession:
     def get(self, path):
         return request(self.config, '/api/v1/' + path, opener=self.opener, headers=self.headers)
 
+    def card_for_consent(self, number):
+        """Only pass the selected card's authorization details to the requesting app."""
+        for card in self.get('cards'):
+            if card['number'] == number:
+                return {key: card[key] for key in ('cardId', 'type', 'currency', 'status')}
+        return None
+
     def apply(self, path, field, target, *, additional=False):
         """Keep the request ID across script runs until the bank confirms the application."""
         pending = self.directory / f'{field}-{target}'

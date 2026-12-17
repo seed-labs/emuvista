@@ -328,11 +328,24 @@ commands read one line from standard input. Each app keeps a separate session.
 Use `cards` to see full card numbers, types and linked accounts.
 Use `balance --card 0042` to check the balance by a unique card ending.
 LangChain uses `bank.login`, `bank.verify_email` and `bank.cards` with a bank alias.
-To bind a card, choose a bank from `payment.banks` and use `world.link_card`.
-No cards are prebound. `payment.cards` lists linked source IDs; `payment.card_payment`
-pays from a chosen source while `payment.transfer` uses wallet balance.
-`payment.card_payments` checks receipts, including uncertain outcomes. Only
-`completed` confirms a card payment; reuse the same operation UUID for retries.
+
+DSH residents sign in to Payment once using `login --email ADDRESS` and a
+password on standard input. `balance` lists wallets and currencies. The shop
+reuses this session. No cards are prebound. Sign in to the bank, then run
+these commands in the Payment Skill using the bank name and your card number.
+
+```sh
+scripts/payment.py banks
+scripts/payment.py link-card --bank "South Bank" --card 9900010000000019
+scripts/payment.py cards
+```
+
+`transfer` previews a wallet payment by default. Add `--bank "South Bank" --card 0019`
+to use a linked card. Use the full number if the ending is ambiguous.
+Check the recipient, currency, amount and any exchange estimate before running
+the matching `confirm` command. Use `cancel` to discard the preview.
+Only `completed` confirms payment. For uncertain outcomes, check the same
+`receipt NUMBER` or look up the payment with `transactions` before paying again.
 Card funding currently supports matching USD accounts.
 
 ## Marketplace
@@ -345,9 +358,9 @@ are imported by ShopService. Other residents discover products through
 `shop.catalog`; delivery contents are not injected into their prompt.
 
 Residents can create an unpaid order with `shop.order`, inspect its Payment
-link with `shop.checkout` and pay with `shop.pay`. Omit `source` for balance or
-select a bound card ID from `payment.cards`. Payment directly pays each seller;
-the shop independently verifies the receipt. `shop.orders` and `shop.sales`
+link with `shop.checkout` and pay with `shop.pay`. Omit both `bank` and `card`
+for wallet balance or supply both for a linked card. Payment pays each seller
+directly and the shop independently verifies the receipt. `shop.orders` and `shop.sales`
 show buyer and seller views. `shop.downloads` and `shop.read_download` expose
 purchased digital content only after payment. Sellers can open stores and
 publish more products using `shop.open_store` and `shop.publish`.
