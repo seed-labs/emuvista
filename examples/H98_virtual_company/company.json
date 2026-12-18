@@ -1,6 +1,6 @@
 {
   "company": {
-    "name": "蚂蚁集团（业务仿真）",
+    "name": "蚂蚁集团",
     "abbreviation": "ANT",
     "country": "China",
     "currency": "CNY",
@@ -11,13 +11,14 @@
     "人力资源",
     "财务运营"
   ],
+  "onboardingPassword": "Tide-7Lilac!Stone",
   "employees": [
     {
       "id": "EMP0001",
       "firstName": "Alice",
       "lastName": "Chen",
       "email": "alice@company.com",
-      "password": "EmployeeDemo123!",
+      "password": "b37a5db07a7e7cf8743b9852",
       "department": "支付宝开放平台",
       "dateOfBirth": "1990-01-15",
       "dateOfJoining": "2020-01-01",
@@ -39,7 +40,7 @@
       "firstName": "Bob",
       "lastName": "Li",
       "email": "bob@company.com",
-      "password": "EmployeeDemo123!",
+      "password": "fab31e7765e180131adc1057",
       "department": "支付宝开放平台",
       "reportsTo": "EMP0001",
       "dateOfBirth": "1995-06-10",
@@ -54,7 +55,7 @@
       "firstName": "Carol",
       "lastName": "Wang",
       "email": "carol@company.com",
-      "password": "EmployeeDemo123!",
+      "password": "39b09f2d76430940da1550f7",
       "department": "财务运营",
       "dateOfBirth": "1992-03-20",
       "dateOfJoining": "2020-01-01",
@@ -76,8 +77,8 @@
   },
   "business": {
     "project": "支付宝开放平台 · 湖畔茶铺小程序接入",
-    "supplier": "云栖办公设备（模拟供应商）",
-    "customer": "湖畔茶铺（模拟商户）",
+    "supplier": "云栖办公设备",
+    "customer": "湖畔茶铺",
     "item": {
       "code": "COMPANY-LAPTOP",
       "name": "研发办公笔记本",

@@ -112,7 +112,7 @@ def public_workflow():
         flush=True,
     )
 
-    grant('仿真卡关联', buyer.state()['cards'][0])
+    grant('银行卡关联', buyer.state()['cards'][0])
 
     def card():
         return next(c['balance'] for c in bank('查询')['cards'] if c['product'] == 'CARD')
@@ -161,7 +161,7 @@ def public_workflow():
         title='公告验收' + fresh,
         kind='article',
         assignee='emp0001',
-        details={'栏目': '公告', '正文': '演示门店活动'},
+        details={'栏目': '公告', '正文': '门店会员日活动'},
     )['id']
     for step, visible in [('发布', True), ('下架', False)]:
         advance(manager, announcement, step)
@@ -265,7 +265,7 @@ def public_workflow():
     advance(manager, task['id'], '批准')
     life(buyer, '领取赔款', parent=claim)
     print('PASS: utilities, mobile, transport, cross-border, bookings, energy, credit and claim', flush=True)
-    grant('仿真卡关联', buyer.state()['cards'][1])
+    grant('银行卡关联', buyer.state()['cards'][1])
     bank('境外卡消费', amount=720, shop='tea')
     bank('转账到银行卡', amount=100, recipient='yu')
     bank('信用卡还款', amount=100)
@@ -346,7 +346,7 @@ def onboard(hr, create, row, job, company, offer):
         designation=job['designation'],
         activities=[
             {
-                'activity_name': '核对仿真档案',
+                'activity_name': '核对入职档案',
                 'required_for_employee_creation': 1,
                 'user': 'alice@company.com',
                 'duration': 1,
@@ -381,7 +381,7 @@ def onboard(hr, create, row, job, company, offer):
     )
     hr.request('/api/resource/Employee', employee)
     assert get('Employee Onboarding', onboarding['name'])['employee'] == account
-    admin = Employee('Administrator', 'ERPAdminDemo123!')
+    admin = Employee('Administrator')
     admin.request(
         '/api/method/erpnext.setup.doctype.employee.employee.create_user', dict(employee=account, email=email)
     )

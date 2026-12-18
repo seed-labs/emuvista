@@ -51,7 +51,7 @@ function AmountForm({ run, busy, kind, item, data, close }) {
       )}
       {kind === 'cash' && (
         <>
-          {personal && <p>使用已生效的云城银行仿真储蓄卡</p>}
+          {personal && <p>使用已生效的云城银行储蓄卡</p>}
           <Form.Item name="direction" label="业务类型">
             <Select options={(personal ? ['充值', '提现'] : ['提现']).map((value) => ({ value }))} />
           </Form.Item>
@@ -88,7 +88,7 @@ function History({ data, run, busy }) {
         {row.payment && <small>账本流水 {row.payment}</small>}
         {['fee', 'invoice'].includes(row.kind) && row.status === '已开票' && (
           <Typography.Paragraph copyable>
-            仿真电子发票 FP-{row.id}　{row.details.发票抬头}　¥{money(row.details.金额)}　消费流水{' '}
+            站内开票记录 FP-{row.id}　{row.details.发票抬头}　¥{money(row.details.金额)}　消费流水{' '}
             {row.details.原交易}
           </Typography.Paragraph>
         )}
@@ -99,7 +99,7 @@ function History({ data, run, busy }) {
               ? '申诉并申请恢复'
               : row.status === '待审批'
                 ? '撤回申请'
-                : row.details.类型 === '仿真卡关联'
+                : row.details.类型 === '银行卡关联'
                   ? '解除绑定'
                   : '撤销授权'}
           </Button>
@@ -153,9 +153,9 @@ export function Requests(props) {
       children: (
         <>
           <p>
-            {data.names[data.actor]} · 仿真实名已认证 · {data.frozen ? '已暂停交易' : '正常'}
+            {data.names[data.actor]} · 个人账户 · {data.frozen ? '已暂停交易' : '正常'}
           </p>
-          {grant('仿真卡关联', data.cards)}
+          {grant('银行卡关联', data.cards)}
           {grant('扣款协议', data.mandates)}
           {grant('第三方授权', [
             data.credit,

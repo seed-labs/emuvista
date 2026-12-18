@@ -9,7 +9,7 @@ export function PaymentCode({ data, run, busy, refresh }) {
   return (
     <>
       <h2>{personal ? '付款码' : '门店收银台'}</h2>
-      <p>仅支持仿真账户。收银员录入付款码并发起收款后，仍需顾客在钱包中确认。</p>
+      <p>收银员录入付款码并发起收款后，仍需顾客在钱包中确认。</p>
       {personal ? (
         <>
           {!code && (
@@ -55,7 +55,7 @@ export function PaymentCode({ data, run, busy, refresh }) {
               })
             }
           >
-            <Form.Item label="仿真付款码" name="code" rules={[{ required: true }]}>
+            <Form.Item label="付款码" name="code" rules={[{ required: true }]}>
               <Input maxLength={32} />
             </Form.Item>
             <Form.Item label="收款金额" name="amount" rules={[{ required: true }]}>

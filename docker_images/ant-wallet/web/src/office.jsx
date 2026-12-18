@@ -51,7 +51,7 @@ function Reports({data,table}) {
         options={[...new Set(raw.map(r=>r.merchant).filter(Boolean))].map(value=>({value,label:value}))}/>}</Space>
     <div className="reportTotals">{Object.entries(stats).map(([title,value])=><Statistic key={title} title={title} value={value}/>)}</div>
     {table(rows,tx?[col('日期','day'),col('业务','kind',k=>kinds[k]),col('商户','merchant'),col('金额','amount',money),col('状态','status',v=><Status value={v}/>),
-      col('交易编号','id'),col('核对批次','batch'),col('回单','receipt',(v,r)=>v&&<Button type="link" onClick={()=>Modal.info({title:'电子回单 · 仿真记录',width:500,
+      col('交易编号','id'),col('核对批次','batch'),col('回单','receipt',(v,r)=>v&&<Button type="link" onClick={()=>Modal.info({title:'电子回单',width:500,
         content:<Descriptions column={1} items={Object.entries({'流水':r.id,'时间':when(r.created),'借方':party(data.options.wallet||{},r.payer),'贷方':party(data.options.wallet||{},r.payee),'金额':money(r.amount),'账本结果':r.receipt})
         .map(([label,children])=>({key:label,label,children}))}/>})}>查看</Button>)]
       :area==='cases'?[col('日期','day'),col('工单','id'),col('类型','category'),col('关联交易','payment'),col('处理人','agent'),col('状态','status',tag)]
@@ -64,7 +64,7 @@ export default function Office(){
   const [section,select]=useState(location.hash.slice(1)||'home');
   const [search,filter]=useState(''), [modal,open]=useState(null), [folder,switchFolder]=useState('in');
   useEffect(()=>{
-    document.title='员工工作台 · 蚂蚁集团业务仿真';
+    document.title='员工工作台';
     const change=()=>{select(location.hash.slice(1)||'home');filter('');open(null);refresh()};
     window.addEventListener('hashchange',change);
     return ()=>window.removeEventListener('hashchange',change);
@@ -169,7 +169,7 @@ export default function Office(){
     }
   }
   const available=section==='mine'||labels[section];
-  return <main className="desk office"><header><div className="brand"><AppstoreFilled/>员工工作台<small>蚂蚁集团业务仿真</small></div>
+  return <main className="desk office"><header><div className="brand"><AppstoreFilled/>员工工作台</div>
     <Space wrap><a href="http://portal.alipay.com/">员工门户</a>
       {roles.some(k=>['support','application','merchant','risk','reconcile','refund'].includes(k))&&<a href="/">业务运营中心</a>}
       <Tag>{name(actor)}</Tag><Button icon={<ReloadOutlined/>} onClick={refresh}>刷新</Button><StaffActions actor={data.actor}/></Space></header>
@@ -178,7 +178,7 @@ export default function Office(){
       <div className="content">{notice}<div className="sectionHeading"><h1>{section==='mine'?'我的申请':labels[section]||'岗位权限'}</h1>
         <Input.Search allowClear value={search} onChange={e=>filter(e.target.value)} placeholder="按标题、工号或状态查找"/></div>
         {available?page():<Alert type="info" message="此岗位尚未开通该功能，可从工作台提交权限申请。"/>}
-        <footer>内部业务仿真 · 仅使用仿真数据 · 北京时间</footer>
+        <footer>北京时间</footer>
       </div></div>
     <Modal title={modal?.title} open={!!modal} onCancel={close} footer={null} destroyOnHidden>
       {modal&&<Form layout="vertical" onFinish={modal.submit} initialValues={modal.initial}>

@@ -31,7 +31,7 @@ function Order({ row, life, actor, send, busy, names }) {
         {names[row.actor]} · {names[item] || item}
         {row.decision ? ' · 审批结果 ' + row.decision : ''}
       </p>
-      {row.income !== undefined && <p>仿真累计收益 ¥{money(row.income)}</p>}
+      {row.income !== undefined && <p>累计收益 ¥{money(row.income)}</p>}
       <small>
         {when(row.created)}　{id}
       </small>
@@ -108,7 +108,7 @@ export function Life({ data, run, busy, refresh, initial }) {
   const code = (item, title) => (
     <Space direction="vertical" align="center">
       <QRCode value={'emuvista://demo/' + actor + '/' + item} size={104} />
-      <small>{title} · 仿真码</small>
+      <small>{title} · 服务码</small>
     </Space>
   );
   const groups = Object.entries(life.catalog).map(([key, services]) => ({
@@ -122,7 +122,7 @@ export function Life({ data, run, busy, refresh, initial }) {
               {code('civic', '市民证')}
               {code('health', '医保码')}
             </Space>
-            <p>挂号后请在订单中缴费或退号。仿真门诊费用 ¥15.00。</p>
+            <p>挂号后请在订单中缴费或退号。门诊费用 ¥15.00。</p>
           </Card>
         )}
         {key === '交通出行' && (
@@ -206,7 +206,7 @@ export function Life({ data, run, busy, refresh, initial }) {
       children: (
         <>
           <p>
-            仿真产品按持有整日结算，余额宝每日万分之一，稳健组合每日万分之二。转入请选申购，转出请选赎回。
+            收益按持有整日结算，余额宝每日万分之一，稳健组合每日万分之二。转入请选申购，转出请选赎回。
           </p>
           <Amount label="申购" items={life.products.map((value) => ({ value }))} {...{ send, busy }} />
           <h3>我的持仓</h3>

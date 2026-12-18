@@ -76,7 +76,9 @@ class WorkChatBundle(ContainerBundle):
         root = Path(self._name) / 'config'
         root.mkdir(parents=True)
         (root / 'initialize.py').write_text(Path(__file__).with_name('initialize.py').read_text())
-        (root / 'company.json').write_text(json.dumps(self._configuration, indent=2))
+        configuration = dict(self._configuration)
+        admin_password = configuration.pop('adminPassword', 'WorkChatAdminDemo123!')
+        (root / 'company.json').write_text(json.dumps(configuration, indent=2))
         secret_path = root / 'secrets'
         secret_path.mkdir()
         state = company.state_directory(self._name, self._state_path,
@@ -146,6 +148,7 @@ class WorkChatBundle(ContainerBundle):
                                       f'./{self._name}/config/secrets:/run/secrets:ro'],
                              ulimits={'nofile': {'soft': 1000000, 'hard': 1048576}})
                 if role == 'initialize':
+                    value['environment'] = {**value['environment'], 'CHAT_ADMIN_PASSWORD': admin_password}
                     value['volumes'].append(f'{self._certificates}:/chat-certificates')
                     value['command'] = ['bash', '-ec',
                         '/sbin/entrypoint.sh app:init; '

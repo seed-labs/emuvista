@@ -14,6 +14,7 @@ from uuid import uuid4
 
 
 ACCOUNTS = {}
+EMPLOYEE_PASSWORDS = {}
 SITES = {
     'personal': 'http://wallet.alipay.com/',
     'store': 'http://www.alipay.com/merchant/console/',
@@ -47,7 +48,7 @@ class Session:
         with self.browser.open(self.url, timeout=20) as response:
             login.feed(response.read().decode())
         assert urlsplit(login.action).netloc == 'sso.alipay.com'
-        form = urlencode({'username': account, 'password': 'EmployeeDemo123!', 'credentialId': ''}).encode()
+        form = urlencode({'username': account, 'password': EMPLOYEE_PASSWORDS[account], 'credentialId': ''}).encode()
         with self.browser.open(Request(login.action, data=form), timeout=20) as response:
             assert response.geturl() == self.url
         assert self.state()['actor'] == account.lower()
@@ -108,7 +109,7 @@ def risk_workflow(operator, buyer, support):
     support.act('risk', 403, id=risk['id'], approve=True)
     assert operator.act('risk', id=risk['id'], approve=False)['status'] == 'declined'
     assert buyer.state()['balance'] == before[0]
-    operator.act('freeze', account='yu', reason='演示风控复核')
+    operator.act('freeze', account='yu', reason='交易风控复核')
     try:
         assert peer.state()['frozen']
         buyer.act('pay', 409, id=str(uuid4()), **order)
@@ -161,13 +162,13 @@ def office_workflow(manager, finance, employee, buyer, ticket, sale):
 
     release = create(manager, 'release', 'emp0001', {
         '应用': '商家目录', '需求编号': 'SHOP-TEST', '代码仓库': 'merchant/catalog',
-        '提交版本': str(uuid4())[:8], '变更说明': '演示版本流转和回退'})
+        '提交版本': str(uuid4())[:8], '变更说明': '更新目录查询与回退说明'})
     for status, step in [('待评审', '同意'), ('待构建', '记录构建'), ('待测试', '测试通过'),
                          ('待发布', '发布'), ('已发布', '回退')]:
         advance(manager, release, status, step)
-    asset = create(employee, 'asset', 'emp0001', {'资产编号': str(uuid4())[:8], '设备': '演示电脑'})
+    asset = create(employee, 'asset', 'emp0001', {'资产编号': str(uuid4())[:8], '设备': '办公电脑'})
     advance(manager, asset, '待发放', '发放')
-    repair = create(employee, 'request', 'emp0001', {'类型': '故障报修', '说明': '演示电脑外接显示器无法显示'})
+    repair = create(employee, 'request', 'emp0001', {'类型': '故障报修', '说明': '办公电脑外接显示器无法显示'})
     advance(manager, repair, '已受理', '确认')
     advance(manager, repair, '办理中', '办结')
     advance(manager, asset, '使用中', '归还')
@@ -195,7 +196,7 @@ def office_workflow(manager, finance, employee, buyer, ticket, sale):
     manager.act('office/assign', id=ticket, agent='emp0002', category='交易争议', note='请核对流水')
     assert any(r['id'] == ticket and r['agent'] == 'emp0002' for r in state(employee)['tickets'])
     print('PASS: private mail, meeting responses, role grant/revocation and support assignment', flush=True)
-    campaign = create(manager, 'campaign', 'emp0001', {'类型': '积分', '发放总量': 3, '活动规则': '仿真测试'})
+    campaign = create(manager, 'campaign', 'emp0001', {'类型': '积分', '发放总量': 3, '活动规则': '每个会员账户限领一次'})
     advance(manager, campaign, '草稿', '发布')
     award = create(manager, 'award', 'emp0001', {'活动': str(campaign), '客户': 'lin', '份数': 3})
     advance(manager, award, '已发放', '核销')
@@ -204,13 +205,13 @@ def office_workflow(manager, finance, employee, buyer, ticket, sale):
     assert manager.act('office/sandbox')['stores'] == buyer.state()['shops']
     print('PASS: campaign issuance, redemption, reports and sandbox', flush=True)
     service = create(manager, 'catalog', 'emp0001',
-                     {'机构': '仿真交通公司', '分类': '交通出行', '授权事项': '查询乘车记录'})
+                     {'机构': '云城交通', '分类': '交通出行', '授权事项': '查询乘车记录'})
     advance(manager, service, '草稿', '发布')
     agreement = create(finance, 'account', 'emp0003',
-                       {'客户': 'yu', '机构': '仿真交通公司', '类型': '第三方授权', '业务编号': 'DEMO-1'})
+                       {'客户': 'yu', '机构': '云城交通', '类型': '第三方授权', '业务编号': 'BUS-001'})
     advance(finance, agreement, '待审批', '批准')
     order = create(employee, 'external', 'emp0002',
-                   {'服务': str(service), '客户': 'yu', '授权单号': 'DEMO-1', '办理事项': '行程查询'})
+                   {'服务': str(service), '客户': 'yu', '授权单号': 'BUS-001', '办理事项': '行程查询'})
     advance(employee, order, '已受理', '确认')
     advance(employee, order, '办理中', '办结')
     advance(finance, agreement, '生效', '撤销')
@@ -279,6 +280,7 @@ def check_hosts():
 
 
 if __name__ == '__main__':
+    EMPLOYEE_PASSWORDS.update(json.loads(sys.stdin.readline()))
     check_hosts()
     ACCOUNTS.update(json.load(sys.stdin))
     main()

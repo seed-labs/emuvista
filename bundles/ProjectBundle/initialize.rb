@@ -13,7 +13,7 @@ source.account_password = directory.fetch('password')
 source.save!
 Setting.api_tokens_enabled = true
 admin = User.find_by!(login: 'admin')
-admin.password = 'ProjectAdminDemo123!'
+admin.password = ENV.fetch('OPENPROJECT_SEED__ADMIN__USER__PASSWORD')
 admin.password_confirmation = admin.password
 admin.force_password_change = false
 admin.ldap_auth_source = source

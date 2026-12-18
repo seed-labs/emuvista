@@ -251,6 +251,20 @@ def main():
     frappe.connect()
     frappe.set_user('Administrator')
     try:
+        # A company's document name is also the link used in posted transactions.
+        # Keep the original key on sites provisioned with the older seed names.
+        name = configuration['company']['name']
+        previous = name + '（业务仿真）'
+        if not frappe.db.exists('Company', name) and frappe.db.exists('Company', previous):
+            configuration['company']['name'] = previous
+        business = configuration.get('business', {})
+        for kind, field, suffix in [('Supplier', 'supplier', '（模拟供应商）'),
+                                    ('Customer', 'customer', '（模拟商户）')]:
+            label = business.get(field)
+            if label and not frappe.db.exists(kind, {field + '_name': label}):
+                prior = frappe.db.get_value(kind, {field + '_name': label + suffix}, 'name')
+                if prior:
+                    frappe.db.set_value(kind, prior, field + '_name', label)
         if not marker.exists():
             company, departments = configure_company(configuration)
             configure_identity()

@@ -32,7 +32,7 @@ def openings(hr):
 def apply(ops, hr, visitor, body):
     job = field(body, 'opening')
     profile = field(body, 'profile')
-    require(profile in PROFILES, '请选择仿真简历', 400)
+    require(profile in PROFILES, '请选择候选人简历', 400)
     row = next((item for item in openings(hr) if item['name'] == job), None)
     require(row, '该岗位已停止招聘')
     # A retry after an ambiguous HRMS response must reuse the same applicant.
@@ -62,7 +62,7 @@ def apply(ops, hr, visitor, body):
         )
     )
     ops.db.execute('UPDATE applications SET applicant=? WHERE email=?', (applicant['name'], saved['email']))
-    ops.event('recruitment', '收到仿真简历', job)
+    ops.event('recruitment', '收到候选人简历', job)
     for user in ops.cfg.get('recruiters', []):
         if not ops.office or user not in ops.office.directory():
             continue

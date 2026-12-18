@@ -31,7 +31,7 @@ function Careers({ data, run, busy }) {
         <>
           <Flex wrap gap="middle" align="center">
             <Select
-              aria-label="仿真简历"
+              aria-label="候选人简历"
               value={profile}
               onChange={choose}
               style={{ minWidth: 150 }}
@@ -113,7 +113,7 @@ function Visitor() {
         body
           ? {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-H98-Action': '1' },
+              headers: { 'Content-Type': 'application/json', 'X-Portal-Action': '1' },
               body: JSON.stringify(body),
             }
           : { cache: 'no-store' },

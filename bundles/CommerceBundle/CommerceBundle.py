@@ -10,7 +10,6 @@ from seedemu.containerBundle.ContainerBundle import PreparedContainer
 
 from bundles import company
 from bundles.IdentityBundle.gateway import apache_configuration
-from bundles.ERPBundle.ERPBundle import ADMIN_PASSWORD
 
 
 class CommerceBundle(ContainerBundle):
@@ -60,7 +59,7 @@ class CommerceBundle(ContainerBundle):
             'employees': cfg['employees'], 'services': cfg['services'], 'directory_key': self._directory_key,
             'starter_tasks': cfg.get('starter_tasks', []), 'recruiters': cfg.get('recruiters', []),
             'helpdesk': self._helpdesk.getServiceConnection(),
-            'erp': {'url': self._erp.getURL(), 'password': ADMIN_PASSWORD},
+            'erp': {'url': self._erp.getURL(), 'password': self._erp.getAdminPassword()},
             'chat': {k: chat[k] for k in ('url', 'email', 'api_key')},
             'audit': cfg['audit'],
         }

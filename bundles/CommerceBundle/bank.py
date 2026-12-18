@@ -36,10 +36,10 @@ class Bank:
             index = json.loads(path.read_text())
             if index.get('complete'):
                 return index
-        raise Unavailable('仿真银行正在初始化')
+        raise Unavailable('银行服务正在初始化')
 
     def api(self, path, body=None, key=None):
-        require(self.config, '仿真银行未配置', 503)
+        require(self.config, '银行服务未配置', 503)
         headers = {
             'Authorization': basic(self.config['coreUsername'], self.config['corePassword']),
             'Fineract-Platform-TenantId': 'default',
@@ -87,7 +87,7 @@ class Bank:
             or not self.many('SELECT 1 FROM customer_requests WHERE task=?', tid)
         ):
             return
-        require(self.office.intake.active(actor, '仿真卡关联', CARDS[0]), '原绑卡已撤销，请退回申请')
+        require(self.office.intake.active(actor, '银行卡关联', CARDS[0]), '原绑卡已撤销，请退回申请')
         if direction == '充值':
             require(self.savings(actor, 'CARD') >= amount, '储蓄卡余额不足，请退回申请')
 
@@ -128,7 +128,7 @@ class Bank:
         cards = []
         for product, label in ACCOUNTS.items():
             if product != 'BANK' and not self.office.intake.active(
-                actor, '仿真卡关联', CARDS[product == 'INTL']
+                actor, '银行卡关联', CARDS[product == 'INTL']
             ):
                 continue
             cards.append(
@@ -279,10 +279,10 @@ class Bank:
                 require(
                     body.get('recipient')
                     in [k for k, w in self.ops.wallets.items() if w['type'] == 'personal'],
-                    '请选择仿真收款账户',
+                    '请选择收款账户',
                 )
             if action == '境外卡消费':
-                require(self.office.intake.active(actor, '仿真卡关联', CARDS[1]), '请先绑定仿真境外卡')
+                require(self.office.intake.active(actor, '银行卡关联', CARDS[1]), '请先绑定境外卡')
                 self.ops.require_checkout(field(body, 'shop'), '门店')
                 require((amount * 100 + 719) // 720 <= self.savings(actor, 'INTL'), '境外卡余额不足')
             require(not self.many('SELECT 1 FROM payments WHERE id=?', ref), '流水号已使用')

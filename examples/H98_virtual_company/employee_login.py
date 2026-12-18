@@ -4,7 +4,9 @@ from html.parser import HTMLParser
 from http.cookiejar import CookieJar
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPCookieProcessor, Request, build_opener
+import json
 import socket
+import sys
 
 
 class LoginForm(HTMLParser):
@@ -32,11 +34,12 @@ def main():
     form = LoginForm()
     form.feed(visit(portal + '/'))
     assert urlsplit(form.action).hostname == 'sso.alipay.com'
-    data = urlencode(dict(username='EMP0001', password='EmployeeDemo123!', credentialId='')).encode()
+    password = json.loads(sys.stdin.readline())['EMP0001']
+    data = urlencode(dict(username='EMP0001', password=password, credentialId='')).encode()
     with browser.open(Request(form.action, data=data), timeout=25) as response:
         assert response.geturl() == portal + '/'
         page = response.read().decode()
-    assert '蚂蚁集团员工门户' in page and '/realms/company/account/' not in page
+    assert '<h1>员工门户</h1>' in page and '/realms/company/account/' not in page
     visit(ops + '/office')
     assert visit(ops + '/staff/me') == 'emp0001'
     assert '已退出本系统' in visit(ops + '/staff/logout?office=1', True)

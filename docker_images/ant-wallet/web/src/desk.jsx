@@ -127,7 +127,7 @@ function Desk() {
         <div className="sectionHeading"><h1>{sections.find(s=>s[0]===section)?.[1]}</h1>
           <Input.Search allowClear placeholder="搜索编号、状态或姓名" value={filter} onChange={e=>search(e.target.value)}/></div>
         {page() || <Alert type="info" message="此功能需要对应岗位权限"/>}
-        <footer>业务仿真 · 北京时间 · 金额以模拟人民币计</footer>
+        <footer>时间为北京时间，金额单位为元</footer>
       </div>
     </div>
     <Modal title={modal?.title} open={!!modal} onCancel={close} footer={null} destroyOnHidden>

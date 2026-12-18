@@ -14,7 +14,7 @@ def install_vpn(gateway, employee, *, endpoint, network, office_services):
             subprocess.run(['openssl', *arguments], cwd=root, check=True, capture_output=True)
 
         openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '365',
-                '-subj', '/CN=EmuVista Company Demo CA', '-keyout', 'ca.key', '-out', 'ca.crt')
+                '-subj', '/CN=Office Remote Access CA', '-keyout', 'ca.key', '-out', 'ca.crt')
         for name, purpose in (('gateway', 'serverAuth'), ('remote-employee', 'clientAuth')):
             openssl('req', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=' + name,
                     '-keyout', name + '.key', '-out', name + '.csr')

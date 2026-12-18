@@ -99,7 +99,7 @@ export function PartnerPanel({ data, run, busy, developer = false }) {
               <h3>门店与收款</h3>
               <Form layout="vertical" initialValues={store.outlet} onFinish={(v) => act('outlet', v)}>
                 <Entry name="branch" label="门店名称" />
-                <Entry name="clerk" label="仿真店员">
+                <Entry name="clerk" label="店员">
                   <Input maxLength={20} />
                 </Entry>
                 <Entry name="channel" label="收款渠道">

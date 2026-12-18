@@ -16,9 +16,12 @@ realm = Realm.objects.filter(string_id='').first()
 if realm is None:
     realm = do_create_realm('', configuration['company']['name'], invite_required=True,
                             org_type=Realm.ORG_TYPES['business']['id'])
+elif realm.name == configuration['company']['name'] + '（业务仿真）':
+    realm.name = configuration['company']['name']
+    realm.save(update_fields=['name'])
 admin = UserProfile.objects.filter(realm=realm, delivery_email='admin@company.com').first()
 if admin is None:
-    admin = do_create_user('admin@company.com', 'WorkChatAdminDemo123!', realm,
+    admin = do_create_user('admin@company.com', os.environ['CHAT_ADMIN_PASSWORD'], realm,
                            'Company Administrator', role=UserProfile.ROLE_REALM_OWNER,
                            acting_user=None, enable_marketing_emails=False)
 admin.api_key = os.environ['DIRECTORY_API_KEY']

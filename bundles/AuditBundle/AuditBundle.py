@@ -12,11 +12,13 @@ from bundles import company
 class AuditBundle(ContainerBundle):
     """Deploy Grafana, Loki and Alloy on the operations LAN."""
 
-    def __init__(self, emulator, name='company-audit', state=None, hostname='audit.company.com'):
+    def __init__(self, emulator, name='company-audit', state=None, hostname='audit.company.com',
+                 admin_password='CompanyAuditDemo123!'):
         super().__init__(emulator=emulator)
         self._name = name
         self._hostname = hostname
         self._state = state
+        self._admin_password = admin_password
         self._containers = {
             role: PreparedContainer(name=f'{name}-{role}', emulator=emulator)
             for role in ('grafana', 'loki', 'alloy')
@@ -95,7 +97,7 @@ loki.write "company" {{
             'image': 'grafana/grafana:12.3.1',
             'environment': {
                 'GF_SERVER_ROOT_URL': f'http://{self._hostname}:3000/',
-                'GF_SECURITY_ADMIN_PASSWORD': 'CompanyAuditDemo123!',
+                'GF_SECURITY_ADMIN_PASSWORD': self._admin_password,
                 'GF_ANALYTICS_REPORTING_ENABLED': 'false',
                 'GF_ANALYTICS_CHECK_FOR_UPDATES': 'false',
                 'GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES': 'false',

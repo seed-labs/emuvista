@@ -57,13 +57,16 @@ class HelpdeskBundle(ContainerBundle):
 
     def getServiceConnection(self):
         return {'url': f'http://{self._addresses["web"]}', 'user': 'glpi',
-                'password': 'HelpdeskAdminDemo123!', 'app_token': self._connection['client_secret']}
+                'password': self._configuration.get('adminPassword', 'HelpdeskAdminDemo123!'),
+                'app_token': self._connection['client_secret']}
 
     def install(self):
         root = Path(self._name) / 'config'
         root.mkdir(parents=True)
         (root / 'initialize.php').write_text(Path(__file__).with_name('initialize.php').read_text())
-        (root / 'company.json').write_text(json.dumps(self._configuration, indent=2))
+        configuration = dict(self._configuration)
+        configuration.pop('adminPassword', None)
+        (root / 'company.json').write_text(json.dumps(configuration, indent=2))
         (root / 'gateway.conf').write_text(apache_configuration(
             self._connection, f'http://{self._addresses["web"]}', self._public_url, self._name + '_sso'))
         state = company.state_directory(self._name, self._state_path, ('database', 'data'))
@@ -109,6 +112,7 @@ class HelpdeskBundle(ContainerBundle):
                                       + '\' && req(\'Remote-User\') =~ m#^([A-Za-z0-9_.-]+)$#" COMPANY_AUTH_USER=$1\n'
                                       'RequestHeader unset Remote-User env=!COMPANY_AUTH_USER\n')
                 else:
+                    value['environment'] = {**environment, 'HELPDESK_ADMIN_PASSWORD': self.getServiceConnection()['password']}
                     value['command'] = ['php', '/helpdesk-config/initialize.php']
                     value['depends_on'] = {self.getContainer('web').getHostname(): {'condition': 'service_healthy'}}
                 script = ('#!/bin/sh\nset -eu\nchown -R www-data:www-data /var/glpi\n'

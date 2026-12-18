@@ -101,7 +101,7 @@ class PublicTest(unittest.TestCase):
         card = self.submit(
             'lin',
             'account',
-            category='仿真卡关联',
+            category='银行卡关联',
             institution=self.office.intake.snapshot('lin')['cards'][0],
         )
         self.step(card, '批准')
@@ -117,6 +117,23 @@ class PublicTest(unittest.TestCase):
         with self.assertRaises(Problem):
             self.ops.public('lin', 'request', dict(deposit, id=str(uuid4())))
 
+    def test_existing_card_and_mandate_survive_label_change(self):
+        card = self.office.intake.snapshot('lin')['cards'][0]
+        binding = self.submit('lin', 'account', category='银行卡关联', institution=card)
+        mandate = self.submit('lin', 'account', category='扣款协议', institution='云城水务')
+        for task in (binding, mandate):
+            self.step(task, '批准')
+        db = self.ops.db
+        db.execute("UPDATE tasks SET details=json_set(details,'$.类型','仿真卡关联') WHERE id=?", (binding,))
+        db.execute("UPDATE tasks SET details=json_set(details,'$.机构','云城水务（仿真）') WHERE id=?", (mandate,))
+        db.execute('DELETE FROM office_initialization WHERE version=2')
+
+        for _ in range(2):
+            office = Intranet(self.ops)
+            self.assertTrue(office.intake.active('lin', '银行卡关联', card))
+            self.assertTrue(office.intake.active('lin', '扣款协议', '云城水务'))
+            self.assertEqual({r['id'] for r in office.intake.rows('lin')}, {binding, mandate})
+
     def test_freeze_and_appeal(self):
         tid = self.submit('lin', 'appeal')
         self.step(tid, '挂失')
@@ -130,7 +147,7 @@ class PublicTest(unittest.TestCase):
         bank = self.office.bank
         bank.config = {'enabled': True}
         card = self.submit(
-            'lin', 'account', category='仿真卡关联', institution=self.office.intake.snapshot('lin')['cards'][0]
+            'lin', 'account', category='银行卡关联', institution=self.office.intake.snapshot('lin')['cards'][0]
         )
         self.step(card, '批准')
         tid = self.submit('lin', 'cash', direction='充值', amount=100)
@@ -308,7 +325,7 @@ class PublicTest(unittest.TestCase):
         with self.assertRaises(Problem):
             self.product('免押租借')
         self.step(
-            self.submit('lin', 'account', category='第三方授权', institution='芝麻信用（仿真）'), '批准'
+            self.submit('lin', 'account', category='第三方授权', institution='芝麻信用'), '批准'
         )
         self.service('lin', '归还', parent=self.product('免押租借'))
         self.service('lin', '偏好', category='乘车码', item='云城公交')

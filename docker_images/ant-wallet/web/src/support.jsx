@@ -44,7 +44,7 @@ export function HelpDesk({ data, run, busy, refresh }) {
               </Form.Item>
             )}
             <Form.Item label="情况说明" name="message" rules={[{ required: true, whitespace: true }]}>
-              <Input.TextArea rows={4} maxLength={270} placeholder="仅填写仿真事项" />
+              <Input.TextArea rows={4} maxLength={270} placeholder="请描述需要协助的事项" />
             </Form.Item>
             <Space>
               <Button type="primary" htmlType="submit" loading={busy}>

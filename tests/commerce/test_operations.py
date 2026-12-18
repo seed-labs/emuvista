@@ -15,6 +15,19 @@ with patch.object(sys, 'path', [str(ROOT / 'bundles/CommerceBundle'), *sys.path]
 
 
 class WorkspaceTest(unittest.TestCase):
+    def test_handbook_uses_existing_book_and_pages_after_title_change(self):
+        title = '支付宝商家服务 · 运营手册'
+        config = {'knowledge': {'url': 'http://knowledge.test', 'token_id': 'id', 'token_secret': 'key'}}
+        pages = ['商家签约与小程序上架', '部分退款与日终对账', '受托服务与权限', '客户咨询与复核']
+        with patch.object(workspace, 'request') as api:
+            api.side_effect = [{'data': []}, {'data': [{'name': title + '（仿真）', 'id': 37}]},
+                               {}, {'contents': [{'name': name} for name in pages]}]
+            workspace.handbook(config)
+        writes = [c for c in api.call_args_list if c.args[1] is not None]
+        self.assertEqual(len(writes), 1)
+        self.assertEqual(writes[0].args[:2], ('http://knowledge.test/api/books/37', {'name': title}))
+        self.assertEqual(writes[0].kwargs['method'], 'PUT')
+
     def test_shared_file_waits_for_directory_and_preserves_existing_edits(self):
         cfg = {'cloud': {'user': 'admin', 'password': 'demo', 'url': 'http://cloud.invalid'},
                'employees': ['EMP0001', 'EMP0002']}

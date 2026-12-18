@@ -8,8 +8,8 @@ from workflows import FORMS
 
 
 CARDS = ['云城银行 · 储蓄卡 1024', '海湾银行 · 境外卡 2026']
-MANDATES = ['云城水务（仿真）', '云城公交（仿真）']
-CREDIT = '芝麻信用（仿真）'
+MANDATES = ['云城水务', '云城公交']
+CREDIT = '芝麻信用'
 
 
 class Intake:
@@ -81,7 +81,7 @@ class Intake:
         personal = self.ops.cfg['wallets'][actor]['type'] == 'personal'
         if kind == 'appeal':
             require(not self.many('SELECT id FROM blocked WHERE id=?', actor), '账户已暂停')
-            return kind, '申请挂失', {'账户': actor, '事由': '本人提交仿真账户挂失'}
+            return kind, '申请挂失', {'账户': actor, '事由': '本人申请账户挂失'}
         if kind == 'fee':
             sale = self.ops.payment(field(body, 'original'))
             require(
@@ -124,7 +124,7 @@ class Intake:
         if kind == 'cash':
             direction = field(body, 'direction')
             if personal:
-                require(self.active(actor, '仿真卡关联', CARDS[0]), '请先绑定境内储蓄卡并等待生效')
+                require(self.active(actor, '银行卡关联', CARDS[0]), '请先绑定境内储蓄卡并等待生效')
             else:
                 require(
                     direction == '提现' and self.ops.store(actor)['status'] == 'signed', '仅签约商户可提现'
@@ -140,7 +140,7 @@ class Intake:
             }
             require(
                 institution
-                in {'仿真卡关联': CARDS, '扣款协议': MANDATES, '第三方授权': providers}.get(category, []),
+                in {'银行卡关联': CARDS, '扣款协议': MANDATES, '第三方授权': providers}.get(category, []),
                 '该机构不支持此授权',
             )
             require(

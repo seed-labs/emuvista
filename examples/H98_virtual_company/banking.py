@@ -1,5 +1,6 @@
 """The partner bank only needs BankBundle's Fineract core, database and account seed."""
 
+import hashlib
 import json
 from pathlib import Path
 import secrets
@@ -47,13 +48,11 @@ def install_bank(output, project, generation):
                 ],
             )
         )
+    card_product = dict(id='CARD', name='Yuncheng debit', currency='CNY')
     products = [
-        dict(id=i, name=n, currency=c)
-        for i, n, c in [
-            ('CARD', 'Demo debit', 'CNY'),
-            ('BANK', 'Merchant savings', 'CNY'),
-            ('INTL', 'Overseas debit', 'USD'),
-        ]
+        card_product,
+        dict(id='BANK', name='Merchant savings', currency='CNY'),
+        dict(id='INTL', name='Overseas debit', currency='USD'),
     ]
     cfg = dict(
         coreOnly=True,
@@ -62,6 +61,14 @@ def install_bank(output, project, generation):
         corePassword='password',
         initial=dict(savingsProducts=products, customers=customers),
     )
+    # A saved Fineract product still has its original name. Match only that
+    # seed fingerprint; all other changes remain subject to the normal check.
+    checkpoint = base / 'index/initialization.json'
+    if checkpoint.is_file():
+        old_seed = dict(customers=customers, savingsProducts=[{**card_product, 'name': 'Demo debit'}, *products[1:]])
+        old_digest = hashlib.sha256(json.dumps(old_seed, sort_keys=True).encode()).hexdigest()
+        if json.loads(checkpoint.read_text()).get('fingerprint') == old_digest:
+            cfg['initial'] = old_seed
     (folder / 'config.json').write_text(json.dumps(cfg))
     (folder / 'config.json').chmod(0o600)
     # Fineract and PostgreSQL retain their own network namespaces on API restarts.

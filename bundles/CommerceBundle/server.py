@@ -59,9 +59,9 @@ class Handler(BaseHTTPRequestHandler):
         site = self.site()
         account = body.get('account')
         password = body.get('password')
-        invalid = '演示账号、密码或站点不匹配'
+        invalid = '账号、密码或站点不匹配'
         require(isinstance(account, str) and isinstance(password, str)
-                and re.fullmatch(r'H98-[a-f0-9]{20}', password), invalid, 401)
+                and re.fullmatch(r'(?:[a-f0-9]{24}|H98-[a-f0-9]{20})', password), invalid, 401)
         # Only generated test accounts are valid. No caller-supplied email
         # or arbitrary credential is forwarded to an external identity service.
         wallet = service.cfg['wallets'].get(account)
@@ -92,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
         actor, expiry = sessions.get(self.session_id(), (None, 0))
         if expiry > time.monotonic() and service.cfg['wallets'][actor]['type'] in SITES[self.site()]:
             return actor
-        raise Problem('请登录仿真系统', 401)
+        raise Problem('请先登录', 401)
 
     def visitor(self, path, body=None):
         cookies = SimpleCookie(self.headers.get('Cookie', ''))
@@ -149,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
             require(hmac.compare_digest(self.headers.get('X-Directory', ''), service.cfg['directory_key']),
                     '仅允许目录同步服务', 403)
         else:
-            require(self.headers.get('X-H98-Action') == '1', '无效请求', 403)
+            require(self.headers.get('X-Portal-Action', self.headers.get('X-H98-Action')) == '1', '无效请求', 403)
         size = int(self.headers.get('Content-Length', 0))
         require(0 < size < 16000, '请求长度无效', 400)
         body = json.loads(self.rfile.read(size))

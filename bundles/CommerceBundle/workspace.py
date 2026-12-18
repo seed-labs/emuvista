@@ -15,11 +15,19 @@ from integrations import basic, request, Unavailable
 def handbook(cfg):
     source = cfg['knowledge']
     headers = {'Authorization': 'Token ' + source['token_id'] + ':' + source['token_secret']}
-    def api(path, data=None):
-        return request(source['url'] + '/api/' + path, data, headers=headers)
-    name = '支付宝商家服务 · 运营手册（仿真）'
-    books = api('books?' + urlencode({'filter[name]': name}))['data']
-    book = books[0] if books else api('books', {'name': name})
+    def api(path, data=None, method=None):
+        return request(source['url'] + '/api/' + path, data, headers=headers, method=method)
+    name = '支付宝商家服务 · 运营手册'
+    def find_book(title):
+        books = api('books?' + urlencode({'filter[name]': title}))['data']
+        return next((book for book in books if book['name'] == title), None)
+    book = find_book(name)
+    if book is None:
+        book = find_book(name + '（仿真）')
+        if book:
+            api('books/' + str(book['id']), {'name': name}, method='PUT')
+        else:
+            book = api('books', {'name': name})
     existing = {p['name'] for p in api('books/' + str(book['id']))['contents']}
     for title, text in [
         ('商家签约与小程序上架', '在运营中心核对商家申请，在 ERP 客户档案确认主体。门店签约后提交应用。审核通过后，在个人钱包核对小程序是否可见。'),
@@ -80,7 +88,7 @@ def publish(cfg):
         return request(base + path, data, form=form, headers={'Authorization': authorization or bearer},
                        client=lambda req, timeout: urlopen(req, timeout=timeout, context=ctx))
     app = api('/client-registration/v0.17/register', {
-        'clientName': 'H98DirectoryPublisher', 'owner': 'admin', 'grantType': 'password',
+        'clientName': 'MerchantDirectoryPublisher', 'owner': 'admin', 'grantType': 'password',
         'callbackUrl': '', 'saasApp': True}, basic('admin', 'admin'))
     token = api('/oauth2/token', {'grant_type':'password', 'username':'admin', 'password':'admin',
         'scope':'apim:api_create apim:api_view apim:api_publish apim:api_manage apim:api_import_export'},
@@ -91,13 +99,13 @@ def publish(cfg):
     existing = [row for row in api(root)['list'] if row['name'] == name]
     current = existing[0] if existing else api(root, {
         'name':name, 'version':'1.0.0', 'context':'/merchant-directory',
-        'description':'仿真商家目录 · 查询已签约且小程序已上架的门店，不包含账户或交易信息。',
+        'description':'查询已签约且小程序已上架的门店。',
         'policies':['Unlimited'], 'transport':['https'], 'type':'HTTP',
         'endpointConfig':{'endpoint_type':'http', 'production_endpoints':{'url':cfg['catalog']}},
         'operations':[{'target':'/stores', 'verb':'GET', 'authType':'None', 'throttlingPolicy':'Unlimited'}]})
     path = root + '/' + current['id']
     revisions = api(path + '/revisions')['list']
-    rev = revisions[-1] if revisions else api(path + '/revisions', {'description':'仿真商家目录'})
+    rev = revisions[-1] if revisions else api(path + '/revisions', {'description':'商家目录'})
     if not rev.get('deploymentInfo'):
         api(path + '/deploy-revision?revisionId=' + rev['id'],
             [{'name':'Default','vhost':'localhost','displayOnDevportal':True}])
@@ -113,7 +121,7 @@ def main():
     config = json.loads(Path('/workspace/settings.json').read_text())
 
     def run(job):
-        marker = Path('/initialized') / job.__name__
+        marker = Path('/initialized') / ('handbook-v2' if job == handbook else job.__name__)
         if marker.exists():
             return
         for attempt in range(100):

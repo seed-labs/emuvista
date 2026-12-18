@@ -63,6 +63,9 @@ class ERPBundle(ContainerBundle):
     def getURL(self):
         return 'http://' + self._hostname
 
+    def getAdminPassword(self):
+        return self._configuration.get('adminPassword', ADMIN_PASSWORD)
+
     def connectIdentity(self, identity):
         self._identity = identity
         return self
@@ -92,7 +95,7 @@ class ERPBundle(ContainerBundle):
             self._identity_configuration = self._identity.registerClient(
                 self._name, [public + callback, self.getURL() + callback])
             self._identity.registerEmployeeSource(self._name, Path(__file__).with_name('identity.py'),
-                                                  {'url': self.getURL(), 'password': ADMIN_PASSWORD})
+                                                  {'url': self.getURL(), 'password': self.getAdminPassword()})
         self._configured = True
 
     def install(self):
@@ -103,6 +106,7 @@ class ERPBundle(ContainerBundle):
             (config_path / filename).write_text((source / filename).read_text())
         chat = self._chat.getNotificationConnection() if self._chat else None
         configuration = {**self._configuration, 'identity': self._identity_configuration, 'chat': chat}
+        configuration.pop('adminPassword', None)
         (config_path / 'company.json').write_text(json.dumps(configuration, indent=2) + '\n')
         (config_path / 'company.json').chmod(0o644)
         state = self._state_path or Path(tempfile.mkdtemp(prefix='emuvista-erp-'))
@@ -114,7 +118,7 @@ class ERPBundle(ContainerBundle):
             'condition': 'service_completed_successfully'}}
         environment = {
             'ERP_SITE': self._hostname,
-            'ERP_ADMIN_PASSWORD': ADMIN_PASSWORD,
+            'ERP_ADMIN_PASSWORD': self.getAdminPassword(),
             'ERP_DATABASE_PASSWORD': DATABASE_PASSWORD,
             'DB_HOST': self._addresses['database'],
             'REDIS_HOST': self._addresses['redis'],

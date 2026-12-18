@@ -12,29 +12,28 @@ import {Banking} from './bank';
 import {Requests} from './requests';
 import {Brand, Status, kinds, money, mount, newId, party, site, title, useService, when} from './shared';
 
-document.title = title + ' · 业务仿真';
+document.title = title;
 
 function Login({run,busy,notice}) {
   const role = {personal:'个人',store:'商家',provider:'服务商',developer:'开发者（商户或服务商）',support:'个人、商家或服务商'}[site];
   return <main className="welcome">
     <Brand/>
     <section className="accounts">
-      <h1>{role}演示账号登录</h1>
-      <p>仅限本地仿真。请使用本次编译生成的演示账号及 H98 密码，切勿输入真实账户信息。</p>
+      <h1>{role}账号登录</h1>
+      <p>请使用分配给你的站内账号。支付宝 App 账号请在 App 内使用。</p>
       {notice}
       <Form layout="vertical" autoComplete="off" requiredMark={false} onFinish={values=>run('session',values)}>
-        <Form.Item label="演示账号" name="account" rules={[
-          {required:true,pattern:/^[a-z]{2,12}$/,message:'请填写分配的演示账号短名'}]}>
-          <Input prefix={<UserOutlined/>} size="large" maxLength={12} autoComplete="off" placeholder="演示账号短名"/>
+        <Form.Item label="账号" name="account" rules={[
+          {required:true,pattern:/^[a-z]{2,12}$/,message:'请输入分配的账号短名'}]}>
+          <Input prefix={<UserOutlined/>} size="large" maxLength={12} autoComplete="off" placeholder="账号短名"/>
         </Form.Item>
-        <Form.Item label="仿真密码" name="password" rules={[
-          {required:true,pattern:/^H98-[a-f0-9]{20}$/,message:'请使用本次编译分配的 H98 演示密码'}]}>
-          <Input.Password prefix={<LockOutlined/>} size="large" maxLength={24} autoComplete="new-password" placeholder="H98-…"/>
+        <Form.Item label="密码" name="password" rules={[
+          {required:true,pattern:/^(?:[a-f0-9]{24}|H98-[a-f0-9]{20})$/,message:'请输入分配给此账号的密码'}]}>
+          <Input.Password prefix={<LockOutlined/>} size="large" maxLength={24} autoComplete="new-password" placeholder="请输入密码"/>
         </Form.Item>
         <Button block type="primary" size="large" loading={busy} htmlType="submit">登录</Button>
       </Form>
     </section>
-    <footer>非官方演示环境 · 所有余额均为仿真资金</footer>
   </main>;
 }
 
@@ -166,6 +165,7 @@ function Wallet() {
         <div>钱包余额（元） <Button type="text" aria-label="显示或隐藏余额" style={{color:'white'}} onClick={()=>hide(!hidden)}
           icon={hidden?<EyeInvisibleOutlined/>:<EyeOutlined/>}/></div>
         <strong>{hidden?'••••••':money(data.balance)}</strong>
+        <small>余额仅在本站账户间流转</small>
         <div className="shortcuts">
           {personal && <button onClick={()=>open({mode:'transfer'})}><SwapOutlined/>转账</button>}
           <button onClick={()=>open({mode:'receive'})}><QrcodeOutlined/>收款</button>
@@ -213,7 +213,6 @@ function Wallet() {
         </button>
       })}
     </section></div>
-    <footer>仅限演示 · 非官方支付服务 · 所有款项均为仿真资金</footer>
     <Modal open={!!dialog} footer={null} onCancel={close} destroyOnHidden width={mode==='life'?760:490}>
       {['transfer','refund','sale'].includes(mode) && <Cashier key={mode} {...{data,run,dialog,close,busy}}/>}
       {['account','invoice','split'].includes(mode) && <Requests {...{data,run,busy,refresh,item,close}} kind={mode==='account'?null:mode}/>}
@@ -223,15 +222,15 @@ function Wallet() {
       {mode==='rewards'&&<Rewards {...{data,run,busy}}/>}
       {mode==='life'&&<Life initial={dialog.initial} {...{data,run,busy,refresh}}/>}
       {mode==='bank'&&<Banking {...{data,run,busy}}/>}
-      {mode==='receive' && <div className="receive"><h2>{names[actor]} · 模拟收款码</h2>
-        <QRCode value={'emuvista://wallet/'+actor}/><p>在其他仿真钱包中输入收款码 <b>{actor}</b></p></div>}
+      {mode==='receive' && <div className="receive"><h2>{names[actor]} · 收款码</h2>
+        <QRCode value={'emuvista://wallet/'+actor}/><p>付款方可在支付宝中输入收款码 <b>{actor}</b></p></div>}
       {mode==='code' && <Form onFinish={({code})=>{
         const id=code.trim().replace('emuvista://wallet/','');
         const shop=shops.find(s=>s.id===id);
         if(shop) open({mode:'sale',item:shop,method:'扫码付款'});
         else if(data.contacts.includes(id)) open({mode:'transfer',item:{id}});
         else open({mode:'code',error:true});
-      }}><h2>输入收款码</h2><Form.Item name="code" rules={[{required:true}]}><Input placeholder="仅限仿真钱包"/></Form.Item>
+      }}><h2>输入收款码</h2><Form.Item name="code" rules={[{required:true}]}><Input placeholder="请输入收款方的钱包短码"/></Form.Item>
         {dialog.error && <p>未找到可用的收款方</p>}<Button htmlType="submit" type="primary">核对收款方</Button></Form>}
       {mode==='receipt' && <>
         <h2>{kinds[item.kind]} ¥{money(item.amount)}</h2>

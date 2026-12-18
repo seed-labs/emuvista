@@ -33,6 +33,7 @@ class Intranet:
         self.db = commerce.db
         self.many, self.one = commerce.many, commerce.one
         self.db.executescript(Path(__file__).with_name('intranet.sql').read_text())
+        self.update_business_labels()
         for person in commerce.cfg['employees']:
             if not self.many('SELECT 1 FROM employees WHERE id=?', person['id'].lower()):
                 self.sync(person)
@@ -42,6 +43,24 @@ class Intranet:
         self.bank = Bank(self)
         self.checkout = Checkout(self)
         self.life = Lifestyle(self)
+
+    def update_business_labels(self):
+        """Keep existing grants and open orders attached to renamed catalog entries."""
+        with self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            if not self.db.execute('INSERT OR IGNORE INTO office_initialization(version) VALUES(2)').rowcount:
+                return
+            self.db.execute("""UPDATE tasks SET details=json_replace(details,'$.类型','银行卡关联')
+                               WHERE kind='account' AND json_extract(details,'$.类型')='仿真卡关联'""")
+            for name in ('云城水务', '云城公交', '芝麻信用'):
+                self.db.execute("""UPDATE tasks SET details=json_replace(details,'$.机构',?)
+                                   WHERE kind IN ('account','catalog') AND json_extract(details,'$.机构')=?""",
+                                (name, name + '（仿真）'))
+            self.db.execute("""UPDATE tasks SET title=replace(title,' · 仿真卡关联',' · 银行卡关联')
+                               WHERE kind='account' AND title LIKE '% · 仿真卡关联'""")
+            self.db.execute("UPDATE customer_messages SET channel='短信' WHERE channel='仿真短信'")
+            self.db.execute("""UPDATE service_orders SET item='云城医院 · 普通门诊 · 明日 09:00'
+                               WHERE item='云城医院 · 仿真门诊 · 明日 09:00'""")
 
     def seed(self, tasks):
         """Use the same form rules and notifications as subsequent employee work."""
@@ -160,7 +179,7 @@ class Intranet:
         service = self.one("SELECT details FROM tasks WHERE id=? AND kind='catalog'", values['服务'])
         partner = json.loads(service['details'])['机构']
         require(any(auth['客户'] == values['客户'] and auth['机构'] == partner
-                    and auth['业务编号'] == values['授权单号'] and auth['类型'] != '仿真卡关联'
+                    and auth['业务编号'] == values['授权单号'] and auth['类型'] != '银行卡关联'
                     for _, auth in self.records('account', '生效')),
                 '请核对客户、合作机构与已生效的授权单号')
 
@@ -271,7 +290,7 @@ class Intranet:
             payee = values['收款方']
             original = values['原交易']
         else:
-            require('clearing' in self.ops.cfg['wallets'], '旧账本缺少仿真清算账户，请使用新环境')
+            require('clearing' in self.ops.cfg['wallets'], '账本未配置清算账户')
             self.bank.validate_cash(values['账户'],tid,values['金额'],values['方向'])
             payer, payee = 'clearing', values['账户']
             if values['方向'] == '提现':
@@ -366,7 +385,7 @@ class Intranet:
         self.log(tid, actor, step, note)
         for request in self.many('SELECT customer FROM customer_requests WHERE task=?',tid):
             self.ops.message(request['customer'],row['title']+' · '+new, str(tid),
-                             '仿真短信' if kind in ('account','appeal') else '站内信')
+                             '短信' if kind in ('account','appeal') else '站内信')
         if row['owner'] in self.directory():
             self.mail('system', row['owner'], FORMS[kind].label + ' · ' + new, f'#{tid} {note}')
         return tid

@@ -35,7 +35,8 @@ def main():
                     else:
                         request('POST', '/admin/realms/company/users', {
                             **profile(person), 'credentials': [{'type': 'password',
-                                'value': 'EmployeeDemo123!', 'temporary': True}],
+                                'value': configuration.get('onboardingPassword', 'EmployeeDemo123!'),
+                                'temporary': True}],
                         }, token)
                     for realm in configuration.get('staff_apps', {}):
                         url = '/admin/realms/' + realm + '/users'

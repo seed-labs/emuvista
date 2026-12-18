@@ -76,8 +76,9 @@ done
 echo "Project database is unreachable" >&2
 exit 1
 ''')
-        (root / 'company.json').write_text(json.dumps({**self._configuration,
-            'ldap': self._identity.getDirectoryConnection()}, indent=2))
+        configuration = {**self._configuration, 'ldap': self._identity.getDirectoryConnection()}
+        admin_password = configuration.pop('adminPassword', 'ProjectAdminDemo123!')
+        (root / 'company.json').write_text(json.dumps(configuration, indent=2))
         (root / 'gateway.conf').write_text(apache_configuration(
             self._connection, f'http://{self._addresses["web"]}:8080', self._public_url,
             self._name + '_sso', self._connection['client_secret']))
@@ -96,7 +97,7 @@ exit 1
             'OPENPROJECT_AUTH__SOURCE__SSO_SECRET': self._connection['client_secret'],
             'OPENPROJECT_AUTH__SOURCE__SSO_OPTIONAL': 'true',
             'OPENPROJECT_SEED__DEMO__DATA': 'false',
-            'OPENPROJECT_SEED__ADMIN__USER__PASSWORD': 'ProjectAdminDemo123!',
+            'OPENPROJECT_SEED__ADMIN__USER__PASSWORD': admin_password,
             'DIRECTORY_API_TOKEN': self._api_token,
         }
         completed = {self.getContainer('initialize').getHostname(): {'condition': 'service_completed_successfully'}}

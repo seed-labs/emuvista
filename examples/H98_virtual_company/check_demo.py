@@ -26,6 +26,7 @@ AUDIT_HEALTH = 'http://audit.alipay.com:3000/api/health'
 
 class Demo:
     def __init__(self, compose, project):
+        self.output = compose.resolve().parent
         self.compose = ['docker', 'compose', '-f', str(compose.resolve())]
         if project:
             self.compose.extend(['-p', project])
@@ -35,6 +36,17 @@ class Demo:
             [*self.compose, 'exec', '-T', service, *arguments], input=input_data,
             text=True, capture_output=True, timeout=timeout,
         )
+
+    def employee_workflow(self, source, *arguments, input_data='', timeout=90, onboarding=False):
+        company = json.loads((self.output / 'company-erp/config/company.json').read_text())
+        employees = company['employees']
+        passwords = {key: person['password'] for person in employees for key in (person['id'], person['email'])}
+        if onboarding:
+            deployed = self.output / 'initial-logins.json'
+            passwords['Administrator'] = (json.loads(deployed.read_text())['administrators']['erp']
+                                          if deployed.exists() else 'ERPAdminDemo123!')
+        return self.run(OFFICE, 'python3', '-c', source, *arguments,
+                        input_data=json.dumps(passwords) + '\n' + input_data, timeout=timeout)
 
     def curl(self, service, url, *arguments):
         return self.run(service, 'curl', '-kfsSL', '-b', '', '--connect-timeout', '3', '--max-time', '12',
@@ -75,14 +87,18 @@ class Demo:
         runner = """
 import json, runpy, sys, tempfile
 from pathlib import Path
+passwords = json.loads(sys.stdin.readline())
 with tempfile.TemporaryDirectory() as folder:
     for name, source in json.loads(sys.stdin.readline()).items():
         Path(folder, name).write_text(source)
     sys.path.insert(0, folder)
+    import commerce_workflow, leave_workflow
+    commerce_workflow.EMPLOYEE_PASSWORDS.update(passwords)
+    leave_workflow.EMPLOYEE_PASSWORDS.update(passwords)
     runpy.run_module('public_workflow', run_name='__main__')
 """
         payload = json.dumps(files) + '\n' + (args.output / 'demo-wallet.json').read_text()
-        result = self.run(OFFICE, 'python3', '-B', '-c', runner, *flags, input_data=payload, timeout=520)
+        result = self.employee_workflow(runner, *flags, input_data=payload, timeout=520, onboarding=args.onboard)
         print(self.require(result, 'Public workflow failed').strip())
 
     def check_workspace(self):
@@ -162,7 +178,7 @@ def check_network(demo):
         assert response.stdout == '404', removed
     assert 'sso.alipay.com' in demo.ready(REMOTE, OPERATIONS)
     demo.ready(OFFICE, OPERATIONS)
-    assert '蚂蚁集团' in home and '非官方演示环境' in home
+    assert '蚂蚁集团' in home and 'EmuVista 企业服务站' in home
     for path, heading in (
         ('alipay/', '支付宝服务目录'), ('merchant/', '支付宝商家平台'),
         ('open/', '支付宝开放平台'), ('partner/', '支付宝服务商平台'),
@@ -226,7 +242,7 @@ def check_directory(demo):
 
 def check_applications(demo):
     check = (HERE / 'employee_login.py').read_text()
-    portal = demo.require(demo.run(OFFICE, 'python3', '-c', check), 'Employee sign-in failed')
+    portal = demo.require(demo.employee_workflow(check), 'Employee sign-in failed')
     print('PASS: portal login, transparent SSO to operations, isolated logout')
     for url in (OPERATIONS, OPERATIONS + 'office', 'http://erp.alipay.com/hrms',
                 'http://erp.alipay.com/app/leave-application', 'http://erp.alipay.com/app/expense-claim',
@@ -289,7 +305,7 @@ def main():
         demo.check_workspace()
         scenario = (HERE / 'commerce_workflow.py').read_text()
         accounts = (args.output / 'demo-wallet.json').read_text()
-        report = demo.require(demo.run(OFFICE, 'python3', '-c', scenario, input_data=accounts, timeout=240),
+        report = demo.require(demo.employee_workflow(scenario, input_data=accounts, timeout=240),
                               'Commerce workflow failed').strip()
         print(report)
         assert any(shop['id'] == 'books' for shop in check_directory(demo))
@@ -309,10 +325,10 @@ def main():
     if not args.skip_leave or args.enterprise:
         scenario = (HERE / 'leave_workflow.py').read_text()
     if not args.skip_leave:
-        print(demo.require(demo.run(OFFICE, 'python3', '-', input_data=scenario),
+        print(demo.require(demo.employee_workflow(scenario),
                            'Employee leave workflow failed').strip())
     if args.enterprise:
-        print(demo.require(demo.run(OFFICE, 'python3', '-', '--enterprise', input_data=scenario, timeout=180),
+        print(demo.require(demo.employee_workflow(scenario, '--enterprise', timeout=180),
                            'Enterprise workflow failed').strip())
 
 

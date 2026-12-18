@@ -154,7 +154,7 @@ class IdentityBundle(ContainerBundle):
         (root / 'identity.json').chmod(0o600)
         environment = {
             'IDENTITY_URL': 'http://' + self._addresses['server'], 'IDENTITY_ADMIN': 'admin',
-            'IDENTITY_PASSWORD': ADMIN_PASSWORD,
+            'IDENTITY_PASSWORD': self._configuration.get('adminPassword', ADMIN_PASSWORD),
         }
         initialized = {self.getContainer('initialize').getHostname(): {
             'condition': 'service_completed_successfully'}}
@@ -184,7 +184,7 @@ class IdentityBundle(ContainerBundle):
             elif role == 'server':
                 value['environment'].update({
                     'KC_BOOTSTRAP_ADMIN_USERNAME': 'admin',
-                    'KC_BOOTSTRAP_ADMIN_PASSWORD': ADMIN_PASSWORD,
+                    'KC_BOOTSTRAP_ADMIN_PASSWORD': environment['IDENTITY_PASSWORD'],
                     'KC_DB': 'postgres',
                     'KC_DB_URL': f'jdbc:postgresql://{self._addresses["database"]}:5432/identity',
                     'KC_DB_USERNAME': 'identity', 'KC_DB_PASSWORD': DATABASE_PASSWORD,

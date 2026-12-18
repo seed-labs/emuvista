@@ -56,7 +56,7 @@ class Operations:
             if wallet['type'] == 'store':
                 self.db.execute('INSERT OR IGNORE INTO stores(id,name,category) VALUES(?,?,?)',
                                 (key, wallet['name'], wallet['category']))
-        self.db.execute("""UPDATE stores SET status='signed', customer=name||'（模拟商户）',
+        self.db.execute("""UPDATE stores SET status='signed', customer=name,
                            contract='HT-0520', app='湖畔点单', app_status='published'
                            WHERE id='tea' AND status='draft'""")
 

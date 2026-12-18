@@ -65,7 +65,7 @@ def install_staff_access(output, services):
     theme = output / 'staff-theme/login'
     theme.mkdir(parents=True, exist_ok=True)
     (theme / 'theme.properties').write_text('parent=keycloak.v2\n')
-    footer = ['<#macro content>', '<p>企业仿真环境 · 仅限演示账号</p>',
+    footer = ['<#macro content>',
               '<#if auth?has_content && auth.showUsername() && !auth.showResetCredentials()>',
               '<p><a href="${url.loginRestartFlowUrl}">使用其他账号登录</a></p>', '</#if>']
     for name, label in data['staff_apps'].items():

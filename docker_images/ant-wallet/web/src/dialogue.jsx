@@ -8,7 +8,7 @@ export function Dialogue({ data, busy, ask, title }) {
       <h2>
         {title}　<Tag color="blue">Qwen2.5 0.5B · 本地推理</Tag>
       </h2>
-      <p>仅供仿真体验。请勿输入个人信息，模型不会执行支付或修改账户。</p>
+      <p>可咨询业务流程，请勿输入个人信息。付款和账户变更需在相应业务页面办理。</p>
       <Space wrap>
         {data.examples.map((example) => (
           <Button key={example} onClick={() => change(example)}>
@@ -22,7 +22,7 @@ export function Dialogue({ data, busy, ask, title }) {
         maxLength={250}
         value={prompt}
         onChange={(e) => change(e.target.value)}
-        placeholder="选择示例或输入仿真问题"
+        placeholder="选择示例或输入问题"
       />
       <Button type="primary" loading={busy} disabled={!prompt.trim()} onClick={() => ask(prompt)}>
         发送

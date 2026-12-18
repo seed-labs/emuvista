@@ -49,21 +49,20 @@ server {{
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>蚂蚁集团员工门户 · 业务仿真</title>
+<title>员工门户</title>
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
-<header><span class="brand">蚂蚁集团 <small>业务仿真</small></span><span id="employee"></span>
+<header><span class="brand">员工服务</span><span id="employee"></span>
 <nav><form action="/staff/switch" method="post"><button>切换账号</button></form>
 <form action="/staff/logout" method="post"><button>退出本系统</button></form></nav></header>
 <style>header nav,header form{{display:inline-flex;gap:14px;margin:0}}header button{{font:inherit;color:#1668dc;background:white;border:1px solid #d6e4ff;border-radius:6px;padding:7px 12px;cursor:pointer}}</style>
 <script src="/staff/identity.js" defer></script>
 <main>
 <h1>员工门户</h1>
-<p>仅使用仿真员工账号。各应用按岗位授权，退出当前应用不会退出其他系统。</p>
+<p>各应用按岗位授权，退出当前应用后，其他应用仍保持登录。</p>
 {''.join(sections)}
 </main>
-<footer>内部业务仿真 · 岗位、商户和业务记录均为虚构。</footer>
 </body>
 </html>
 """)

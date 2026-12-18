@@ -99,7 +99,7 @@ class Partners:
                 actor,
                 'cooperation',
                 '申请代运营合作',
-                {'服务商': self.ops.cfg['wallets'][actor]['name'], '资质编号': 'SP-DEMO-001'},
+                {'服务商': self.ops.cfg['wallets'][actor]['name'], '资质编号': 'SP-001'},
             )
         key = field(body, 'store')
         shop = self.scope(actor, key, {'outlet': '维护门店', 'coupon': '营销活动'}.get(action, '应用管理'))

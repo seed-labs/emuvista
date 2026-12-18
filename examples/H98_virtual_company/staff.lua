@@ -54,7 +54,7 @@ function handle(r)
 <style>body{background:#f2f6fc;font:16px system-ui;color:#132f54}main{padding:36px;margin:14vh auto;background:white;
 max-width:400px;border-radius:14px}a{display:block;text-align:center;text-decoration:none;color:white;background:#1767cf;
 padding:12px;border-radius:8px;margin-top:14px}a+a{background:#edf5ff;color:#1654a2}p{color:#546782}</style>
-<main>企业仿真 · ]] .. app.label .. [[<h1>]] .. title .. [[</h1><p>其他系统仍保持各自的登录状态。</p>
+<main>]] .. app.label .. [[<h1>]] .. title .. [[</h1><p>其他系统仍保持各自的登录状态。</p>
 <a href="/staff/login]] .. suffix .. [[">统一身份登录</a><a href="/staff/local]] .. suffix ..
 [[">系统账号登录</a></main></html>]])
         return apache2.OK

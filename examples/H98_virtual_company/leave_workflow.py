@@ -11,14 +11,14 @@ from urllib.request import HTTPCookieProcessor, Request, build_opener
 import re
 
 ERP = 'http://erp.alipay.com'
-PASSWORD = 'EmployeeDemo123!'
+EMPLOYEE_PASSWORDS = {}
 
 
 class Employee:
-    def __init__(self, email, password=PASSWORD):
+    def __init__(self, email):
         self.browser = build_opener(HTTPCookieProcessor(CookieJar()))
         self.headers = {'Content-Type': 'application/json', 'Accept': 'application/json'}
-        self.request('/api/method/login', {'usr': email, 'pwd': password})
+        self.request('/api/method/login', {'usr': email, 'pwd': EMPLOYEE_PASSWORDS[email]})
         with self.browser.open(ERP + '/app', timeout=20) as response:
             page = response.read().decode()
         token = re.search(r'frappe\.csrf_token\s*=\s*["\']([^"\']+)', page)
@@ -61,7 +61,7 @@ def main():
             'to_date': workday.isoformat(),
             'status': 'Open',
             'leave_approver': 'alice@company.com',
-            'description': 'H98 demo verification',
+            'description': '申请年假',
         },
     )['data']
     assert draft['status'] == 'Open' and draft['docstatus'] == 0
@@ -89,8 +89,6 @@ def enterprise():
     cost = 'Main - ANT'
     warehouse = 'Stores - ANT'
     item = 'COMPANY-LAPTOP'
-    supplier = '云栖办公设备（模拟供应商）'
-    customer = '湖畔茶铺（模拟商户）'
 
     def read(user, kind, name):
         return user.request('/api/resource/' + quote(kind) + '/' + quote(name, safe=''))['data']
@@ -102,6 +100,9 @@ def enterprise():
             + '?'
             + urlencode({'fields': json.dumps(fields), 'filters': json.dumps(filters)})
         )['data']
+
+    supplier = query(alice, 'Supplier', ['name'], {'supplier_name': '云栖办公设备'})[0]['name']
+    customer = query(alice, 'Customer', ['name'], {'customer_name': '湖畔茶铺'})[0]['name']
 
     def create(user, kind, **fields):
         return user.request('/api/resource/' + quote(kind), fields)['data']
@@ -121,7 +122,7 @@ def enterprise():
             '/api/method/erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry',
             dict(dt=doc['doctype'], dn=doc['name'], bank_account='Cash - ANT'),
         )['message']
-        pay.update(reference_no='SIM-' + doc['name'], reference_date=day, posting_date=day)
+        pay.update(reference_no='PAY-' + doc['name'], reference_date=day, posting_date=day)
         row = carol.request('/api/resource/Payment%20Entry', pay)['data']
         submit(carol, row)
         assert read(carol, doc['doctype'], doc['name'])['outstanding_amount'] == 0
@@ -319,6 +320,7 @@ def enterprise():
 
 
 if __name__ == '__main__':
+    EMPLOYEE_PASSWORDS.update(json.loads(sys.stdin.readline()))
     if socket.gethostbyname('erp.alipay.com') != '10.164.20.60':
         raise SystemExit('Run this test only inside the H98 office network')
     if '--enterprise' in sys.argv:

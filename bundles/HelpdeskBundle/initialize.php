@@ -9,9 +9,13 @@ $authentication = new Auth();
 $authentication->user = $admin;
 $authentication->auth_succeded = true;
 Session::init($authentication);
-if (!Auth::checkPassword('HelpdeskAdminDemo123!', $admin->fields['password'])) {
-    $admin->update(['id' => $admin->getID(), 'password' => 'HelpdeskAdminDemo123!',
-                    'password2' => 'HelpdeskAdminDemo123!']);
+$configuration = json_decode(file_get_contents('/helpdesk-config/company.json'), true);
+$password = getenv('HELPDESK_ADMIN_PASSWORD');
+if (!$password) {
+    throw new RuntimeException('Missing helpdesk administrator credential');
+}
+if (!Auth::checkPassword($password, $admin->fields['password'])) {
+    $admin->update(['id' => $admin->getID(), 'password' => $password, 'password2' => $password]);
 }
 $_SESSION['glpiID'] = $admin->getID();
 
@@ -35,7 +39,6 @@ if ($client->getFromDBByCrit(['name' => 'Company directory'])) {
 }
 $profile = new Profile();
 $profile->getFromDBByCrit(['interface' => 'helpdesk']);
-$configuration = json_decode(file_get_contents('/helpdesk-config/company.json'), true);
 $administrator = ['id' => 'admin', 'firstName' => 'Company', 'lastName' => 'Administrator',
                    'email' => 'admin@company.com'];
 foreach (array_merge([$administrator], $configuration['employees']) as $person) {

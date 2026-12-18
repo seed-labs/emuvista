@@ -162,9 +162,11 @@ class Peers:
                 pass
 
     def customer(self, name):
-        name += '（模拟商户）'
         with self.frappe() as resource:
             found = resource('Customer', filters={'customer_name': name})
+            if not found:
+                # Existing ERP documents can still use the original customer name.
+                found = resource('Customer', filters={'customer_name': name + '（模拟商户）'})
             if found:
                 return found[0]['name']
             return resource('Customer', create={'customer_name': name, 'customer_type': 'Company',

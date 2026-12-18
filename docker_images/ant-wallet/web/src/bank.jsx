@@ -26,7 +26,7 @@ export function Banking({ data, run, busy }) {
   return (
     <>
       <h2>信用与银行服务</h2>
-      <p>由隔离的 Apache Fineract 银行核心处理。所有额度、卡片、汇率和利息均为测试设定。</p>
+      <p>选择业务可查看可用额度、办理条件和历史记录。</p>
       <Space wrap>
         {bank.cards.map((c) => (
           <Card key={c.product} size="small" title={c.label}>
@@ -52,7 +52,7 @@ export function Banking({ data, run, busy }) {
       >
         {credit && (
           <>
-            <p>可用额度 ¥{money(bank.available[action])} · 本次仿真免息</p>
+            <p>可用额度 ¥{money(bank.available[action])} · 本笔免息</p>
             <Form.Item label="分期期数" name="months">
               <Select options={[3, 6, 12].map((value) => ({ value, label: value + ' 期' }))} />
             </Form.Item>

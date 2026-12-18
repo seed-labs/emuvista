@@ -40,6 +40,7 @@ def profile(person):
 
 def configure_staff(configuration, token):
     request('PUT', '/admin/realms/company', {
+        'displayName': configuration.get('company', {}).get('name', 'Company'),
         'loginTheme': 'staff', 'ssoSessionIdleTimeout': 1800, 'ssoSessionMaxLifespan': 28800,
     }, token)
     for name, title in configuration['staff_apps'].items():
@@ -51,11 +52,11 @@ def configure_staff(configuration, token):
             if exc.code != 404:
                 raise
             request('POST', '/admin/realms', {
-                'realm': name, 'displayName': title + ' · 仿真系统账号', 'enabled': True,
+                'realm': name, 'enabled': True,
                 'sslRequired': 'none', 'registrationAllowed': False, 'loginTheme': 'staff',
                 'ssoSessionIdleTimeout': 1800, 'ssoSessionMaxLifespan': 28800,
             }, token)
-        request('PUT', realm, {'loginTheme': 'staff'}, token)
+        request('PUT', realm, {'displayName': title + ' · 系统账号', 'loginTheme': 'staff'}, token)
         clients = request('GET', realm + '/clients?' + urlencode({'clientId': name}), token=token)
         spec = {'clientId': name, 'enabled': True, 'protocol': 'openid-connect',
                 'standardFlowEnabled': True, 'directAccessGrantsEnabled': False,

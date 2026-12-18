@@ -49,7 +49,7 @@ def install_sites(website, payments, host_port, wallet):
         if wallet and path in ('/', '/help/', '/jobs/', '/models/'):
             if path == '/jobs/':
                 content = '<section class="hero"><span>蚂蚁集团 / 招聘</span><h1>加入蚂蚁</h1>' \
-                          '<p>选择仿真简历投递。请用同一浏览器查看面试和录用通知，记录保留 30 天。</p></section>'
+                          '<p>从候选人列表选择一份简历投递。请用同一浏览器查看面试和录用通知，记录保留 30 天。</p></section>'
             content += '<div id="visitor"></div><script type="module" src="/visitor/assets/visitor.js"></script>'
         if wallet and path in CONSOLES:
             prefix = path + 'console/'

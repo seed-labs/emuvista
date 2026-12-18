@@ -2,10 +2,16 @@
 """Deploy company applications on the shared company network."""
 
 import argparse
+import csv
+import io
 import json
+import os
 from pathlib import Path
+import re
 import sys
 import secrets
+from zipfile import ZipFile
+from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -32,8 +38,94 @@ from examples.H98_virtual_company.compose import prepare_compose
 from examples.H98_virtual_company.portal import AUDIT_COLLECTOR_IP, PORTAL_IP, install_portal
 
 
-def createworld(state=None):
+def configure_wallet_accounts(wallets, state):
+    saved = state / 'wallet-passwords.json' if state else None
+    if saved and saved.exists():
+        passwords = json.loads(saved.read_text())
+    else:
+        demo = json.loads(Path(__file__).with_name('wallet-logins.json').read_text())
+        passwords = {}
+        for wallet in wallets:
+            key = wallet['key']
+            passwords[key] = secrets.token_hex(12) if wallet['type'] == 'internal' else demo[key]
+        if saved:
+            passwords = save_initial_logins(saved, passwords)
+    if saved and 'provider' not in passwords:
+        raise ValueError('This state predates separate wallets. Use a new --state directory.')
+    if saved and 'clearing' not in passwords:
+        # Preserve the native ledger's initialization fingerprint for older state.
+        wallets = [wallet for wallet in wallets if wallet['type'] != 'internal']
+    return [{**wallet, 'password': passwords[wallet['key']]} for wallet in wallets]
+
+
+def wallet_labels(state, code):
+    """Keep the original names when reopening an already-imported ledger."""
+    def names(data):
+        values = []
+        for table in ('community.csv', 'currency.csv'):
+            with data.open(table) as stream, io.TextIOWrapper(stream, encoding='utf-8') as reader:
+                values.append(next(csv.DictReader(reader))['name'])
+        return tuple(values)
+
+    for filename in ('initial-data.zip', 'h20-initial-data.zip'):
+        if state and (archive := state / 'payment' / filename).is_file():
+            with ZipFile(archive) as saved:
+                if 'community.csv' in saved.namelist():
+                    return names(saved)
+                with saved.open(f'group-{code}.zip') as group, ZipFile(group) as data:
+                    return names(data)
+    return '支付宝', 'Yuan'
+
+
+def admin_password():
+    while True:
+        value = secrets.token_urlsafe(24)
+        if all(re.search(pattern, value) for pattern in ('[A-Z]', '[a-z]', '[0-9]', '[-_]')):
+            return value
+
+
+def initial_logins(state):
+    """Keep the credentials used when a persistent site's native accounts were created."""
+    saved = state / 'initial-logins.json' if state else None
+    if saved and saved.exists():
+        return json.loads(saved.read_text())
+    company = json.loads(Path(__file__).with_name('company.json').read_text())
+    administrators = {
+        'identity': 'IdentityAdminDemo123!', 'erp': 'ERPAdminDemo123!',
+        'projects': 'ProjectAdminDemo123!', 'helpdesk': 'HelpdeskAdminDemo123!',
+        'chat': 'WorkChatAdminDemo123!', 'audit': 'CompanyAuditDemo123!',
+    }
+    legacy = state and (state / 'wallet-passwords.json').is_file()
+    logins = {
+        'employees': {person['id']: 'EmployeeDemo123!' if legacy else person['password']
+                      for person in company['employees']},
+        'onboardingPassword': 'EmployeeDemo123!' if legacy else company['onboardingPassword'],
+        'administrators': administrators if legacy else {key: admin_password() for key in administrators},
+    }
+    return save_initial_logins(saved, logins) if saved else logins
+
+
+def save_initial_logins(path, values):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        write_logins(path, values)
+    except FileExistsError:
+        return json.loads(path.read_text())
+    return values
+
+
+def write_logins(path, logins):
+    # Publish only a fully written 0600 file, without replacing another builder's credentials.
+    with NamedTemporaryFile('w', dir=path.parent) as staging:
+        json.dump(logins, staging, indent=2)
+        staging.write('\n')
+        staging.flush()
+        os.link(staging.name, path)
+
+
+def createworld(state=None, logins=None):
     state = Path(state).resolve() if state else None
+    logins = initial_logins(state) if logins is None else logins
     developer_ip = address('applications', 19)
     commerce_ip = address('applications', 120)
     emu = build_emulator(wallet=commerce_ip, multisite=True, application_rules=[
@@ -50,9 +142,12 @@ def createworld(state=None):
         f'-s {subnet("collaboration")} -d {address("data", 71)} -p tcp --dport 389',
     ])
     configuration = json.loads(Path(__file__).with_name('company.json').read_text())
+    for person in configuration['employees']:
+        person['password'] = logins['employees'].get(person['id'], person['password'])
     identity = IdentityBundle(emu, name='company-identity', resolver=DNS_RESOLVER)
     identity.setHostname('sso.' + COMPANY_DOMAIN)
-    identity.setInitialConfiguration({**configuration, 'staff_apps': {
+    identity.setInitialConfiguration({**configuration, 'adminPassword': logins['administrators']['identity'],
+        'onboardingPassword': logins['onboardingPassword'], 'staff_apps': {
         'company-portal': '员工门户', 'company-commerce': '业务运营与员工工作台',
         'company-projects': '项目管理', 'company-helpdesk': '工单与资产',
     }})
@@ -90,7 +185,10 @@ def createworld(state=None):
         bundle = bundle_class(emu, name='company-' + name, resolver=DNS_RESOLVER)
         label = 'wiki' if name == 'knowledge' else name
         bundle.setHostname(label + '.' + COMPANY_DOMAIN)
-        bundle.setInitialConfiguration(configuration).connectIdentity(identity)
+        settings = dict(configuration)
+        if name in logins['administrators']:
+            settings['adminPassword'] = logins['administrators'][name]
+        bundle.setInitialConfiguration(settings).connectIdentity(identity)
         if state:
             bundle.setSavePath(state / name)
         host_zone(emu, COMPANY_DOMAIN).addRecord(f'{label} A {address(placement[name][0], offset)}')
@@ -124,28 +222,13 @@ def createworld(state=None):
                          'company-knowledge-initialize': {'condition': 'service_completed_successfully'},
                          'company-projects-web': {'condition': 'service_healthy'}},
     }
-    # Test credentials stay local. No real user identifiers are used for payment login.
-    passwords = state / 'wallet-passwords.json' if state else None
-    if passwords and passwords.exists():
-        keys = json.loads(passwords.read_text())
-        if 'provider' not in keys:
-            raise ValueError('This state predates separate wallets. Use a new --state directory.')
-        if 'clearing' not in keys:
-            # Preserve existing payment initialization fingerprints.
-            settings['wallets'] = [w for w in settings['wallets'] if w['type'] != 'internal']
-    else:
-        keys = {w['key']: 'H98-' + secrets.token_hex(10) for w in settings['wallets']}
-        if passwords:
-            passwords.parent.mkdir(parents=True, exist_ok=True)
-            passwords.touch(mode=0o600)
-            passwords.write_text(json.dumps(keys))
-    for wallet in settings['wallets']:
-        wallet['password'] = keys[wallet['key']]
+    settings['wallets'] = configure_wallet_accounts(settings['wallets'], state)
     payment = PaymentBundle(emu, name='company-payment', resolver=DNS_RESOLVER,
                             images={'app': 'emuvista/ant-wallet-ui:1.0'})
+    wallet_name, currency_name = wallet_labels(state, settings['code'])
     payment.setInitialConfiguration({'groups': [{
-        'code': settings['code'], 'name': 'Demo Wallet',
-        'currency': {'name': 'Demo Yuan', 'symbol': 'CNY', 'rate': 1},
+        'code': settings['code'], 'name': wallet_name,
+        'currency': {'name': currency_name, 'symbol': 'CNY', 'rate': 1},
         'users': [{k: w[k] for k in ('name', 'email', 'password', 'balance')} for w in settings['wallets']],
     }]})
     if state:
@@ -194,7 +277,8 @@ def createworld(state=None):
             '项目管理': bundles['projects'].getURL(),
         },
     }, gateway=address('applications', 121))
-    audit = AuditBundle(emu, hostname='audit.' + COMPANY_DOMAIN, state=state / 'audit' if state else None)
+    audit = AuditBundle(emu, hostname='audit.' + COMPANY_DOMAIN, state=state / 'audit' if state else None,
+                        admin_password=logins['administrators']['audit'])
     emu.render()
     payment.addInternalNetwork(str(COMPANY_ASN), 'data', [address('data', i) for i in range(130, 144)],
                                default_route=address('data', 254))
@@ -222,7 +306,8 @@ def main():
     if args.state and (args.state.resolve() == args.output.resolve()
                        or args.output.resolve() in args.state.resolve().parents):
         parser.error('state must be outside output')
-    emu, bundles = createworld(args.state)
+    logins = initial_logins(args.state)
+    emu, bundles = createworld(args.state, logins)
     platform = Platform.AMD64 if args.platform == 'amd' else Platform.ARM64
     compiler = Docker(platform=platform)
     internet_map = InternetMap(emu)
@@ -232,6 +317,7 @@ def main():
         compiler.addContainerBundle(bundle)
     emu.compile(compiler, str(args.output.resolve()), override=True)
     prepare_compose(args.output.resolve())
+    write_logins(args.output.resolve() / 'initial-logins.json', logins)
 
 
 if __name__ == '__main__':

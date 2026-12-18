@@ -21,9 +21,9 @@ export function Status({value}) {
   return <Tag color={color}>{reason[value] || value}</Tag>;
 }
 export const site = document.documentElement.dataset.site;
-export const title = {personal:'蓝湾钱包', store:'商家工作台', provider:'服务商工作台', developer:'开发者工作台',support:'服务大厅'}[site];
+export const title = {personal:'支付宝', store:'商家工作台', provider:'服务商工作台', developer:'开发者工作台',support:'服务大厅'}[site];
 export function Brand({desk}) {
-  return <div className="brand"><WalletFilled/> {desk ? '业务运营中心' : title}<small>蚂蚁业务仿真</small></div>;
+  return <div className="brand"><WalletFilled/> {desk ? '业务运营中心' : title}</div>;
 }
 export function StaffActions({actor}) {
   const query = location.pathname === '/office' ? '?office=1' : '';
@@ -58,7 +58,7 @@ export function newId() {
 }
 export async function request(path, payload) {
   const response = await fetch('./' + path, payload ? {
-    method:'POST', headers:{'Content-Type':'application/json','X-H98-Action':'1'},body:JSON.stringify(payload)
+    method:'POST', headers:{'Content-Type':'application/json','X-Portal-Action':'1'},body:JSON.stringify(payload)
   } : {});
   if (response.status === 401 && ['/office','/'].includes(location.pathname) && !site) {
     location.reload();
