@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import time
 
@@ -179,6 +180,17 @@ class Startup:
         if active:
             raise RuntimeError('Residents are already running. Use docker compose down before starting the world again: '
                                + ', '.join(active))
+        # Check before clearing data. A remote Docker daemon has its own bridge settings.
+        bridge = Path('/proc/sys/net/bridge/bridge-nf-call-iptables')
+        if not agents_only and bridge.is_file() and bridge.read_text().strip() == '1':
+            host = subprocess.check_output(['docker', 'info', '--format', '{{.Name}}'],
+                                           text=True, timeout=30).strip()
+            if host == socket.gethostname():
+                raise RuntimeError(
+                    'Docker host bridge filtering is enabled. It can block DNS and mail between ASes, '
+                    'stalling bank and shop initialization. On the simulation host, run '
+                    'sudo sysctl -w net.bridge.bridge-nf-call-iptables=0 and retry. '
+                    'This affects all bridges on that host.')
         self.prepare_data(reset=not agents_only and not rows)
         if not agents_only:
             print('Starting infrastructure; resident containers remain stopped.', flush=True)
@@ -210,7 +222,7 @@ def main():
         parser.error('timeout must be positive')
     try:
         Startup(args.output, args.timeout).run(args.infrastructure_only, args.agents_only)
-    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, str(error) + '\n')
 
 
