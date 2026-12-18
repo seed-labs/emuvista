@@ -93,7 +93,8 @@ async def main():
                for port, node in WORKSTATIONS.items()]
     for port, node in WORKSTATIONS.items():
         print(f'socks5://127.0.0.1:{port}  {node}')
-    print('Website http://127.0.0.1:8094/  Wallet wallet.alipay.com (simulation proxy only)  Map http://127.0.0.1:8080/', flush=True)
+    print('Public gateway: Website TCP 8094, Wallet TCP 8095, VPN UDP 1194. '
+          'Local map: http://127.0.0.1:8080/', flush=True)
     await asyncio.gather(*(server.serve_forever() for server in servers))
 
 

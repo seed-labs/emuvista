@@ -36,7 +36,7 @@ def createworld(state=None):
     state = Path(state).resolve() if state else None
     developer_ip = address('applications', 19)
     commerce_ip = address('applications', 120)
-    emu = build_emulator(public_port=8094, wallet=commerce_ip, multisite=True, application_rules=[
+    emu = build_emulator(wallet=commerce_ip, multisite=True, application_rules=[
         f'-s {commerce_ip} -d {AUDIT_COLLECTOR_IP} -p udp --dport 1515',
         f'-s {PORTAL_IP} -d {AUDIT_COLLECTOR_IP} -p udp --dport 1514',
         *(f'-s {source} -d {developer_ip} -p tcp -m multiport --dports 9443,8243'

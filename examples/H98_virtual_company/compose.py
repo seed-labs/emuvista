@@ -4,6 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 import os
 import shutil
+from string import Template
 import subprocess
 from uuid import uuid4
 
@@ -77,6 +78,34 @@ def _cached_downloads(context, recipe):
     return recipe
 
 
+def _install_public_gateway(output, project):
+    services = project['services']
+    visitor_network = 'net_163_net0'
+
+    def node_address(name, network):
+        return services[name]['networks'][network]['ipv4_address']
+
+    endpoints = {
+        'website': node_address('hnode_164_website', 'net_164_dmz'),
+        'wallet': node_address('hnode_164_payments', 'net_164_dmz'),
+        'vpn': node_address('hnode_164_vpn', 'net_164_remote_access'),
+    }
+    template = Template(Path(__file__).with_name('public-gateway.conf').read_text())
+    (output / 'public-gateway.conf').write_text(template.substitute(endpoints))
+    # Preserve Docker's default route for replies to real clients. Send only
+    # the three simulation destinations through the external visitor's router.
+    router = node_address('brdnode_163_router0', visitor_network)
+    routes = [f'ip route replace {ip}/32 via {router}' for ip in endpoints.values()]
+    services['company-public-gateway'] = {
+        'image': 'nginx:stable-alpine',
+        'cap_add': ['NET_ADMIN'],
+        'networks': [visitor_network],
+        'ports': ['8094:8094/tcp', '8095:8095/tcp', '1194:1194/udp'],
+        'volumes': ['./public-gateway.conf:/etc/nginx/nginx.conf:ro'],
+        'command': ['sh', '-ec', '\n'.join([*routes, "exec nginx -g 'daemon off;'"])],
+    }
+
+
 def prepare_compose(output):
     manifest = output / 'docker-compose.yml'
     project = yaml.safe_load(manifest.read_text())
@@ -93,6 +122,7 @@ def prepare_compose(output):
     # The H98 frontend only serves built assets. It needs no payment import files.
     services['company-payment-app'].pop('volumes', None)
     local = dict(_local_images())
+    _install_public_gateway(output, project)
     # Recompiling replaces bind-mounted files and may allocate new databases.
     # Recreate their consumers too, even if their own compose fields are unchanged.
     generation = uuid4().hex
@@ -153,10 +183,9 @@ def prepare_compose(output):
         'labels': {'org.emuvista.h98.generation': generation},
     }
 
-    # Parentless macvlan LANs keep simulated routing off the host's bridge
-    # firewall. Keep the public website on a bridge for its loopback port.
+    # Only the external visitor LAN needs a Docker bridge for published ports.
     for name, network in project['networks'].items():
-        if name.startswith('net_') and name != 'net_164_dmz':
+        if name.startswith('net_') and name != 'net_163_net0':
             network.pop('driver_opts', None)
             network['driver'] = 'macvlan'
     for name in ('internetmap_toplogy.map.seed', 'internetmap_geo.map.seed'):
