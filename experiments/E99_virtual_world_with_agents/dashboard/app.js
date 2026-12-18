@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const labels = {
+  deciding: 'Deciding', ready: 'Ready to act', decision_failed: 'Decision failed', act: 'Act', wait: 'Wait',
   running: 'Thinking or acting', starting: 'Starting', resting: 'Resting', recovering: 'Retrying later',
   container_paused: 'Container paused', completed: 'Stopped normally', failed: 'Failed', stopped: 'Stopped',
   not_started: 'Not started', unavailable: 'Unavailable', success: 'Success', error: 'Error', denied: 'Denied'
@@ -437,9 +438,45 @@ function renderCards() {
     const footer = node('div', 'agent-footer');
     const count = node('span');
     count.append(node('b', '', String(agent.tool_count)), ' calls');
-    footer.append(count, node('span', '', agent.cycle ? 'Moment ' + agent.cycle : 'Waiting to start'));
+    footer.append(count, node('span', '', agent.cycle ? 'Latest turn ' + agent.cycle : 'No turns yet'));
     card.append(top, badge(agent.status), tool, node('p', 'agent-task', agent.description), footer);
     card.addEventListener('click',()=>{selectedAgent=agent.name;selectedCall=null;$('agent-filter').value=agent.name;render();}); return card;
+  }));
+}
+function renderDecisions() {
+  const rows = [];
+  for (const agent of state.agents) {
+    // A decision can precede the framework's first turn or produce no turn at all.
+    const observations = new Map();
+    for (const event of agent.events) {
+      const id = event.observation_id;
+      if (event.event === 'soul_observing') observations.set(id, {...event});
+      if (event.event === 'soul_decision' || event.event === 'soul_error') {
+        observations.set(id, {...observations.get(id), ...event});
+      }
+      if (event.event === 'waking' && observations.has(id)) observations.get(id).turn = event.cycle;
+    }
+    for (const observation of observations.values()) rows.push({...observation, resident: agent.name});
+  }
+  $('soul-panel').classList.toggle('hidden', !rows.length);
+  $('soul-count').textContent = rows.length + (rows.length === 1 ? ' observation' : ' observations');
+  rows.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  $('decisions').replaceChildren(...rows.map(event => {
+    const row = node('tr');
+    const status = event.event === 'soul_error' ? 'error' : event.decision || 'deciding';
+    const inputs = (event.sources || []).map(source => systemNames[source] || source);
+    if (event.feedback_count) inputs.push(plural(event.feedback_count, 'result'));
+    const choice = node('td');
+    choice.append(badge(status));
+    const worldTime = Date.parse(event.simulation_time);
+    const execution = {act: 'Not started', wait: 'No turn', error: 'No turn', deciding: '—'};
+    const goal = status === 'error' ? node('td', 'soul-goal business-error', event.error) :
+      node('td', 'soul-goal', event.objective || '—');
+    row.append(node('td', 'time', clock(event.timestamp)), node('td', '', title(event.resident)),
+      node('td', 'mono', Number.isFinite(worldTime) ? new Date(worldTime).toISOString().slice(0, 19).replace('T', ' ') : '—'),
+      node('td', 'soul-inputs', inputs.join(' · ') || '—'), choice, goal,
+      node('td', '', event.turn ? 'Turn ' + event.turn : execution[status]));
+    return row;
   }));
 }
 function renderCalls() {
@@ -540,7 +577,8 @@ function renderDetails() {
     const item = node('div', 'event');
     const kind = event.event;
     let label = kind.replaceAll('_', ' ');
-    if (event.cycle) label += ' · moment ' + event.cycle;
+    if (kind === 'soul_decision') label += ' · ' + labels[event.decision];
+    if (event.cycle) label += ' · turn ' + event.cycle;
     if (event.seconds !== undefined) label += ' · ' + event.seconds + ' s';
     if ((kind === 'device_notification' || kind === 'notification_failed') && event.source) {
       label += ' · ' + (event.instance || event.source);
@@ -549,6 +587,23 @@ function renderDetails() {
     item.append(node('div','event-label',label),node('div','event-time',clock(event.timestamp))); return item;
   }));
   if (!events.length) $('events').append(node('p','task','Execution events will appear here.'));
+}
+// A notification can arrive mid-turn. Show only the next observation and its own turn.
+function nextActivity(events, calls) {
+  const next = events.find(event => event.event === 'soul_observing');
+  if (!next) return [];
+  const observation = events.filter(event => event.observation_id === next.observation_id);
+  const choice = observation.find(event => event.event === 'soul_decision');
+  if (!choice) return [observation.some(event => event.event === 'soul_error') ? 'Decision failed' : 'Deciding'];
+  const details = ['Next decision · ' + labels[choice.decision] + ' · ' + clock(choice.timestamp)];
+  const wake = observation.find(event => event.event === 'waking');
+  if (!wake || choice.decision === 'wait') return details;
+  details.push('Turn ' + wake.cycle + ' · ' + clock(wake.timestamp));
+  const end = events.slice(events.indexOf(wake) + 1).find(event =>
+    ['moment_completed', 'moment_failed', 'resting', 'soul_observing'].includes(event.event));
+  const call = calls.find(c => c.start >= Date.parse(wake.timestamp) && (!end || c.start < Date.parse(end.timestamp)));
+  if (call) details.push('Next tool ' + call.tool + ' · ' + clock(call.start));
+  return details;
 }
 function renderNotifications() {
   const rows = [];
@@ -568,13 +623,8 @@ function renderNotifications() {
       item.append(heading, node('p', failure ? 'business-error' : 'business-text',
         event.text || event.error || (event.type || event.event).replaceAll('_', ' ')));
       if (!failure) {
-        // Multiple notifications can arrive in one turn. Report temporal order only.
-        const subsequent = agent.events.slice(index + 1);
-        const wake = subsequent.find(e => e.event === 'waking');
-        const call = calls.find(c => c.start >= Date.parse(event.timestamp));
-        const details = [(event.type || 'reminder').replaceAll('_', ' ')];
-        if (wake) details.push('Next turn ' + clock(wake.timestamp));
-        if (call) details.push('Next tool ' + call.tool + ' · ' + clock(call.start));
+        const details = [(event.type || 'reminder').replaceAll('_', ' '),
+          ...nextActivity(agent.events.slice(index + 1), calls)];
         item.append(node('small', 'business-meta', details.join(' · ')));
       }
       rows.push({item, time: event.timestamp || ''});
@@ -608,9 +658,9 @@ function renderSales() {
 function render() {
   if (!state.agents.some(agent=>agent.name===selectedAgent)) selectedAgent=state.agents[0]?.name;
   $('nav-count').textContent=String(state.agents.length);
-  $('stat-working').textContent=state.agents.filter(a=>a.status === 'running').length;
+  $('stat-working').textContent=state.agents.filter(a=>['deciding','ready','running'].includes(a.status)).length;
   $('stat-waiting').textContent=state.agents.filter(a=>['starting','resting','recovering','container_paused'].includes(a.status)).length;
-  $('stat-completed').textContent=state.agents.filter(a=>['completed','failed','stopped','not_started'].includes(a.status)).length;
+  $('stat-completed').textContent=state.agents.filter(a=>['completed','failed','decision_failed','stopped','not_started'].includes(a.status)).length;
   $('stat-failures').textContent=state.agents.reduce((sum,a)=>sum+a.failure_count,0);
   const names=state.agents.map(a=>a.name+':'+a.display_name).join(','); if(names!==filterNames){const old=$('agent-filter').value;$('agent-filter').replaceChildren(new Option('All agents',''),...state.agents.map(a=>new Option(title(a.name),a.name)));$('agent-filter').value=old;filterNames=names;}
   const fresh=state.updated&&Date.now()-Date.parse(state.updated)<20000&&!state.error;
@@ -618,7 +668,7 @@ function render() {
   $('live-indicator').className='live-indicator '+(fresh?'live':state.error?'offline':'');
   $('updated').textContent=state.updated?'Updated '+clock(state.updated):'Waiting for an observation';
   $('error-banner').classList.toggle('hidden',!state.error);$('error-banner').textContent=state.error||'';
-  renderCards();renderSystems();renderCalls();renderDetails();renderNotifications();renderSales();renderChat();renderCloud();renderStock();renderSocial();
+  renderCards();renderDecisions();renderSystems();renderCalls();renderDetails();renderNotifications();renderSales();renderChat();renderCloud();renderStock();renderSocial();
   renderResources();
 }
 $('resource-sort').addEventListener('change', renderResources);

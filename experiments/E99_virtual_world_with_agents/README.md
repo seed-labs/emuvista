@@ -20,6 +20,8 @@ python3 virtual_world_with_agents.py
 cd output
 DOCKER_BUILDKIT=0 docker compose build
 cd ..
+# On the dedicated Docker host, check H00's bridge requirement before startup.
+sudo sysctl -w net.bridge.bridge-nf-call-iptables=0
 python3 start.py
 ```
 
@@ -36,7 +38,20 @@ for service names and dependencies. Residents receive accounts and tools for
 the installed systems. Build the Stock API image only when stocks are included,
 and the Mastodon image only when the social network is (see [Social network](#social-network)).
 
-## Agent framework
+## AgentSoul and execution
+
+Each device runs its own [AgentSoul](../../AgentSoul/README.md). The default
+command enables it for all five residents. Regenerate and rebuild existing
+deployments to install it. The first build downloads the `BAAI/bge-small-zh-v1.5`
+embedding model for offline use. If Docker cannot reach Hugging Face,
+[prepare the shared encoder on the host](../../AgentSoul/README.md#e99)
+before compiling. All five residents can mount the same read-only files.
+
+On each observation, AgentSoul reads the simulation clock once, considers the
+new information and previous receipts, updates personal memory, and chooses
+`act` or `wait`. Only an action opens an execution turn. Waiting leaves the
+session idle. The next observation can use successful and failed tool results.
+One observation can require several model requests before any tool runs.
 
 E99 defaults to DeepSeek Harness. Compose installs the pinned DSH package
 when it builds the resident images from the official Node.js base.
@@ -57,7 +72,8 @@ how residents interact with the digital world.
 
 Export `LLM_API_KEY` in the shell before starting agents. For a custom model
 server, export `LLM_BASE_URL` and `LLM_MODEL` before compiling. Its Chat
-Completions endpoint must support streaming and tool calling.
+Completions endpoint must support streaming and tool calling for execution
+and non-streaming JSON object responses for AgentSoul. Both use the same model.
 Alternatively, copy `.env.example` to `.env` and fill in the values. Shell
 variables take precedence over that optional file.
 
@@ -73,8 +89,10 @@ reachable endpoint or proxy for that provider.
 
 Use the same Python environment for dependency installation and startup.
 On the Docker host, run `sudo sysctl -w net.bridge.bridge-nf-call-iptables=0`
-as required by [H00](../../examples/H00_mini_internet/). Bridge filtering otherwise
-blocks routed DNS and application traffic between autonomous systems.
+as required by [H00](../../examples/H00_mini_internet/). This affects all
+bridges on the host. Use a dedicated simulation host. `start.py` checks the
+local setting before clearing data. Filtering can block cross-AS DNS lookups
+and prevent banks and the shop from connecting to mail.
 
 `start.py` starts infrastructure, waits for initializers and healthy services,
 then starts residents. It reads the generated Compose file and Bundle deployment
@@ -125,9 +143,10 @@ From `experiments/E99_virtual_world_with_agents`, start the observer:
 python3 monitor.py
 ```
 
-**Device notifications** shows the resident, source, delivery time and preview.
-It also shows the next observed turn and tool call. Several notifications can
-arrive during one turn, so this sequence alone cannot explain a decision.
+**AgentSoul** shows the simulated time, observation sources, number of previous
+receipts, decision, objective and matching execution turn. A wait has no turn.
+**Device notifications** shows the source, delivery time, preview and next
+observation. Several notifications may contribute to one decision.
 
 Open **http://localhost:8090** to see active turns, rest periods, wake times,
 reflections and failures. Each tool call appears once it finishes. Select a
@@ -199,7 +218,8 @@ With the social network, mentions, replies and new followers notify residents to
 Residents can use DSH's native `schedule_create` tool to set a reminder for their
 current session. The resident stays idle between notifications and reminders.
 Reminders use the container clock, which currently runs in sync with ClockServer.
-The simulation clock is included in each decision's system prompt.
+The simulated time enters AgentSoul's situation. Execution gets the selected
+objective with any necessary timing constraints.
 
 ### DSH notifications
 
@@ -222,6 +242,7 @@ Notifications give residents information. They decide whether to act.
 DeepSeek Harness loads service Skills and runs their scripts with its Bash tool.
 LangChain uses its existing Python tool interface, `life.rest`, and SQLite checkpoints.
 
+Each device stores AgentSoul state in `/var/lib/emuvista-agent/state/soul.json`.
 DSH sessions live in `/var/lib/emuvista-agent/state/dsh/sessions`. LangGraph
 checkpoints live in `/var/lib/emuvista-agent/state/langgraph.sqlite`. Memory survives
 a restart of the same container. `--state` preserves memory and native DSH
@@ -317,8 +338,8 @@ bank account/card queries, wallet receipt/history queries, marketplace browsing,
 Their accounts remain separate. Backgrounds and existing balances can differ.
 
 AgentService's shared ClockServer runs in a separate container at
-`http://10.171.0.79:8080/time`, with no host port mapping. The framework reads it
-before each model decision; it is not an Agent tool. `start.py` treats the clock
+`http://10.171.0.79:8080/time`, with no host port mapping. AgentSoul reads it
+once per observation. `start.py` treats the clock
 as infrastructure and waits for its image health check before starting Agents.
 
 Agents use H99's internal domain names over HTTP, SMTP and IMAP. The Stock API

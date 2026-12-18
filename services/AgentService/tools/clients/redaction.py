@@ -43,7 +43,8 @@ class Redactor:
             for secret in sorted(self.secrets, key=len, reverse=True):
                 value = value.replace(secret, '[redacted]')
             value = re.sub(r'(?i)\b(Bearer|Basic)\s+\S+', r'\1 [redacted]', value)
-            return re.sub(r'(?i)(\b(?:verification|security|login|one[- ]time)\s+code\s*(?:is\s*)?[:：]?\s*)([a-z0-9]{4,12})\b',
+            return re.sub(r'(?i)((?:\b(?:verification|security|login|one[- ]time)\s+code|\botp|\bpasscode|验证码|动态码)'
+                          r'\s*(?:is\s*|为\s*)?[:：]?\s*)([a-z0-9]{4,12})(?![a-z0-9])',
                           r'\1[redacted]', value)
         if isinstance(value, float) and not math.isfinite(value):
             return '[non-finite]'

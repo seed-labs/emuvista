@@ -84,6 +84,7 @@ function connect(server, login) {
                 contact.changed = sub.updated ?? '';
             }
             contact.label = label(sub);
+            contact.username = sub.public?.username;
             contact.read = sub.read ?? 0;
             contact.latest = sub.seq ?? 0;
             contacts.set(topic, contact);
@@ -135,18 +136,18 @@ export async function listen({providers, identity, watch, signal}) {
                 if (relation === 'incoming') {
                     next[key].requested = changed;
                     if (before?.requested !== changed && active()) {
-                        await send('friend_request', key + ':' + changed, label + ' sent you a friend request.');
+                        await send('friend_request', key + ':' + changed, label + ' sent you a friend request.', contact.username);
                     }
                 }
                 if (relation !== 'friend') continue;
                 if ((before?.relation === 'requested' || contact.accepted) && active()) {
-                    await send('friend_accepted', key + ':' + changed, label + ' accepted your friend request.');
+                    await send('friend_accepted', key + ':' + changed, label + ' accepted your friend request.', contact.username);
                     contact.accepted = false;
                 }
                 if (preview?.seq > seq && active()) {
                     const unread = preview.seq - contact.read;
                     await send('private_message', key + ':' + preview.seq,
-                        label + ' · ' + unread + ' unread · ' + preview.text);
+                        label + ' · ' + unread + ' unread · ' + preview.text, contact.username);
                     next[key].seq = preview.seq;
                 }
             }

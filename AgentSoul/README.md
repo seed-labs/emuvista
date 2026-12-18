@@ -1,6 +1,19 @@
 # AgentSoul V0.1 接入指南
 
-AgentSoul 接收当前时间和新增信息，维护情景、记忆、情绪与需求，返回一段供决策模型参考的中文文本。框架负责投递通知、推进时间、决策和执行工具。
+`AgentSoul.update` 接收当前时间和新增信息，维护情景、记忆、情绪与需求，返回一段供决策模型参考的中文文本。E99 再调用 `decision.choose` 决定行动或等待。执行框架只接收行动目标。
+
+## E99
+
+居民容器在构建时安装依赖，宿主机无须安装 AgentSoul。若 Docker 无法访问 Hugging Face，可在仓库根目录执行以下命令，提前为所有居民下载一份只读模型。请在编译 E99 **之前**完成下载。
+
+```sh
+python3 -m venv AgentSoul/.runtime/venv
+AgentSoul/.runtime/venv/bin/python -m pip install -r AgentSoul/requirements.txt
+FASTEMBED_CACHE_PATH="$PWD/AgentSoul/.runtime/models" HF_HUB_DISABLE_XET=1 HF_HUB_DOWNLOAD_TIMEOUT=180 \
+  AgentSoul/.runtime/venv/bin/python -c 'from fastembed import TextEmbedding; TextEmbedding("BAAI/bge-small-zh-v1.5")'
+```
+
+编译时检测到模型后，每个容器只读挂载同一份权重。请保留目录直到仿真结束。居民的记忆和会话各自独立。未检测到模型时由 Docker 在构建阶段下载。详见[接入说明](../docs/agent-service/agentsoul-integration.md)。
 
 ## 安装
 

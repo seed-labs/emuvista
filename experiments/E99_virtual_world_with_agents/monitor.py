@@ -26,6 +26,8 @@ AGENT_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.'
 AGENT_ID_LABEL = AGENT_LABEL + 'id'
 CGROUP_ROOT = Path('/sys/fs/cgroup')
 DOCKER_CGROUP = re.compile(r'docker-([a-f0-9]{64})\.scope|([a-f0-9]{64})')
+SOUL_FIELDS = {'event', 'timestamp', 'run_id', 'agent', 'observation_id', 'simulation_time',
+               'sources', 'feedback_count', 'decision', 'objective', 'error'}
 
 
 def scrub(value):
@@ -38,7 +40,8 @@ def scrub(value):
     if isinstance(value, str):
         value = re.sub(r'\bsk-[A-Za-z0-9_-]+', '[redacted]', value)
         value = re.sub(r'(?i)\b(Bearer|Basic)\s+\S+', r'\1 [redacted]', value)
-        return re.sub(r'(?i)(\b(?:verification|security|login|one[- ]time)\s+code\s*(?:is\s*)?[:：]?\s*)([a-z0-9]{4,12})\b',
+        return re.sub(r'(?i)((?:\b(?:verification|security|login|one[- ]time)\s+code|\botp|\bpasscode|验证码|动态码)'
+                      r'\s*(?:is\s*|为\s*)?[:：]?\s*)([a-z0-9]{4,12})(?![a-z0-9])',
                       r'\1[redacted]', value)
     if isinstance(value, float) and not math.isfinite(value):
         return None
@@ -176,6 +179,9 @@ def parse_events(log):
         except (ValueError, TypeError):
             continue
         if isinstance(event, dict) and event.get('event') and event.get('timestamp'):
+            # Keep model prompts, private memory and intermediate reasoning out of the API.
+            if event['event'] in ('soul_observing', 'soul_decision', 'soul_error'):
+                event = {key: value for key, value in event.items() if key in SOUL_FIELDS}
             events.append(scrub(event))
     # Retain only the current process run when a log contains multiple runs.
     run = next((event['run_id'] for event in reversed(events) if event.get('run_id')), None)
@@ -200,7 +206,16 @@ def summarize(metadata, container, observation=None, error=None):
 
         events.append(event)
         cycle = event.get('cycle', cycle)
-        if kind in ('waking', 'moment_completed'):
+        if kind == 'soul_observing':
+            phase, wake_at, rest_reason, last_error = 'deciding', None, '', None
+        elif kind == 'soul_decision':
+            # An action is only underway once the framework opens a turn.
+            phase = 'ready' if event['decision'] == 'act' else 'resting'
+            rest_reason = 'Waiting for the next observation' if phase == 'resting' else ''
+            wake_at, last_error = None, None
+        elif kind == 'soul_error':
+            phase, last_error = 'decision_failed', event['error']
+        elif kind in ('waking', 'moment_completed'):
             phase, wake_at, rest_reason = 'running', None, ''
             if kind == 'moment_completed':
                 last_error = None

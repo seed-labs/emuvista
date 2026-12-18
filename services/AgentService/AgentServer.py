@@ -13,7 +13,7 @@ import yaml
 
 from .AgentTemplates import (
     CONFIG, DATA, DSH_INSTALL_COMMAND, DSH_PROFILE, DSH_RESIDENT_INSTRUCTIONS, LOG,
-    MODEL_API_KEY_OPTION, ROOT, DshAgentFileTemplates, build_system_prompt,
+    MODEL_API_KEY_OPTION, ROOT, DshAgentFileTemplates, PersonaTemplates, build_system_prompt,
 )
 from .tools.clients.redaction import Redactor
 
@@ -39,6 +39,36 @@ class AgentServer(Server):
             raise TypeError('tools must be a list of registered tool names')
         self._tools = list(dict.fromkeys(tools))
         return self
+
+    def _installSoul(self, node, config):
+        """Keep observation and decision state local to this resident, independent of the executor."""
+        service = Path(__file__).parent
+        package = service.parents[1] / 'AgentSoul'
+        python = ROOT + '/venv/bin/python'
+        node.addSoftware('python3 python3-venv ca-certificates')
+        node.addBuildCommand('install -d -m 700 ' + DATA)
+        node.addBuildCommand('python3 -m venv ' + ROOT + '/venv')
+        requirements = (package / 'requirements.txt').read_text().splitlines()
+        node.addBuildCommand(python + ' -m pip install --no-cache-dir --timeout 120 ' + shlex.join(requirements))
+        # Share only the read-only encoder. Each device keeps its own episodes and indexes.
+        models = ROOT + '/models'
+        cache = package / '.runtime/models/models--Qdrant--bge-small-zh-v1.5'
+        node.addDockerCommand(f'ENV FASTEMBED_CACHE_PATH={models} HF_HUB_OFFLINE=1')
+        if any(cache.glob('snapshots/*/model_optimized.onnx')):
+            node.addSharedFolder(models + '/' + cache.name, str(cache), read_only=True)
+        else:
+            # The simulated DNS hierarchy cannot reach Hugging Face at runtime.
+            node.addBuildCommand(shlex.join([
+                'env', 'HF_HUB_OFFLINE=0', 'HF_HUB_DISABLE_XET=1', 'HF_HUB_DOWNLOAD_TIMEOUT=180',
+                python, '-c', 'from fastembed import TextEmbedding; '
+                'TextEmbedding("BAAI/bge-small-zh-v1.5", lazy_load=True)']))
+        for path in sorted(package.glob('*.py')):
+            node.importFile(str(path), ROOT + '/AgentSoul/' + path.name)
+        node.importFile(str(service / 'resident.py'), ROOT + '/resident.py')
+        node.importFile(PersonaTemplates.__file__, ROOT + '/emuvista_agent/persona.py')
+        for path in sorted((service / 'tools/clients').glob('*.py')):
+            node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
+        config['soul'] = {'checkpoint': DATA + '/soul.json'}
 
 
 class DshAgentServer(AgentServer):
@@ -67,6 +97,12 @@ class DshAgentServer(AgentServer):
         else:
             model_plugin, model_config = 'llm-pi-ai', {'providers': {provider: route}}
         config = self._dshConfiguration()
+        self._installSoul(node, config)
+        endpoints = {'openai': 'https://api.openai.com/v1', 'groq': 'https://api.groq.com/openai/v1',
+                     'deepseek-official': 'https://api.deepseek.com'}
+        if not base_url and provider not in endpoints:
+            raise ValueError('Set LLM_BASE_URL to a Chat Completions endpoint for AgentSoul')
+        config['soul'].update(model=model or 'deepseek-v4-flash', url=base_url or endpoints[provider])
         self._installSkills(node, config)
 
         # SeedEmu starts the device as root. Residents use the image's node account.
@@ -162,20 +198,10 @@ class DshAgentServer(AgentServer):
     def _installSkills(self, node, config):
         """Copy service-authored Skills and their libraries into the device."""
         python = ROOT + '/venv/bin/python'
-        node.addSoftware('python3 ca-certificates')
-        node.addBuildCommand('install -d -m 700 ' + DATA)
         packages = [self._packages[name] for name in config['tool_config']]
-        needs_clients = any(p.skill.parent.name == 'skills' or (p.tools / 'client.py').is_file()
-                            for p in packages)
-        if needs_clients or any(package.requirements for package in packages):
-            node.addSoftware('python3-venv')
-            node.addBuildCommand('python3 -m venv ' + ROOT + '/venv')
-        if needs_clients:
-            node.addBuildCommand(shlex.join([python, '-c',
-                'from pathlib import Path; from site import getsitepackages; '
-                f'Path(getsitepackages()[0], "emuvista.pth").write_text({ROOT!r} + "\\n")']))
-            for path in (Path(__file__).parent / 'tools/clients').glob('*.py'):
-                node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
+        node.addBuildCommand(shlex.join([python, '-c',
+            'from pathlib import Path; from site import getsitepackages; '
+            f'Path(getsitepackages()[0], "emuvista.pth").write_text({ROOT!r} + "\\n")']))
         node.importFile(str(Path(__file__).parent / 'tools/clients/notifications.mjs'),
                         ROOT + '/packages/notifications.mjs')
         requirements = []

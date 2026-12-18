@@ -23,9 +23,9 @@
       </header>
       <div id="error-banner" class="banner error hidden" role="alert"></div>
       <section class="stats" aria-label="Run overview">
-        <div class="stat"><span>Working now</span><strong id="stat-working">0</strong><small>Active turns</small></div>
+        <div class="stat"><span>Working now</span><strong id="stat-working">0</strong><small>Deciding or taking action</small></div>
         <div class="stat"><span>Resting or waiting</span><strong id="stat-waiting">0</strong><small>Self-selected pauses and retries</small></div>
-        <div class="stat"><span>Inactive</span><strong id="stat-completed">0</strong><small>Stopped or not yet started</small></div>
+        <div class="stat"><span>Inactive</span><strong id="stat-completed">0</strong><small>Stopped, failed or not yet started</small></div>
         <div class="stat"><span>Tool failures</span><strong id="stat-failures">0</strong><small>Errors and denials</small></div>
       </section>
       <section class="panel resource-activity">
@@ -45,6 +45,18 @@
       </section>
       <div class="section-heading"><h2>Your residents</h2><span>Choose a resident to see their background and recent activity</span></div>
       <section id="agents" class="agents" aria-label="Agents"></section>
+      <section id="soul-panel" class="panel soul-activity hidden" aria-labelledby="soul-heading">
+        <div class="panel-heading">
+          <div><h2 id="soul-heading">AgentSoul decisions</h2><p>Residents can wait without starting an execution turn.</p></div>
+          <span id="soul-count" class="count-badge"></span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Observed</th><th>Resident</th><th>World time (UTC)</th><th>Inputs</th><th>Decision</th><th>Objective or error</th><th>Execution</th></tr></thead>
+            <tbody id="decisions"></tbody>
+          </table>
+        </div>
+      </section>
       <div class="section-heading"><h2>World activity</h2><span>Tool observations from the retained log window, not live account polling</span></div>
       <section id="systems" class="systems" aria-label="Application activity"></section>
       <section class="panel shop-activity" id="notifications-panel">
@@ -81,7 +93,7 @@
           <div class="detail-body"><div class="detail-meta" id="detail-meta"></div><h3>Background</h3><p id="detail-background" class="task"></p><p id="detail-rest" class="detail-meta"></p><h3>Available tools <span id="permission-count"></span></h3><div id="permissions" class="permissions"></div><h3>Latest reflection</h3><pre id="reply" class="reply">No reflection yet.</pre><div id="agent-error" class="agent-error hidden"></div><h3>Life events</h3><div id="events" class="events"></div></div>
         </aside>
       </div>
-      <footer><span>Local observation · refreshes every 2 seconds · times use your browser's timezone</span><span>Completion records execution, not business success. Check tool outcomes.</span></footer>
+      <footer><span>Local observation · refreshes every 2 seconds · local time unless marked UTC</span><span>Check tool outcomes to verify business success.</span></footer>
     </main>
   </div>
 </body>

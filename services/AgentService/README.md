@@ -39,8 +39,11 @@ Runtime memory and events use that person ID. The lower-level
 their own virtual node name. Configure before render. Normal SEED binding
 gives each Agent its own container.
 
-Each server subclass installs its framework, stages application files and
-configures its own startup and session storage.
+Each server subclass calls `_installSoul`, then installs its execution framework
+and tools. The shared [resident module](resident.py) runs AgentSoul inside the
+device. It uses the resident's public profile, the current situation and prior
+tool receipts to choose one objective or wait. It stores personal memory under
+`state/soul.json`. The executor retains its own conversation history.
 
 The LangChain application uses a native LangGraph resident graph, a LangChain
 conversation subgraph, SQLite checkpoints, summarization and per-activity model
@@ -55,7 +58,9 @@ The resident selects a command and passes the required inputs, including its own
 application credentials. The script calls the service and writes a structured
 observation for Monitor.
 
-Both frameworks can use the same OpenAI-compatible streaming endpoint.
+Both frameworks can use the same OpenAI-compatible endpoint. AgentSoul also
+needs non-streaming Chat Completions with JSON object output. The local embedding
+model comes from a shared read-only host cache or the image build.
 See the [EmuVista architecture guide](../../docs/agent-service/architecture.md)
 for how resident decisions, agent frameworks, and world services fit together.
 
@@ -63,8 +68,7 @@ AgentService owns one native `ClockServer`, available as `agents.clock`. Bind it
 virtual node to a separate host using the normal SEED binding API. Installation
 starts an HTTP time server and an image health check, and supplies its internal
 address to every Agent. No per-Agent clock configuration is needed.
-Before each model decision, the framework reads `context.clock.now()` over HTTP
-and includes the current UTC time in that request. LangChain also uses this clock
+The device reads the UTC clock once per new observation. LangChain also uses it
 for rest deadlines. Native DSH reminders use the container clock, which follows
 the same host time. ClockServer is not registered as a tool.
 
@@ -90,9 +94,10 @@ For DSH device notifications, a tool package can export `notifications`
 with an `entrypoint` relative to its source and optional `npm_requirements`.
 The entrypoint exports
 `listen({account, providers, notify, reportError, signal})`. It calls
-`notify({source, type, text, event_id})` when its service reports an event.
-`event_id` is optional. The resident sends the notification as one observation
-through the official SDK and returns the accepted message ID. The receiver
+`notify({source, type, text, event_id, person})` when its service reports an event.
+Supply a stable `event_id` for deduplication and a sender in `person` when known.
+The device queues the observation and returns the accepted message ID.
+Only an `act` decision supplies an objective to the SDK session. The receiver
 uses `signal` to stop listening.
 For example, the social app listens to Mastodon's notification stream and
 reports mentions and new followers as `mention` and `follow` events.

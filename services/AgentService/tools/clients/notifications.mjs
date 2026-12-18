@@ -18,11 +18,11 @@ export function receiver({source, directory, signal, notify, reportError}) {
         let delay = interval;
         while (!signal.aborted) {
             try {
-                const next = await scan(state.cursor, async (type, id, text) => {
+                const next = await scan(state.cursor, async (type, id, text, person) => {
                     const event_id = [source, type, id].join(':');
                     const sent = state.sent ?? [];
                     if (sent.includes(event_id)) return;
-                    await notify({source, type, text, event_id});
+                    await notify({source, type, text, event_id, person});
                     save({...state, sent: [...sent.slice(-255), event_id]});
                 });
                 save({...state, cursor: next});
