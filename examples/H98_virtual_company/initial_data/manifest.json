@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "company": "杭州澄栈数智服务有限公司",
+  "abbr": "CZ",
+  "timezone": "Asia/Shanghai",
+  "currency": "CNY",
+  "start": "2026-09-12",
+  "end": "2026-12-11",
+  "customers": 5000,
+  "order_cents": 151011613,
+  "files": {
+    "organization/departments.json": {
+      "sha256": "b53823bd222f368fdd2574fd563bb76762b84539d607a54337995b1a637aaca4",
+      "records": 8
+    },
+    "organization/employees.json": {
+      "sha256": "0b602483448b183a49505ff0ce61e1686addcc59bb6b70263157f14ac0e2f646",
+      "records": 40
+    },
+    "business/merchants.json": {
+      "sha256": "081d6e8b9814fa1a9820432c322ef8c218021200c2b08d1e772b10a2d10a3da4",
+      "records": 100
+    },
+    "business/orders.json": {
+      "sha256": "c317ed22dbffb61f8eaf832dbb1150a0fe27e8bb320e410acb0df3b1767ede26",
+      "records": 34629
+    },
+    "business/expenses.json": {
+      "sha256": "176f6dd802d2ab3f9fcf09743bcabf441ea14966efdaccf969f3d84e4b1e695b",
+      "records": 150
+    },
+    "collaboration/projects.json": {
+      "sha256": "b37b58d02c06de6e0b8e99dd2c83b40438a9bbf75e46a2c716e2e0b2b2475754",
+      "records": 3
+    },
+    "collaboration/tickets.json": {
+      "sha256": "e104478f3b4045d7f02f6c1ee5973114b5539460522b497e2bd7b986f9c621a4",
+      "records": 300
+    },
+    "collaboration/messages.json": {
+      "sha256": "d4a9aa5b41d15a688d823d875f3f41710f44ab5f21b4aac9e2287bc07d3aecc6",
+      "records": 5000
+    },
+    "collaboration/tasks.json": {
+      "sha256": "16eee27415214ea17c28f25f5af2562ee802dd1b8b9baca5b2a32d77dbe156e2",
+      "records": 150
+    },
+    "collaboration/knowledge.json": {
+      "sha256": "a95682281eb1606ea5c7b7c433d2572bf9eeadac80e295efdc182f06b0295625",
+      "records": 80
+    },
+    "collaboration/files/00 对账总览.md": {
+      "sha256": "096be6e1862285cbe6a5f56cd77150f2ae12250b14c812c6587479a59cda0118"
+    },
+    "collaboration/files/01 工单与订单索引.csv": {
+      "sha256": "b4ccb1b94795a83d23d14b9aa99f5a0084f14dfc9e901267f095d79c7cb228b7",
+      "records": 300
+    },
+    "collaboration/files/2026-09 商户汇总.csv": {
+      "sha256": "a95b6e2eaa5bf46257660b288ea4a965545b0aebdbe2c08acbff6fa3cf654ebd",
+      "records": 100
+    },
+    "collaboration/files/2026-09 订单流水.csv": {
+      "sha256": "f180d7bdb7a326808d9a66daeaba976d539b1fd1a9b4fded7da309e12986aa84",
+      "records": 7077
+    },
+    "collaboration/files/2026-10 商户汇总.csv": {
+      "sha256": "9994d60feedf98398902428006b792de0bb3cf70ca39ef55da19a9e3d3361a07",
+      "records": 100
+    },
+    "collaboration/files/2026-10 订单流水.csv": {
+      "sha256": "ce72e3ed277cae3f560c2a7c4323ee4b93b997317ed6601fb5b118ba4585174b",
+      "records": 11971
+    },
+    "collaboration/files/2026-11 商户汇总.csv": {
+      "sha256": "3c713898e9b0881de1a675650fb77a29a21b426f59b12e293bb617075e182cc5",
+      "records": 100
+    },
+    "collaboration/files/2026-11 订单流水.csv": {
+      "sha256": "338fd1c6ea8f7296f9ef8fdd7a227dcbacff1a4feabc700c5d2f2748685efe15",
+      "records": 11349
+    },
+    "collaboration/files/2026-12 商户汇总.csv": {
+      "sha256": "4c81c628b8c683318002c7b1d0ac5784bc588b651f6ac83ca77e45886669d2b8",
+      "records": 100
+    },
+    "collaboration/files/2026-12 订单流水.csv": {
+      "sha256": "ecd39d4d7cd22c0fc4369ad75ce1df4c3d419f5836f56a9475e81ac174cd7b70",
+      "records": 4232
+    }
+  }
+}

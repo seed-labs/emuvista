@@ -11,6 +11,10 @@ wallet functions and internal systems covered by the simulation.
 Employees reach the internal portal from the office LAN or after connecting
 to the demo VPN.
 
+The [legacy business snapshot](initial_data/README.md) includes linked orders,
+tickets and collaboration records for offline use. H98 does not import it
+at startup.
+
 ## Start
 
 H98 generates the complete network. Stop any running H00 or H01 example
