@@ -6,6 +6,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import sys
 from uuid import UUID
 
@@ -21,6 +22,8 @@ from services.AgentService.AgentService import SERVER_TYPES
 
 HERE = Path(__file__).resolve().parent
 AGENT_ASN = 171
+# Residents' devices sign in with access tokens; the password is for viewing their accounts in a browser.
+SOCIAL_PASSWORD = 'SocialDemoPass123!'
 PERSONA_INSTRUCTIONS = (
     'Your personal Wiki records life before this simulation. When relevant, use persona.read with '
     'path "wiki/index.md" to find a page. To follow a Markdown link, pass its destination as path '
@@ -33,6 +36,19 @@ DSH_PERSONA_INSTRUCTIONS = (
 )
 
 
+def social_usernames(people):
+    """Choose social network usernames from email addresses, such as alice."""
+    usernames = {}
+    for person in people:
+        base = re.sub(r'[^a-z0-9_]', '_', person['email'].split('@')[0].lower())[:30]
+        username, suffix = base, 2
+        while username in usernames.values() or username == 'admin':
+            username = base[:29 - len(str(suffix))] + '_' + str(suffix)
+            suffix += 1
+        usernames[person['id']] = username
+    return usernames
+
+
 def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.json'):
     """Load people and assemble their initial knowledge and owned inventory."""
     people = json.loads(Path(path).read_text())['people']
@@ -43,6 +59,10 @@ def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.
                           for person in people}
         chat_contacts = [{'name': person['name'], 'email': person['email'],
                           'username': chat_usernames[person['id']]} for person in people]
+    if 'social' in systems:
+        social_accounts = social_usernames(people)
+        social_contacts = [{'name': person['name'], 'account': '@' + social_accounts[person['id']]}
+                           for person in people]
     market = json.loads(Path(market_path).read_text()) if 'shop' in systems else None
 
     for person in people:
@@ -64,6 +84,9 @@ def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.
             enabled['chat'] = {'username': chat_usernames[person['id']],
                                'password': 'ChatDemoPass123!', 'name': person['name']}
             person['knowledge']['chatContacts'] = chat_contacts
+        if 'social' in systems:
+            enabled['social'] = {'username': social_accounts[person['id']]}
+            person['knowledge']['socialContacts'] = social_contacts
         if market:
             enabled['shop'] = {'password': 'ShopDemoPass123!'}
         person['accounts'] = enabled
@@ -100,6 +123,12 @@ def initialize_accounts(people, systems):
                 shop['store'] = person['possessions']['shop']
                 person['possessions']['shop'] = {'name': shop['store']['name']}
             systems['shop'].addUser(shop)
+        if 'social' in accounts:
+            username = accounts['social']['username']
+            systems['social'].addUser({'username': username, 'email': person['email'],
+                                       'password': SOCIAL_PASSWORD, 'display_name': person['name']})
+            # The device stays signed in; Mastodon's API accepts no passwords.
+            accounts['social']['token'] = systems['social'].getAccessToken(username)
         for bank, customer in accounts.get('bank', {}).items():
             systems[bank].addCustomer({
                 **customer, 'id': person['id'],
@@ -144,13 +173,19 @@ def main():
                         help='Preserve application data and resident memory in this directory')
     parser.add_argument('--framework', choices=SERVER_TYPES, default='dsh',
                         help='Agent framework for each resident (default: %(default)s)')
+    parser.add_argument('--social-strategy', metavar='NAME',
+                        help="Recommendation strategy of the residents' for_you feed (default: for_you)")
     add_world_arguments(parser)
     args = parser.parse_args()
     if args.state and (args.state.resolve() == args.output.resolve()
                        or args.output.resolve() in args.state.resolve().parents):
         parser.error('state must be outside output')
+    if args.social_strategy and args.services is not None and 'social' not in args.services:
+        parser.error('--social-strategy requires the social system')
     emu, systems = createworld(args.state, topology=args.topology, services=args.services,
                                extra_asns=(AGENT_ASN,))
+    if 'social' in systems:
+        systems['social'].setRecommendationStrategy(args.social_strategy or 'for_you')
     people = createpeople(systems)
     initialize_accounts(people, systems)
     model_settings = {**dotenv_values(HERE / '.env', interpolate=False), **os.environ}

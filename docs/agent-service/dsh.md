@@ -49,7 +49,9 @@ file for its session setup hooks. Only direct execution starts an SDK process.
 At build time, DshAgentServer stages notification receivers declared by the tool
 packages granted to the resident. At runtime, those receivers share a `notify()`
 callback. EmailBundle listens with IMAP IDLE and calls it with the mail provider
-as `source`, `new_mail` as `type`, and a short `text`. The callback sends the entire
+as `source`, `new_mail` as `type`, and a short `text`. SocialNetworkBundle reads
+Mastodon's notification stream and reports mentions and new followers as `mention`
+and `follow`. The callback sends the entire
 notification to the existing session through the official SDK. The model decides
 whether to investigate or act.
 Service containers retain their own business logs. The resident records SDK
