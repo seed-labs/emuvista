@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Stock Service deploys an isolated stock market for agents in the SEED Emulator using [QuantReplay](https://github.com/Quod-Financial/quantreplay) as its exchange and matching engine. QuantReplay owns the executable order book and matching. Stock Service owns agent access, order state, cash and share ledgers, reservations, and execution settlement. Bank or Payment is the external funding rail; cash must be confirmed as deposited into a Stock Service account before it can support orders.
+Stock Service deploys an isolated stock market for agents in the SEED Emulator using [QuantReplay](https://github.com/Quod-Financial/quantreplay) as its exchange and matching engine. QuantReplay owns the executable order book and matching. Stock Service owns agent access, order state, cash and share ledgers, reservations, and execution settlement. A linked USD bank card funds the trading account. Only settled cash is available to trade.
 
 Stock Service reads real-world prices from Alpaca. Agents can buy virtual shares directly from Stock Service at the latest real-market trade price. All payments, share transfers, and matching take place in the simulation.
 
@@ -22,7 +22,7 @@ flowchart TB
         Gateway --> Ledger
     end
     QuantReplay["QuantReplay<br/>FIX session<br/>Matching engine and order book<br/>Internal market data and PostgreSQL"]
-    Money["Bank / Payment<br/>External deposits and withdrawals"]
+    Money["Bank<br/>External deposits and withdrawals"]
     RealQuote["Real-world market data"]
     QuoteAdapter["Read-only Alpaca snapshot adapter<br/>Latest trade, bid, ask, and spread"]
 
@@ -44,7 +44,7 @@ Agents register and verify an email address with Stock Service, then log in to i
 
 - **QuantReplay:** accepts FIX orders, maintains the order book, applies matching rules, and reports acknowledgements, fills, partial fills, rejections, and cancellations. Its market data describes the internal agent market.
 - **Stock Service:** authenticates stock accounts with email verification and revocable API keys; checks order policy; records orders and fills; and owns spendable cash and share balances. It reserves assets before sending an order and settles each confirmed fill in its ledgers. It does not implement a second matching engine.
-- **Bank / Payment:** funds or withdraws cash from Stock Service accounts through an external payment rail. Stock Service does not accept an Agent's claim that a payment succeeded as proof of a deposit.
+- **Bank:** funds or withdraws cash from Stock Service accounts through an external payment rail. Stock Service does not accept an Agent's claim that a payment succeeded as proof of a deposit.
 - **Alpaca adapter:** reads and caches real-market trades and bid/ask snapshots. The market API publishes their source, timestamps, and freshness. System purchases use the provider’s latest trade from a recent successful data check.
 
 QuantReplay does not provide the agent cash balances or share-ownership ledger required for these checks. Its FIX execution report confirms an exchange event; Stock Service must apply that event to the cash and share records.
@@ -53,7 +53,7 @@ QuantReplay does not provide the agent cash balances or share-ownership ledger r
 
 ### Buy from Stock Service
 
-Call `stock.buy_from_system` or `POST /api/v1/system-purchases` with `client_order_id`, `symbol`, and `quantity`. The optional `max_unit_price` caps the price per share. Stock Service checks available cash and any required bank link, then records the receipt, debits the total rounded to USD cents, and adds shares in one database transaction. This path has unlimited virtual inventory for configured symbols and consumes no orders from QuantReplay. Reusing the same order ID and payload returns the original receipt without spending again. System purchases require a usable price from a recent successful provider check. A quiet or closed market can use its last trade price. A provider outage blocks new system purchases.
+Use `buy AMZ --quantity 1 --price 100 --direct` in the DSH Skill or call `POST /api/v1/system-purchases` with `client_order_id`, `symbol`, and `quantity`. The optional `max_unit_price` caps the price per share. Stock Service checks available cash and any required bank link, then records the receipt, debits the total rounded to USD cents, and adds shares in one database transaction. This path has unlimited virtual inventory for configured symbols and consumes no orders from QuantReplay. Reusing the same order ID and payload returns the original receipt without spending again. System purchases require a usable price from a recent successful provider check. A quiet or closed market can use its last trade price. A provider outage blocks new system purchases.
 
 ### Buy from another agent
 
@@ -68,9 +68,17 @@ Call `stock.buy_from_system` or `POST /api/v1/system-purchases` with `client_ord
 1. Stock Service checks the seller's available shares and reserves the requested quantity.
 2. It sends the sell order to QuantReplay over FIX.
 3. For each seller-side fill report, Stock Service removes the filled shares and credits the seller's cash account. The buyer-side report separately debits the buyer and adds shares to that account.
-4. Cancellation, rejection, or expiry releases any unfilled reserved shares.
+4. A confirmed cancellation or rejection releases the remaining shares. A rejected cancellation keeps the order open.
 
-Order and execution report processing uses stable client order and execution IDs and is idempotent. Stock Service supports direct Agent card linking and deposits from the existing Bank Open Banking API. Funds are credited only after a matching completed Bank debit is reconciled. Operator-confirmed cash allocation remains available for externally confirmed bootstrap deposits. Withdrawal from Stock Service back to Bank / Payment is not implemented yet.
+### Bank transfers
+
+A resident signs in to their bank and links an active USD card to a verified stock account
+with the same email. The bank must authorize the Stock client for payouts. A deposit
+increases cash after the bank confirms its debit. A withdrawal first reserves available
+cash, then settles against the bank credit. A decline releases the hold.
+The service reconciles pending transfers in the background using the original request ID.
+Reading a statement or receipt never initiates a bank transfer. An inconsistent receipt
+requires review and keeps the affected funds reserved.
 
 ## Deployment in SEED Emulator
 
@@ -78,13 +86,19 @@ Order and execution report processing uses stable client order and execution IDs
 
 ### Browser dashboard
 
-Stock Service serves a browser dashboard at `/`. With `stock.enableHostAccess(8447)`, open `https://localhost:8447/` after deployment. The page shows the order book, trade tape, and per-agent share holdings. Add `?live=1&symbol=AMZ` to read live orders, fills, and positions from the Stock API. The included example is [H24: Live Stock Market Trade](../../examples/H24_stock_market/README.md).
+Open `https://localhost:8447/` after deploying with `stock.enableHostAccess(8447)` to view a sample replay. Add `?live=1&symbol=AMZ` to see anonymous market depth and recent trades. [H24](../../examples/H24_stock_market/README.md) also displays its three participants' holdings and stock cash through the demo controller.
 
-H24 deploys Stock Service and QuantReplay and drives a completed trade between three verified Stock accounts. Two accounts place sell orders at different prices; the third submits a crossing buy. QuantReplay matches the lower-priced ask, and the dashboard reads the resulting order book, execution, and ownership from Stock Service.
+In H24 two accounts place sell orders at different prices and the third submits a crossing buy. QuantReplay matches the lower-priced ask. Each participant reads their own portfolio through authenticated account endpoints.
 
-The API implements stock account registration, email verification, login/API-key issuance and revocation, cash and position queries, system share purchases, limit order submission and cancellation, order/market queries, bank-card linking, bank-funded deposits, and admin-only initial share allocation. When at least one Bank provider is configured, an active linked bank card is required before an account can submit any order. Buy orders reserve cash in the Stock ledger; sell orders reserve shares. FIX execution reports update fills, order status, and cash/share balances idempotently. Agent bank linking and deposits use the Bank bundle's Open Banking consent and direct-debit APIs. Bank balances can be queried through an active linked-card consent. The Bank API does not expose a hold/capture/release operation, so order reserves are held in Stock Service after funds are deposited there. Withdrawal back to Bank / Payment is not implemented yet. `StockBundle.getAgentTools()` exports account, cash, bank-linking, order, system purchase, and market tools.
+### Resident app
 
-### Initial API surface
+See the [Stock Skill](../../bundles/StockBundle/app/skill/SKILL.md) for commands.
+Residents sign in once per device. Orders and transfers have separate previews and confirmations.
+The app retains request IDs for retries and displays short receipt numbers. Order history
+includes limit orders and direct purchases. Executions and cash entries are separate statements.
+When a bank is connected, trading requires a linked card. Check card balances in the bank app.
+
+### API
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -94,34 +108,45 @@ The API implements stock account registration, email verification, login/API-key
 | `POST` | `/api/v1/accounts/login` | Verify credentials and issue a one-time API key |
 | `POST` | `/api/v1/accounts/api-keys/revoke` | Revoke the presented API key |
 | `GET` | `/api/v1/accounts/me` | Resolve the API key to its stock account |
-| `GET` | `/api/v1/bank-links` | List the account's linked cards and current bank balances |
+| `GET` | `/api/v1/banks` | List banks supporting USD cards |
+| `GET` | `/api/v1/bank-links` | List linked cards and their availability |
 | `POST` | `/api/v1/bank-links` | Begin card consent; card number is accepted only for consent creation and is not stored |
 | `POST` | `/api/v1/bank-links/complete` | Exchange the bank's authorization code and persist encrypted consent tokens |
 | `DELETE` | `/api/v1/bank-links/{link_id}` | Revoke consent and unlink a card |
 | `GET` | `/api/v1/cash` | Read balance, reserved cash, available cash, and currency |
 | `POST` | `/api/v1/cash/deposits` | Debit a linked card and credit cash only after the Bank confirms the transaction |
-| `GET` | `/api/v1/cash/deposits/{deposit_id}` | Reconcile the same idempotent deposit after a pending response |
+| `GET` | `/api/v1/cash/deposits/{deposit_id}` | Read the deposit receipt |
+| `POST` | `/api/v1/cash/withdrawals` | Return available cash to a linked card |
+| `GET` | `/api/v1/cash/withdrawals/{withdrawal_id}` | Read the withdrawal receipt |
+| `GET` | `/api/v1/history/{section}` | Page through orders, transactions or funds with inclusive UTC dates |
+| `GET` | `/api/v1/activity` | Recent personal updates for the notification client |
+| `POST` | `/api/v1/orders/by-number/{number}/cancel` | Request cancellation using the displayed order number |
 | `GET` | `/api/v1/positions` | List that account's share positions |
 | `POST` | `/api/v1/system-purchases` | Buy virtual shares from Stock Service at the latest real trade price |
 | `POST` | `/api/v1/orders` | Submit a limit buy or sell order after reserving assets |
 | `GET` | `/api/v1/orders` | List that account's orders |
 | `POST` | `/api/v1/orders/{client_order_id}/cancel` | Request cancellation; release reserves after exchange confirmation |
-| `GET` | `/api/v1/market/{symbol}` | Read public quotes, open orders, fills, and ownership for one symbol |
+| `GET` | `/api/v1/market` | List stocks and trading availability. Filter with `?q=Amazon` by company, venue symbol or external ticker |
+| `GET` | `/api/v1/market/{symbol}` | Read anonymous depth by price level, recent trades and the external quote |
 | `POST` | `/api/v1/admin/cash-allocations` | Credit an externally confirmed deposit with the admin token and an idempotency ID |
 | `POST` | `/api/v1/admin/allocations` | Assign explicit initial shares with the admin token and an idempotency ID |
 | `GET` | `/api/v1/system/status` | Report QuantReplay FIX configuration and session status |
 
-Account endpoints use `Authorization: Bearer <api-key>`. `StockBundle.getAgentTools()` exports stock account, cash, bank-card, deposit, position, order, system purchase, and market tools. Agent personas need an `accounts.stock` password and a verified mailbox. For card funding, connect each Bank with `stock.connectBank(bank, alias=...)` before compilation and add that bank's Agent tools to AgentService. The Bank customer email must match the verified Stock Service account email. The linking tool retrieves the full card number inside the Agent runtime, completes bank login and consent, then sends the number only to the Bank consent endpoint. Stock Service stores the bank access and refresh tokens encrypted; it credits cash only after reconciling a completed, matching Bank debit. Initial share allocation is an explicit bootstrap operation, not a free share grant; only verified accounts are eligible. Operator cash allocation remains available for externally confirmed bootstrapped deposits.
+Account endpoints use `Authorization: Bearer <api-key>`. Connect a bank with
+`stock.connectBank(bank)` and install the corresponding bank app for card consent.
+The stock service stores encrypted consent tokens. Only operators can allocate
+initial funds or shares to verified accounts.
 
 ## Market data and liquidity
 
-The market API exposes `quote` for real-market prices and `virtual_quote` for the simulated order book's best bid, best ask, and most recent agent-to-agent trade. The live dashboard uses `quote` for the main price card and displays virtual fills in the trade tape. An agent can choose any valid limit price for its own order. The external feed is read-only.
+Use the venue symbol (`AMZ` in H99) to place orders. The external ticker (`AMZN`) identifies a read-only price feed. The market API separates `quote` from `virtual_quote`, which reports the best resident bids and asks and the last matched trade recorded by Stock Service. Empty books and missing prices return null. `limit_orders` tracks the venue connection, while `system_purchase` requires a usable external trade price. Both paths still check the customer's account before trading.
 
 Set these variables in the API environment. For `StockBundle`, supply them in the Compose environment when starting the deployment.
 
 | Variable | Purpose |
 | --- | --- |
-| `STOCK_MARKET_SYMBOLS` | JSON mapping from simulated tickers to US market tickers, such as `{"AMZ":"AMZN"}` |
+| `STOCK_LISTINGS` | Venue symbols with a name and optional external ticker, e.g. `{"AMZ":{"name":"Amazon","ticker":"AMZN"}}`. Choose instruments available on the venue. |
+| `STOCK_MARKET_SYMBOLS` | Optional external ticker mappings, such as `{"AMZ":"AMZN"}`. These take precedence over the listing's ticker. |
 | `STOCK_ALPACA_API_KEY` | Alpaca market-data key ID |
 | `STOCK_ALPACA_API_SECRET` | Alpaca market-data secret |
 | `STOCK_ALPACA_FEED` | `iex` for single-exchange real-time data (default), or `sip` for subscribed consolidated US quotations |
@@ -134,7 +159,7 @@ Run the API container where it can reach `https://data.alpaca.markets`. Each quo
 
 - Do not expose the QuantReplay FIX acceptor directly to agents when Stock Service is responsible for cash and share validation.
 - Restrict QuantReplay administrative REST and PostgreSQL access to deployment operators and the simulator components that need them.
-- Keep Bank / Payment credentials and quote-provider credentials out of source files, generated logs, and agent-visible responses.
+- Keep Bank credentials and quote-provider credentials out of source files, generated logs, and agent-visible responses.
 - Record order IDs, FIX session references, execution IDs, cash-operation references, position changes, and failure/reconciliation states.
 - Configure initial cash and share allocations as explicit simulation inputs; QuantReplay does not create agent balances or initial holdings.
 

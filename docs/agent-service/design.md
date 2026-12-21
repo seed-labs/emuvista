@@ -106,12 +106,10 @@ its external customer identifier.
 The initial persona is sometimes described as the person's soul; it is distinct
 from the memories accumulated while running.
 
-The framework integration uses descriptive fields to build the framework's profile
-or prompt. Tools read private account fields to authenticate. The full persona
-JSON must not be copied wholesale into the model prompt: account passwords and
-other authentication material are excluded from prompt rendering and redacted
-from observation logs. No framework-specific Python class or memory database is
-required in the people file.
+AgentSoul receives descriptive fields, initial knowledge, a summary of assets
+and the names of available apps. Its decision input excludes the private account
+section. DSH execution can access simulated application logins as described below.
+Logs mask known credentials. Keep real credentials out of the people file.
 
 ### Preparing the initial context
 
@@ -152,9 +150,10 @@ descriptions and prices into the customer's conversation. It does not read a
 preloaded product list from the customer's knowledge. Quotes and verified delivery
 remain owner tools. AgentService itself does not know about shops or start them.
 
-When the container starts, the framework's `build_system_prompt` reads these
-members to render the personal profile, account types, initial knowledge and
-asset descriptions. It adds default instructions for continuous autonomous life.
+The selected server renders the execution profile from identity, initial
+knowledge and asset descriptions. The session receives one chosen intention
+at a time. AgentSoul uses a separate model request to make the choice.
+
 DSH includes the resident’s simulated application logins so the resident can pass them
 explicitly to scripts. LangChain supplies them in the tool execution context. Product
 delivery payloads stay in the applications. Tool documentation describes business
@@ -175,16 +174,18 @@ flowchart LR
     Initial --> Members[Agent members]
     Members --> Prompt["Framework startup<br/>Render system prompt"]
     Members --> Tools
-    Time[Time observations] --> Conversation[Native conversation and memory]
-    Results[Tool results] --> Conversation
-    Prompt --> Model[Model calls]
-    Conversation --> Model
+    Time[ClockServer] --> Soul[AgentSoul]
+    Initial --> Soul
+    Results[Tool receipts] --> Soul
+    Soul -->|act| Conversation[Native session]
+    Soul -->|wait| Idle[No session input]
+    Prompt --> Conversation
+    Conversation --> Results
 ```
 
-Agent decision calls use the framework's assembled system prompt. During the
-run, time observations and tool results enter the framework conversation, and its
-native checkpointer and summarization retain experience. Starting knowledge does
-not assert current balances, service availability or transaction outcomes.
+Personal memory belongs to each device. The session retains the tool exchanges
+for its own activities. Application balances, orders and availability must be
+checked through the services.
 
 ### createworld: supply the environment
 
@@ -289,8 +290,8 @@ combining credentials with tool package references.
 Settings are copied and checked before rendering. Repeating a setter replaces its
 value. Framework and tool definitions provide normal defaults. Registering tools
 does not deploy their infrastructure, create an account or run a business action.
-Persona supplies personal identity and accounts; the framework supplies runtime
-memory; the world supplies infrastructure and the available tool catalog.
+Persona supplies identity and accounts. The world supplies infrastructure and
+the available tool catalog.
 
 ## Deployment through configure / install
 
@@ -302,7 +303,7 @@ framework-specific files and startup configuration.
 flowchart TB
     Settings["Agent settings<br/>Persona, tools, framework"] --> Configure["AgentService configure<br/>Resolve host and validate settings"]
     Configure --> Install["Selected server's install"]
-    Install --> Shared["super().install<br/>Shared environment, tools, and resident configuration"]
+    Install --> Shared["_installSoul<br/>Device-local observation and decisions"]
     Shared --> Dependencies["Shared build instructions"]
     Shared --> Files["Framework application and native configuration"]
     Files --> Command["Node startup command"]
@@ -312,76 +313,35 @@ flowchart TB
     Image --> Container["Container startup<br/>Run the framework application directly"]
 ```
 
-Conceptually, installation performs:
-
-```python
-def install(self, node):
-    config, command_prefix = super().install(node)
-    config['framework'] = ...  # Add the concrete runtime's settings.
-    node.setFile(CONFIG, json.dumps(config))
-    command = config['framework']['command']
-    node.appendStartCommand(shlex.join([*command_prefix, *command]), fork=True)
-```
-
-Each subclass uses the SEED node APIs to stage its application, then derives
-the native session or thread ID and model-facing tool aliases from the shared
-resident configuration. Each subclass writes the completed config and
-registers its own command with the shared user and environment. At container
-startup, the application registers its tools and opens or resumes its native
-state.
-
-A framework with a native executable can be started with its normal command and
-generated configuration. A library such as the currently used LangChain integration
-needs an application entrypoint that calls native framework APIs. AgentService
-can generate that entrypoint during install; the example author does not provide
-an `adapter.py` file. This program is the framework application, not a separate
-controller around it. Generating deployment files does not create an in-memory
-framework instance; that instance is created when its application starts.
-
-LLM endpoint/model/API-key values are read from the experiment's runtime environment
-with default wiring. Keys are not baked into the generated application or image.
+Both subclasses call `_installSoul(node, config)` to stage the resident module,
+install AgentSoul and cache the local embedding model. Each subclass installs
+its own tools, session configuration and startup command. The model endpoint
+and ID are supplied during compilation. The model key arrives at startup.
 
 ## Runtime inside the simulated world
 
 ```mermaid
 flowchart TB
-    subgraph Simulation["SEED simulated world"]
-        subgraph Container["One Agent host / container"]
-            Framework["Configured framework application<br/>Observe, decide, act, wait and continue"]
-            Memory["Framework-native memory"]
-            Registry["Local tools<br/>Definitions, validation and dispatch"]
-            Handlers["Service-owned protocol handlers"]
-            Context["Persona<br/>Personal account information"]
-            ClockClient["Internal clock client<br/>Not a tool"]
-            Events["Tool and framework events"]
-            Framework --> ClockClient
-            Framework <--> Memory
-            Framework <--> Registry
-            Registry <--> Handlers
-            Context --> Handlers
-            Registry --> Events
-            Framework --> Events
-        end
-        Network["Simulated network<br/>Routing and DNS"]
-        ClockServer["ClockServer container<br/>Current host time in UTC"]
-        Email["Email"]
-        Payment["Payment"]
-        Bank["Bank"]
-        Handlers <--> Network
-        ClockClient <--> Network
-        Network <--> ClockServer
-        Network <--> Email
-        Network <--> Payment
-        Network <--> Bank
+    subgraph Device["One resident container"]
+        App["Notifications and reminders"] --> Observe[AgentSoul.update]
+        History[Personal memory and impressions] <--> Observe
+        Observe --> Decide[Choose an intention]
+        Profile[Personal profile] --> Decide
+        Decide -->|wait| Idle[Idle]
+        Decide -->|act| Turn[DSH or LangChain session]
+        Turn <--> Tools[Service tools]
+        Tools -->|Receipts for next observation| Observe
     end
-    Events -.-> Collector["Read-only data collection / dashboard"]
+    ClockServer --> Observe
+    Tools <--> Services[Simulated services]
+    Services --> App
+    Decide -.-> Monitor
+    Turn -.-> Monitor
+    Tools -.-> Monitor
 ```
 
-Starting the container starts its framework application with the generated
-configuration, persona and tools. After startup, observations, tool use, memory
-and continuation are local to that framework execution. No external controller
-assigns a new business task or periodically activates the Agent. The collector
-observes results without driving behavior or modifying memory.
+Startup, notification delivery, observation, action and recovery happen inside
+the resident device. The dashboard only reads events.
 
 ClockServer is a native SEED Server owned by AgentService, alongside its AgentServers.
 The example binds `agents.clock.vnode` to a separate host. During configure/install,
@@ -389,47 +349,23 @@ AgentService resolves its internal address, generates the HTTP server and health
 check, and gives each Agent a clock client. The clock container is infrastructure;
 `start.py` waits for it to become healthy before starting Agents.
 
-The selected framework reads the clock over the simulated network before each
-model decision, including decisions after tool results. LangChain adds the time
-through model-call middleware. DeepSeek Harness adds it during native system
-prompt assembly. Conversation history records exchanges and tool results.
-The shared server follows host time in UTC, and rest deadlines use the same source.
+One batch of new observations takes one UTC clock reading. AgentSoul combines
+the batch with prior receipts, retrieves related episodes and updates its
+personal state. It asks for one structured choice. An action supplies a short
+objective to the native session. Waiting adds no message. A failed decision
+never dispatches an activity.
 
-```text
-Read ClockServer → Model decision → Chosen tools or rest → Next decision
-```
+DSH receives app notifications and native schedule events. The SDK session
+owns tool execution and history. A schedule firing must go through observation
+even when a previous session is restored. LangChain uses a LangGraph wake node,
+its existing timed waits and `life.rest`. Its conversation subgraph runs only
+when the decision is to act.
 
-Reading time is a fixed workflow step. The model continues to choose its actions
-and when to rest. `time_observed` events expose clock reads to observation without
-presenting them as tool calls. Top-level code only declares the server's binding;
-no per-Agent clock settings or public clock tool are added.
+## Personal memory and framework state
 
-The model endpoint may be external, but the tool execution environment and
-application clients remain in the simulation. Network access to the model is an
-experiment deployment concern. H99 applications use internal domains with HTTP,
-SMTP and IMAP. AgentService does not generate or distribute certificates. The
-model SDK handles the configured external API connection.
-
-For example, a person may send an email, choose to wait, then consider checking
-for a reply. The configured framework execution carries this forward using its
-own state and supported execution mechanisms. It must not depend on an external
-script issuing a fresh instruction to check mail.
-
-Continuous autonomous operation is a requirement of the framework application,
-not an automatic consequence of installing a framework library. The selected
-integration must establish a supported execution strategy for observation,
-waiting, recovery and continuation, including normal execution limits. This must
-be checked as part of integration. The LangChain deployment uses a native
-LangGraph resident state graph containing the conversation agent as a subgraph.
-Graph nodes perform time observation and waits; the native executor owns
-continuation, and model calls have an independent per-activity budget. There is
-no built-in `run_forever` claim or external loop invoking the conversation agent.
-
-## Framework-native memory and default state
-
-The framework supplies memory implementation. The generated application configures
-and calls it; AgentService does not maintain a parallel memory engine or manually
-save/reconstruct conversation history in `Experience` or personal JSON files.
+Each device stores AgentSoul episodes, pending impression changes, aliases and
+character state in `state/soul.json`. It rebuilds the retrieval indexes locally.
+DSH retains its own JSONL session. AgentSoul never reconstructs that session.
 
 LangChain uses a stable thread per person, a native LangGraph checkpointer with
 a local SQLite backend, and framework-provided summarization and context management. Paths, thread IDs and dependency choices are internal integration
@@ -439,10 +375,7 @@ See [short-term memory](https://docs.langchain.com/oss/python/langchain/short-te
 [SqliteSaver](https://reference.langchain.com/python/langgraph.checkpoint.sqlite/SqliteSaver)
 and [framework middleware](https://docs.langchain.com/oss/python/langchain/middleware/built-in).
 
-That checkpoint provides continuity within the person's persistent thread.
-Cross-thread semantic memory would use the framework's native persistent store
-if required later. The initial revision does not add a vector database, a custom
-note store or another public memory API. See [long-term memory](https://docs.langchain.com/oss/python/langchain/long-term-memory).
+Use `--state` to preserve both forms of memory across container recreation.
 
 The initial persona JSON remains distinct from accumulated runtime memories.
 Order records, balances, mail and framework memory also have different owners:
@@ -450,7 +383,8 @@ Order records, balances, mail and framework memory also have different owners:
 | Data | Owner |
 | --- | --- |
 | Personal identity, background and service account access | Persona JSON, loaded by `createpeople` and prepared for execution by `createagent`. |
-| Conversation and remembered runtime observations | The selected framework's native memory. |
+| Observed episodes, impressions and personal state | AgentSoul. |
+| Execution history | The selected framework. |
 | Mail, money, cards and transactions | Their deployed application services. |
 | Local shop order/delivery bookkeeping, if used | The shop tools' business data. |
 | Model/tool activity and outcomes collected for research | Events and observation data. |
@@ -519,25 +453,27 @@ and configures one Agent per person. No personal account list is read from the
 world configuration.
 Each generated Agent configuration contains its complete personal metadata.
 Every resident receives the same registered tools. Loan tools are not implemented;
-memory is provided by the framework rather than custom remember/recall tools.
+AgentSoul and the native session manage memory without explicit memory tools.
 
 `DshAgentServer` and `LangChainAgentServer` are implemented under `services/AgentService/`.
-`AgentService.createagent` selects the server class. Each subclass installs its
-own application and uses `AgentServer` to stage the service tool packages.
+`AgentService.createagent` selects the server class. Both subclasses use
+`AgentServer` to install AgentSoul. Each stages its own tools and executor.
 LangChain uses native checkpointed graph state. The DSH node build installs the
 pinned SDK and its matching CLI. The official SDK Profile provides the agent loop,
 JSONL session persistence, Skills and Bash execution. Service Skills describe
 operations, and their scripts call services directly. E99 defaults
 to DeepSeek Harness and exposes the choice
-through `--framework`. The [DSH guide](dsh.md)
-traces the installation and resident application.
+through `--framework`. The [EmuVista architecture guide](architecture.md)
+describes how residents make decisions and interact with the digital world.
 
 With `--state`, existing legacy JSON memory is retained but not imported into
 framework checkpoints; the new conversation starts without that old history.
 Application databases and mail remain governed by their existing saved-state settings.
 
-Implementation references: [AgentService](../../services/AgentService/AgentService.py),
+See [AgentService](../../services/AgentService/AgentService.py),
 [AgentServer](../../services/AgentService/AgentServer.py),
+[observation and feedback](../../services/AgentService/resident.py),
+[decision](../../AgentSoul/decision.py),
 [E99 assembly](../../experiments/E99_virtual_world_with_agents/virtual_world_with_agents.py),
 [LangChain deployment](../../services/AgentService/LangChainAgentServer/LangChainAgentServer.py),
 [generated framework application](../../services/AgentService/LangChainAgentServer/application.py)

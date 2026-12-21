@@ -39,8 +39,11 @@ Runtime memory and events use that person ID. The lower-level
 their own virtual node name. Configure before render. Normal SEED binding
 gives each Agent its own container.
 
-Each server subclass installs its framework, stages application files and
-configures its own startup and session storage.
+Each server subclass calls `_installSoul`, then installs its execution framework
+and tools. The shared [resident module](resident.py) runs AgentSoul inside the
+device. It uses the resident's public profile, the current situation and prior
+tool receipts to choose one objective or wait. It stores personal memory under
+`state/soul.json`. The executor retains its own conversation history.
 
 The LangChain application uses a native LangGraph resident graph, a LangChain
 conversation subgraph, SQLite checkpoints, summarization and per-activity model
@@ -55,16 +58,17 @@ The resident selects a command and passes the required inputs, including its own
 application credentials. The script calls the service and writes a structured
 observation for Monitor.
 
-Both frameworks can use the same OpenAI-compatible streaming endpoint.
-See the [DSH deployment and runtime guide](../../docs/agent-service/dsh.md)
-for the path from framework selection to startup and how to follow a running resident.
+Both frameworks can use the same OpenAI-compatible endpoint. AgentSoul also
+needs non-streaming Chat Completions with JSON object output. The local embedding
+model comes from a shared read-only host cache or the image build.
+See the [EmuVista architecture guide](../../docs/agent-service/architecture.md)
+for how resident decisions, agent frameworks, and world services fit together.
 
 AgentService owns one native `ClockServer`, available as `agents.clock`. Bind its
 virtual node to a separate host using the normal SEED binding API. Installation
 starts an HTTP time server and an image health check, and supplies its internal
 address to every Agent. No per-Agent clock configuration is needed.
-Before each model decision, the framework reads `context.clock.now()` over HTTP
-and includes the current UTC time in that request. LangChain also uses this clock
+The device reads the UTC clock once per new observation. LangChain also uses it
 for rest deadlines. Native DSH reminders use the container clock, which follows
 the same host time. ClockServer is not registered as a tool.
 
@@ -75,31 +79,41 @@ SeedEmu passes the key to the agent containers at startup.
 Configured application instances export `getAgentTools()` or supply
 `ToolPackage(name, source, configuration=...)`. The export contains the tool source
 and a `configuration` map keyed by instance name. Exports of the same package
-merge instance settings, so two banks share one tool implementation.
+merge instance settings. DSH installs one Skill per package by default.
+With `per_instance=True`, it installs a Skill for each configured instance and
+fills in `${instance}` and `${display_name}` in its `SKILL.md`. For example,
+`agent.setTools(['email', 'south-bank'])` installs one mail client and
+South Bank's app. Each bank app uses its own directory name to select its provider.
 Pass packages as `tools=` or use `addToolsFrom` and `addPkiTools` before rendering.
-A service publishes a DSH Skill at `tools/skills/<package-name>/`, with a
-`SKILL.md` and one or more scripts. LangChain loads its own `tools.json` and
-Python handlers. Both paths can reuse the service's protocol clients.
+Email publishes a standalone DSH Skill at `app/skill/`. Its script uses system
+Python and reads the mailbox settings from the device configuration.
+Skills under `tools/skills/<package-name>/` use the shared Python clients.
+LangChain loads its own `tools.json` and Python handlers.
 
 For DSH device notifications, a tool package can export `notifications`
 with an `entrypoint` relative to its source and optional `npm_requirements`.
 The entrypoint exports
 `listen({account, providers, notify, reportError, signal})`. It calls
-`notify({source, type, text, event_id})` when its service reports an event.
-`event_id` is optional. The resident sends the notification as one observation
-through the official SDK and returns the accepted message ID. The receiver
+`notify({source, type, text, event_id, person})` when its service reports an event.
+Supply a stable `event_id` for deduplication and a sender in `person` when known.
+The device queues the observation and returns the accepted message ID.
+Only an `act` decision supplies an objective to the SDK session. The receiver
 uses `signal` to stop listening.
+For example, the social app listens to Mastodon's notification stream and
+reports mentions and new followers as `mention` and `follow` events.
 
 The system prompt uses the resident's profile, initial knowledge and asset
-descriptions. For DSH it also includes that resident's simulated application
-logins. The model passes credentials to scripts over stdin; the social Skill
-instead uses the access token stored on the device, as a signed-in app does. LangChain reads
-credentials from its execution context. Monitor redacts credentials and retains
-business arguments and results, including mail bodies. Application permissions
-are enforced by the service's own authentication and authorization.
+descriptions. DSH Skills that require a login accept credentials over stdin.
+Email uses the device mailbox. The social Skill uses the access token stored
+on the device. LangChain reads credentials from its execution context.
+Each service enforces its own authentication and authorization.
 
 DSH and its tools run as the device's `node` user with passwordless `sudo`.
 Other frameworks use the node image's default user.
-Starting the container starts the framework. Logs are in
-`/var/lib/emuvista-agent/agent.log`. The E99 dashboard reads events and shop orders,
-not checkpoint tables. See [E99](../../experiments/E99_virtual_world_with_agents/) for startup.
+Starting the container starts the framework.
+
+Each completed tool call adds one `tool_call` JSON line to
+`/var/lib/emuvista-agent/agent.log` with arguments, result, status, completion
+time and duration. Email writes this record directly and masks credentials and
+verification codes. The [E99 dashboard](../../experiments/E99_virtual_world_with_agents/)
+reads the log to show completed calls and resident activity.

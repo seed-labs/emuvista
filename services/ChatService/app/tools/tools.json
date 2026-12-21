@@ -1,0 +1,325 @@
+[
+  {
+    "name": "chat.register",
+    "handler": "handlers:register",
+    "description": "Create your configured chat account and sign in. Use login if you already registered.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.login",
+    "handler": "handlers:login",
+    "description": "Sign in to your existing chat account and keep the session for later commands.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.logout",
+    "handler": "handlers:logout",
+    "description": "Sign out of this chat account on this device.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.find",
+    "handler": "handlers:find",
+    "description": "Look up a registered person by their exact chat username.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Exact chat username."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "username"
+      ]
+    }
+  },
+  {
+    "name": "chat.add_friend",
+    "handler": "handlers:add_friend",
+    "description": "Send a friend request to a chat username. Wait for acceptance before messaging.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Exact chat username."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "username"
+      ]
+    }
+  },
+  {
+    "name": "chat.friend_requests",
+    "handler": "handlers:friend_requests",
+    "description": "Check your friend requests. Use the sender's username to accept or reject a request.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.accept_friend",
+    "handler": "handlers:accept_friend",
+    "description": "Accept an incoming friend request by chat username.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Exact chat username."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "username"
+      ]
+    }
+  },
+  {
+    "name": "chat.reject_friend",
+    "handler": "handlers:reject_friend",
+    "description": "Decline an incoming friend request by chat username.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Exact chat username."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "username"
+      ]
+    }
+  },
+  {
+    "name": "chat.contacts",
+    "handler": "handlers:contacts",
+    "description": "List friends with their usernames, nicknames and your private remarks.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.remark",
+    "handler": "handlers:remark",
+    "description": "Give a friend a private name that is unique in your contacts.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Exact chat username."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "username",
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "chat.remove_friend",
+    "handler": "handlers:remove_friend",
+    "description": "Remove a friend from your contacts.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        },
+        "contact": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Your private remark, a unique nickname if no remark is set, or @username."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "contact"
+      ]
+    }
+  },
+  {
+    "name": "chat.conversations",
+    "handler": "handlers:conversations",
+    "description": "List recent chats with previews and unread counts. This leaves messages unread.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page 1 shows the latest messages."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "unread": {
+          "type": "boolean",
+          "description": "Show only chats with unread messages."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "chat.send",
+    "handler": "handlers:send",
+    "description": "Send a private text message to a friend.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Your private remark, a unique nickname if no remark is set, or @username."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "to",
+        "text"
+      ]
+    }
+  },
+  {
+    "name": "chat.read",
+    "handler": "handlers:read",
+    "description": "Read a conversation with a friend. Increase the page number for older messages.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chat server name if several are available."
+        },
+        "contact": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Your private remark, a unique nickname if no remark is set, or @username."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page 1 shows the latest messages."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "contact"
+      ]
+    }
+  }
+]

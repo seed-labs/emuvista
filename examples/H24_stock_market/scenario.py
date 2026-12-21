@@ -122,7 +122,7 @@ def main() -> None:
                 "accounts": [{"id": name.lower() + "-checking", "name": name + " Checking",
                               "product": "USDC", "balance": DEMO_STOCK_CASH * 2}],
                 "cards": [{"id": name.lower() + "-debit", "number": card_number,
-                           "name": name + " Debit", "account": name.lower() + "-checking"}],
+                           "account": name.lower() + "-checking"}],
             }
             for name, card_number in (
                 ("Alice", "4242424242424242"),
@@ -135,7 +135,7 @@ def main() -> None:
     emu.render()
 
     email.addInternalNetwork("250", "net0", [f"10.250.0.{i}" for i in range(50, 58)])
-    bank.addInternalNetwork("250", "net0", [f"10.250.0.{i}" for i in range(40, 49)])
+    bank.addInternalNetwork("250", "net0", [f"10.250.0.{40 + i}" for i in range(len(bank.getContainers()))])
     # Configure email first so BankBundle can use its direct internal SMTP/IMAP addresses.
     email.configure()
     stock = StockBundle(emu, name=STOCK_BUNDLE_NAME, images={"api": args.api_image})

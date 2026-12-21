@@ -4,6 +4,7 @@ FROM ${BASE_IMAGE}
 WORKDIR /app
 COPY src/bank/ src/bank/
 COPY src/checkout/ src/checkout/
+COPY src/recovery.ts src/recovery.ts
 COPY src/server/app.ts src/server/app.ts
 COPY src/controller/external-resource-controller.ts src/controller/external-resource-controller.ts
 COPY src/utils/resource-url.ts src/utils/resource-url.ts

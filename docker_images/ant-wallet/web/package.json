@@ -1,0 +1,17 @@
+{
+  "name": "emuvista-ant-wallet",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "esbuild src/wallet.jsx src/desk.jsx src/visitor.jsx --bundle --minify --splitting --format=esm --outdir=dist --target=es2020 --legal-comments=external"
+  },
+  "dependencies": {
+    "@ant-design/icons": "5.6.1",
+    "antd": "5.29.3",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

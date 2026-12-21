@@ -28,8 +28,11 @@ def initialize(configuration, create):
         expense_type.append('accounts', {'company': company.name, 'default_account': travel})
         expense_type.save()
     create('Project Type', {'project_type': 'Internal'}, 'Internal')
-    create('Project', {'project_name': data['project'], 'project_type': 'Internal',
-                       'company': company.name, 'status': 'Open'}, {'project_name': data['project']})
+    project = create('Project', {'project_name': data['project'], 'project_type': 'Internal',
+                                 'company': company.name, 'status': 'Open'}, {'project_name': data['project']})
+    for task in data.get('tasks', []):
+        create('Task', {'project': project.name, 'subject': task['subject'], 'description': task['description']},
+               {'project': project.name, 'subject': task['subject']})
     create('Supplier', {'supplier_name': data['supplier'], 'supplier_type': 'Company',
                         'supplier_group': 'All Supplier Groups'}, {'supplier_name': data['supplier']})
     create('Customer', {'customer_name': data['customer'], 'customer_type': 'Company',
@@ -62,9 +65,10 @@ def initialize(configuration, create):
         }, {'employee': person['id'], 'salary_structure': structure.name})
         if assignment.docstatus == 0:
             assignment.submit()
-    create('Designation', {'designation_name': 'Software Engineer'}, 'Software Engineer')
-    create('Job Opening', {'job_title': 'Software Engineer', 'designation': 'Software Engineer',
-                           'company': company.name, 'status': 'Open'}, {'job_title': 'Software Engineer'})
+    for title in data.get('openings', ['Software Engineer']):
+        create('Designation', {'designation_name': title}, title)
+        create('Job Opening', {'job_title': title, 'designation': title,
+                               'company': company.name, 'status': 'Open', 'publish': 1}, {'job_title': title})
     create('Appraisal Cycle', {'cycle_name': f'Company Review {year}', 'company': company.name,
                                'start_date': f'{year}-01-01', 'end_date': f'{year}-12-31'},
            {'cycle_name': f'Company Review {year}'})

@@ -16,7 +16,8 @@ import tools.jackson.databind.ObjectMapper;
 /** Independent credentials and callbacks per payment partner. */
 @Component
 public class PaymentClientConfiguration {
-    public record Client(String clientId, String clientSecret, List<String> redirectURIs) {
+    public record Client(String clientId, String clientSecret, List<String> redirectURIs,
+            boolean readCardBalance, boolean allowPayouts) {
         public String platform() {
             var uri = java.net.URI.create(redirectURIs.getFirst());
             return uri.getScheme()+"://"+uri.getAuthority();
@@ -34,7 +35,7 @@ public class PaymentClientConfiguration {
         if (!config.isBlank()) {
             configured = Arrays.asList(mapper.readValue(Files.readString(Path.of(config)), Client[].class));
         } else if (!clientId.isBlank()) {
-            configured = List.of(new Client(clientId, secret, Arrays.asList(redirects.split(","))));
+            configured = List.of(new Client(clientId, secret, Arrays.asList(redirects.split(",")), false, false));
         }
         for (Client client : configured) {
             if (client.clientId() == null || client.clientId().isBlank() || client.clientSecret() == null

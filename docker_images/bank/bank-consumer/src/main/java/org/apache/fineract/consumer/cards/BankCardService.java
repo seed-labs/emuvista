@@ -1,10 +1,11 @@
 /* Licensed under the Apache License, Version 2.0. See LICENSE. */
 package org.apache.fineract.consumer.cards;
 
-import java.math.BigDecimal;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
@@ -16,6 +17,7 @@ import org.apache.fineract.consumer.infrastructure.configs.OAuth2ConsumerPropert
 import org.apache.fineract.consumer.infrastructure.fineractclient.generated.model.SavingsAccountData;
 import org.apache.fineract.consumer.infrastructure.fineractclient.service.TransferFineractClient;
 import org.apache.fineract.consumer.infrastructure.oauth2.data.OAuth2Constants;
+import org.apache.fineract.consumer.infrastructure.oauth2.service.PaymentClientConfiguration;
 import org.apache.fineract.consumer.openbanking.command.data.ConsentStatus;
 import org.apache.fineract.consumer.openbanking.command.data.OpenBankingPermission;
 import org.apache.fineract.consumer.openbanking.command.domain.OpenBankingConsent;
@@ -38,11 +40,14 @@ public class BankCardService {
     private final TransferFineractClient core;
     private final AccessPolicyEvaluator policy;
     private final OAuth2ConsumerProperties properties;
+    private final PaymentClientConfiguration paymentClients;
 
-    public record CardData(UUID cardId, String name, String maskedCard, String currency, long balanceMinor) { }
-    public record ConsentData(UUID consentId, UUID cardId, String name, String maskedCard, String currency) { }
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CardData(UUID cardId, String type, String maskedCard, String currency,
+            boolean readCardBalance, Long balanceMinor) { }
+    public record ConsentData(UUID consentId, UUID cardId, String type, String maskedCard, String currency) { }
 
-    public record CustomerCardData(UUID cardId, String name, String number, String currency,
+    public record CustomerCardData(UUID cardId, String type, String number, String currency,
             String status, LocalDate expiresOn, long accountId, String accountNumber,
             String accountExternalId, long balanceMinor) { }
 
@@ -55,14 +60,13 @@ public class BankCardService {
         var user = users.findByPublicId(userId).orElseThrow(BankCardService::denied);
         if (user.getStatus() != org.apache.fineract.consumer.user.command.data.UserStatus.BOUND) throw denied();
         var accounts = new HashMap<String, SavingsAccountData>();
-        return cards.findByOwnerEmailIgnoreCaseOrderByNameAsc(user.getEmail()).stream().map(card -> {
+        return cards.findByOwnerEmailIgnoreCaseOrderByCardNumberAsc(user.getEmail()).stream().map(card -> {
             var account = accounts.computeIfAbsent(card.getAccountExternalId(), core::retrieveSavingsAccountByExternalId);
             if (!user.getFineractClientId().equals(account.getClientId())) throw denied();
             String status = "blocked".equals(card.getStatus()) ? "blocked"
                     : card.getExpiresOn().isBefore(LocalDate.now(ZoneOffset.UTC)) ? "expired" : "active";
-            long balance = new BigDecimal(account.getSummary().getAccountBalance().toString())
-                    .movePointRight(2).longValueExact();
-            return new CustomerCardData(card.getId(), card.getName(), card.getCardNumber(), card.getCurrency(),
+            long balance = account.getSummary().getAccountBalance().movePointRight(2).longValueExact();
+            return new CustomerCardData(card.getId(), card.getType(), card.getCardNumber(), card.getCurrency(),
                     status, card.getExpiresOn(), account.getId(), account.getAccountNo(),
                     card.getAccountExternalId(), balance);
         }).toList();
@@ -78,13 +82,13 @@ public class BankCardService {
         var account = account(card);
         if (user.getStatus() != org.apache.fineract.consumer.user.command.data.UserStatus.BOUND
                 || !user.getFineractClientId().equals(account.getClientId())) throw invalidCard();
+        var permissions = EnumSet.of(OpenBankingPermission.READ_ACCOUNTS_BASIC, OpenBankingPermission.INITIATE_PAYMENTS);
+        if (canRequestBalance(client.getSubject())) permissions.add(OpenBankingPermission.READ_BALANCES);
         OpenBankingConsent consent = OpenBankingConsent.createAwaitingAuthorisation(UUID.randomUUID(),
-                client.getSubject(), Set.of(OpenBankingPermission.READ_ACCOUNTS_BASIC,
-                        OpenBankingPermission.READ_BALANCES, OpenBankingPermission.INITIATE_PAYMENTS),
-                properties.getConsentTtl());
+                client.getSubject(), permissions, properties.getConsentTtl());
         consent.bindCard(card.getId(), email.toLowerCase(java.util.Locale.ROOT));
         consents.saveAndFlush(consent);
-        return new ConsentData(consent.getId(), card.getId(), card.getName(), card.maskedNumber(), card.getCurrency());
+        return new ConsentData(consent.getId(), card.getId(), card.getType(), card.maskedNumber(), card.getCurrency());
     }
 
     /** Called inside the actual bank authorization ceremony, including direct POSTs. */
@@ -136,14 +140,23 @@ public class BankCardService {
         return account;
     }
 
+    private boolean canRequestBalance(String clientId) {
+        var client = paymentClients.find(clientId);
+        return client != null && client.readCardBalance();
+    }
+
+    private boolean includesBalance(OpenBankingConsent consent) {
+        return canRequestBalance(consent.getTppClientId())
+                && consent.getPermissions().contains(OpenBankingPermission.READ_BALANCES);
+    }
+
     public CardData current(Jwt jwt) {
         if (!AccessPolicyEvaluator.hasScope(jwt, READ_SCOPE)) throw denied();
         var consent = consent(jwt, false);
         var card = authorizedCard(jwt, consent);
-        var account = account(card);
-        long balance = new BigDecimal(account.getSummary().getAccountBalance().toString())
-                .movePointRight(2).longValueExact();
-        return new CardData(card.getId(), card.getName(), card.maskedNumber(), card.getCurrency(), balance);
+        boolean readBalance = includesBalance(consent);
+        Long balance = readBalance ? account(card).getSummary().getAccountBalance().movePointRight(2).longValueExact() : null;
+        return new CardData(card.getId(), card.getType(), card.maskedNumber(), card.getCurrency(), readBalance, balance);
     }
 
     @Transactional
@@ -160,7 +173,8 @@ public class BankCardService {
         validateHolder(consentId, userId);
         var consent = consents.findById(consentId).orElseThrow(BankCardService::denied);
         var card = cards.findById(consent.getBankCardId()).orElseThrow(BankCardService::invalidCard);
-        return new CardData(card.getId(), card.getName(), card.maskedNumber(), card.getCurrency(), 0);
+        return new CardData(card.getId(), card.getType(), card.maskedNumber(), card.getCurrency(),
+                includesBalance(consent), null);
     }
 
     private static AccessDeniedException denied() { return new AccessDeniedException("Card authorization is not active"); }

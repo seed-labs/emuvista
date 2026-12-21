@@ -20,6 +20,24 @@ fi
 exec postgres -D "$PGDATA" -p "$PGPORT" -h 0.0.0.0
 '''
 
+STELLAR_HEALTH = r'''#!/bin/bash
+set -euo pipefail
+base=http://127.0.0.1:8000
+
+curl -fsS --max-time 2 "$base/health" |
+  jq -e '.core_up and .core_synced and .database_connected' >/dev/null
+
+# The HTTP server starts before Horizon has indexed the local chain.
+curl -fsS --max-time 2 "$base/" |
+  jq -e '.core_latest_ledger > 5 and
+         .history_latest_ledger >= (.core_latest_ledger - 2) and
+         .ingest_latest_ledger >= (.core_latest_ledger - 2)' >/dev/null
+
+# A live Friendbot rejects a missing address with 400 without funding an account.
+status=$(curl -sS --max-time 2 -o /dev/null -w '%{http_code}' "$base/friendbot")
+test "$status" = 400
+'''
+
 BACKEND_START = r'''#!/bin/sh
 set -eu
 cd /app

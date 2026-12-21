@@ -2,6 +2,8 @@
 
 Digital-world services and agents built on [SEED Emulator](https://github.com/seed-labs/seed-emulator).
 Agents run inside the simulated network and interact with world services through local tools.
+See the [EmuVista architecture](docs/agent-service/architecture.md) for how residents,
+agent frameworks, and the digital world interact.
 
 - [services](services/): native SEED service layers, including [AgentService](services/AgentService/).
 - [bundles](bundles/): external application containers on SEED networks.
@@ -15,8 +17,9 @@ Agents run inside the simulated network and interact with world services through
 domain registration with DNS hosting, cloud storage, chat and stocks.
 [H98](examples/H98_virtual_company/) deploys company applications on H00's AS164
 campus, starting with CloudDriveService. See the [company software research](docs/virtual-company-research.md).
-[E99](experiments/E99_virtual_world_with_agents/) adds five agents using a replaceable LangChain
-adapter and per-agent tool permissions. Fill the experiment .env with your LLM API.
+[E99](experiments/E99_virtual_world_with_agents/) adds five residents to H99 using
+DeepSeek Harness by default or LangChain with `--framework langchain`.
+Configure your model connection in the experiment's `.env`.
 
 Requires a working SEED Emulator installation, Python dependencies from
 `requirements.txt`, and Docker. Individual examples document additional images.

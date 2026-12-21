@@ -24,7 +24,7 @@ try {
         $receipt = $adapter->receipt((string) ($data['id'] ?? ''));
         $invoice = $adapter->invoice($receipt);
     }
-    if (($receipt['status'] ?? '') === 'paid') {
+    if (($receipt['status'] ?? '') === 'paid' && $invoice->status !== Model_Invoice::STATUS_PAID) {
         $di['mod_service']('Invoice', 'Transaction')->createAndProcess([
             'invoice_id' => (int) $invoice->id, 'gateway_id' => (int) $gateway->id,
             'txn_id' => 'payment-' . $receipt['id'], 'source' => 'ipn',

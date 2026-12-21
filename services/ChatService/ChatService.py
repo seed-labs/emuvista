@@ -39,7 +39,8 @@ class ChatService(Service):
         return self
 
     def getAgentTools(self):
-        return {'name': 'chat', 'source': Path(__file__).parent / 'tools',
+        return {'name': 'chat', 'source': Path(__file__).parent / 'app',
+                'notifications': {'entrypoint': 'notifications.mjs'},
                 'requirements': ['websocket-client==1.8.0'],
                 'configuration': {vnode: {'name': 'Town Chat',
                     'url': f'http://{self._hostname or self._addresses[vnode]}:{self.__http_port}',

@@ -52,10 +52,12 @@ class HelpdeskBundle(ContainerBundle):
         self._public_url = f'http://localhost:{self._host_port}' if self._host_port else self.getURL()
         self._connection = self._identity.registerClient(self._name, [
             self._public_url + '/sso/callback', self.getURL() + '/sso/callback'])
-        self._identity.registerEmployeeConsumer(self._name, Path(__file__).with_name('identity.py'), {
-            'url': f'http://{self._addresses["web"]}', 'user': 'glpi',
-            'password': 'HelpdeskAdminDemo123!', 'app_token': self._connection['client_secret'],
-        })
+        self._identity.registerEmployeeConsumer(self._name, Path(__file__).with_name('identity.py'),
+                                                self.getServiceConnection())
+
+    def getServiceConnection(self):
+        return {'url': f'http://{self._addresses["web"]}', 'user': 'glpi',
+                'password': 'HelpdeskAdminDemo123!', 'app_token': self._connection['client_secret']}
 
     def install(self):
         root = Path(self._name) / 'config'

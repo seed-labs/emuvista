@@ -6,7 +6,7 @@ The complete cash-aware deployment has three parts:
 | --- | --- | --- |
 | Stock Service | Order gateway, order management, cash/share ledgers, and Stock database | Agent access, pre-trade checks, order coordination, reservations, and settlement |
 | QuantReplay | Market Simulator, PostgreSQL, and Liquibase | FIX trading session, order book, matching, and simulator state |
-| Existing money service | Bank or Payment | Agent cash balances and configured cash operations |
+| Bank | BankBundle | Deposits and withdrawals through linked USD cards |
 
 The initial QuantReplay deployment for one simulated venue consists of:
 
@@ -30,7 +30,7 @@ stock.addInternalNetwork(
 stock.setEmailServer("smtp.example.org", username="stock", password="replace-me")
 stock.setSavePath("./stock-state")
 stock.enableHostAccess(8447)  # optional, bound to 127.0.0.1
-stock.connectBank(bank, alias="south-bank")  # optional bank-card funding
+stock.connectBank(bank, alias="south-bank")  # optional deposits and withdrawals
 
 compiler = Docker(platform=Platform.AMD64)
 compiler.addContainerBundle(stock)
@@ -41,6 +41,7 @@ print("Stock admin token:", stock.getAdminToken())
 From the repository root, build the [Stock Service API](../../services/StockService/README.md) image before compiling the emulator. You can also set the `api` image to an image reference available to the Docker host:
 
 ```sh
+docker compose -f docker_images/bank/compose.yml build
 docker build -t emuvista/stock-api:0.1.0 services/StockService
 ```
 
@@ -65,3 +66,8 @@ mailbox. `connectEmail(email)` records the mail provider and resolves SMTP durin
 configuration. Set the hostname before declaring bank connections when network
 placement will be assigned later. An optional constructor `resolver` selects the
 world DNS resolver for all Stock components. H99 and E99 reuse these APIs.
+
+The [Stock Skill](app/skill/SKILL.md) and [notification client](app/notifications.mjs)
+share a device login. `setInitialConfiguration()` also accepts a `listings` map such as
+`{"AMZ": {"name": "Amazon", "ticker": "AMZN"}}`. The ticker is optional.
+Rebuild the bank and stock images together before using card transfers.

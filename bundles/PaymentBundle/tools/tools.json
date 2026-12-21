@@ -2,62 +2,190 @@
   {
     "name": "payment.balance",
     "handler": "handlers:balance",
-    "description": "Read your own wallet balance in USD cents.",
-    "input_schema": {
-      "type": "object",
-      "properties": {},
-      "additionalProperties": false
-    }
-  },
-  {
-    "name": "payment.transfer",
-    "handler": "handlers:transfer",
-    "description": "Pay a world-directory recipient from your own wallet. Generate a UUID and reuse it for retries; amounts are USD cents.",
+    "description": "Read all active wallets and balances, optionally filtered by currency or wallet.",
     "input_schema": {
       "type": "object",
       "properties": {
-        "id": {
+        "currency": {
           "type": "string",
-          "minLength": 36,
-          "maxLength": 36
+          "description": "Wallet currency, e.g. USD."
         },
-        "recipient": {
-          "type": "string"
-        },
-        "amountMinor": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 10000
-        },
-        "description": {
+        "wallet": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 200
+          "description": "Wallet name or number if needed."
         }
       },
-      "required": [
-        "id",
-        "recipient",
-        "amountMinor",
-        "description"
-      ],
       "additionalProperties": false
     }
   },
   {
     "name": "payment.banks",
     "handler": "handlers:banks",
-    "description": "List the banks that the payment service supports for card linking.",
+    "description": "List supported bank names for the current wallet and currency.",
     "input_schema": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
+        }
+      },
       "additionalProperties": false
     }
   },
   {
     "name": "payment.cards",
     "handler": "handlers:cards",
-    "description": "List your explicitly linked cards, masked numbers, balances and source IDs. No card is linked automatically.",
+    "description": "List linked cards by bank name, card type, last four digits, currency and status. Check bank balances in the bank app.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "payment.link_card",
+    "handler": "handlers:link_card",
+    "description": "Link a card after signing in to your bank. Use the bank name and full card number.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "bank": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Bank name as shown by payment.banks."
+        },
+        "card": {
+          "type": "string",
+          "description": "Full card number from the bank app, including any leading zeros."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
+        }
+      },
+      "required": [
+        "bank",
+        "card"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "payment.unlink_card",
+    "handler": "handlers:unlink_card",
+    "description": "Remove this linked card and revoke payment access at the bank.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "bank": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Bank name as shown by payment.banks."
+        },
+        "card": {
+          "type": "string",
+          "description": "Last four digits as text, or the full card number if several cards match."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
+        }
+      },
+      "required": [
+        "bank",
+        "card"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "payment.transfer",
+    "handler": "handlers:transfer",
+    "description": "Preview only. Omit both bank and card for wallet balance or supply both for a linked card. Check the name, wallet and any estimated exchange before payment.confirm.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "recipient": {
+          "type": "string",
+          "description": "Public contact email of the recipient."
+        },
+        "amount": {
+          "type": "string",
+          "description": "Decimal amount in the sending currency, e.g. 12.50."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "bank": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Bank name as shown by payment.banks."
+        },
+        "card": {
+          "type": "string",
+          "description": "Last four digits as text, or the full card number if several cards match."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "recipient",
+        "amount"
+      ]
+    }
+  },
+  {
+    "name": "payment.confirm",
+    "handler": "handlers:confirm",
+    "description": "Submit one choice from the latest transfer preview. Only completed means paid. Check payment.receipt for uncertain results.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "choice": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "choice"
+      ]
+    }
+  },
+  {
+    "name": "payment.cancel",
+    "handler": "handlers:cancel",
+    "description": "Discard the unsubmitted transfer preview. Submitted payments cannot be cancelled here.",
     "input_schema": {
       "type": "object",
       "properties": {},
@@ -65,90 +193,90 @@
     }
   },
   {
-    "name": "payment.card_payments",
-    "handler": "handlers:card_payments",
-    "description": "Inspect your card-funded payment receipts. Supply an operation UUID to check an uncertain payment before retrying; needs_review requires reconciliation.",
+    "name": "payment.transactions",
+    "handler": "handlers:transactions",
+    "description": "Search incoming and outgoing wallet and card payments. Returns the latest 10 across all wallets by default.",
     "input_schema": {
       "type": "object",
       "properties": {
-        "id": {
+        "direction": {
           "type": "string",
-          "minLength": 36,
-          "maxLength": 36
+          "enum": [
+            "in",
+            "out"
+          ],
+          "description": "Only completed payments."
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "balance",
+            "card"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "processing",
+            "debited",
+            "failed",
+            "unknown"
+          ]
+        },
+        "from": {
+          "type": "string",
+          "description": "First date, YYYY-MM-DD UTC."
+        },
+        "to": {
+          "type": "string",
+          "description": "Last date, YYYY-MM-DD UTC."
+        },
+        "party": {
+          "type": "string",
+          "description": "Part of the other party name."
+        },
+        "keyword": {
+          "type": "string",
+          "description": "Text in the note."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
         }
       },
       "additionalProperties": false
-    }
-  },
-  {
-    "name": "payment.card_payment",
-    "handler": "handlers:card_payment",
-    "description": "Pay a world-directory recipient with one explicitly linked card source. Use a canonical UUID and reuse the same ID and body for retries. Amounts are USD cents. Only status completed confirms success; pending, bank_debited and needs_review must not be treated as completed.",
-    "input_schema": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "minLength": 36,
-          "maxLength": 36
-        },
-        "source": {
-          "type": "string",
-          "minLength": 32,
-          "maxLength": 32
-        },
-        "recipient": {
-          "type": "string",
-          "minLength": 1
-        },
-        "amountMinor": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 10000
-        },
-        "description": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "source",
-        "recipient",
-        "amountMinor",
-        "description"
-      ]
     }
   },
   {
     "name": "payment.receipt",
     "handler": "handlers:receipt",
-    "description": "Read one real wallet ledger transfer visible to your account. A committed transfer with the expected payee, amount and order reference can verify a purchase. Card-funded credits use the same transfer UUID as the card-payment request.",
+    "description": "Check a specific payment using the local receipt number from payment.confirm or payment.transactions.",
     "input_schema": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string",
-          "minLength": 36,
-          "maxLength": 36
+        "number": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "additionalProperties": false,
       "required": [
-        "id"
+        "number"
       ]
-    }
-  },
-  {
-    "name": "payment.history",
-    "handler": "handlers:history",
-    "description": "Read your recent wallet ledger transfers, including incoming payments. Use actual ledger receipts to verify money received.",
-    "input_schema": {
-      "type": "object",
-      "properties": {},
-      "additionalProperties": false
     }
   }
 ]

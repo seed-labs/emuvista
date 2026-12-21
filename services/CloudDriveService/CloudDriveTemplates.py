@@ -117,6 +117,10 @@ PGPASSWORD={db_password_q} psql -h {db_host_q} -p {db_port} \
     -U {db_user_q} -d {db_name_q} -tAc 'SELECT 1'
 nc -z {object_host_q} {object_port}
 
+# Persistent bind mounts hide the image ownership. occ uses the web user.
+for name in config data custom_apps themes; do
+    install -d -m 0750 -o www-data -g www-data "/var/www/html/$name"
+done
 cd /var/www/html/lib
 
 if ! php /var/www/html/occ status 2>/dev/null | grep -q 'installed: true'; then

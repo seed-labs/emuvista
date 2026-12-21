@@ -20,9 +20,10 @@ python3 -m venv examples/H24_stock_market/.venv
 examples/H24_stock_market/.venv/bin/python -m pip install -e ../seed-emulator -r requirements.txt
 ```
 
-Build the Stock Service image from the repository root:
+Build the bank and stock images together from the repository root:
 
 ```sh
+docker compose -f docker_images/bank/compose.yml build
 docker build -t emuvista/stock-api:0.1.0 services/StockService
 ```
 
@@ -96,4 +97,4 @@ H24 uses one emulated network, `AS250/net0` (`10.250.0.0/24`). Alice's agent VM 
 
 [StockBundle](../../bundles/StockBundle/README.md) configures the Stock API, ledger database, and QuantReplay services. To compile, build, start, and check container readiness with the same command as CI, run `python tests/run_examples.py all H24` from the repository root. The smoke run skips demo Stock account setup and requires no Alpaca or LLM credentials.
 
-The setup controller uses the Stock Service API and BankBundle's existing customer-card APIs only to prepare the demonstration. Each agent VM then uses its own verified account key to read its account and place orders. Bank card balances are read through scoped Open Banking consent. A bank debit funds Stock cash; Stock Service then reserves the buyer's Stock cash or seller's shares before sending each order to QuantReplay. A confirmed fill debits/credits the Stock cash ledger, while cancellation or rejection releases any remaining Stock-side reserve. BankBundle currently provides direct debit, not bank-account holds: the order reserve is held in the Stock cash ledger. The FIX initiator uses the bundled FIXT.1.1 and FIX 5.0 SP2 dictionaries to decode QuantReplay's contra-party group in execution reports.
+The setup controller uses the Stock Service API and BankBundle's existing customer-card APIs only to prepare the demonstration. Each agent VM then uses its own verified account key to read its account and place orders. A bank debit funds Stock cash after the customer authorizes the card. The dashboard shows each participant's Stock cash and shares. Stock Service reserves the buyer's Stock cash or seller's shares before sending each order to QuantReplay. A confirmed fill debits/credits the Stock cash ledger, while cancellation or rejection releases any remaining Stock-side reserve. BankBundle currently provides direct debit, not bank-account holds: the order reserve is held in the Stock cash ledger. The FIX initiator uses the bundled FIXT.1.1 and FIX 5.0 SP2 dictionaries to decode QuantReplay's contra-party group in execution reports.

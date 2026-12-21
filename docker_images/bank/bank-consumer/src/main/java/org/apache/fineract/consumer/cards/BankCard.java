@@ -18,17 +18,17 @@ import lombok.NoArgsConstructor;
 public class BankCard {
     @Id private UUID id;
     @Column(nullable = false, unique = true, length = 19) private String cardNumber;
-    @Column(nullable = false, length = 100) private String name;
+    @Column(name = "card_type", nullable = false, length = 16) private String type;
     @Column(nullable = false, length = 50) private String accountExternalId;
     @Column(nullable = false, length = 254) private String ownerEmail;
     @Column(nullable = false, length = 3) private String currency;
     @Column(nullable = false, length = 16) private String status;
     @Column(nullable = false) private LocalDate expiresOn;
 
-    public static BankCard create(UUID id, String number, String name, String account, String email,
+    public static BankCard create(UUID id, String number, String type, String account, String email,
             String currency, String status, LocalDate expires) {
         BankCard card = new BankCard();
-        card.id = id; card.cardNumber = number; card.name = name; card.accountExternalId = account;
+        card.id = id; card.cardNumber = number; card.type = type; card.accountExternalId = account;
         card.ownerEmail = email; card.currency = currency; card.status = status; card.expiresOn = expires;
         return card;
     }

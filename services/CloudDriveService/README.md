@@ -80,12 +80,21 @@ through Nextcloud's native APIs. Local administrator login remains available at
 
 ## Agent tools
 
-After drive bindings are configured, `getAgentTools()` exports the `cloud` tool
-package and internal connection settings. Register it with
-`agents.addToolsFrom(cloud)`. Personal WebDAV credentials belong in
-`persona.accounts.cloud`, keyed by drive vnode. The tools run inside the Agent
-container and provide drive discovery, upload, download and read-only sharing.
-See [tools](tools/) for configuration and limits.
+Register the configured drive with `agents.addToolsFrom(cloud)`. For a drive
+named `cloud-app`, set `persona.accounts.cloud` as follows.
+
+```json
+{"cloud-app": {"username": "alice", "password": "demo-password"}}
+```
+
+Use a local WebDAV password or an application password for an SSO account.
+The [DSH Skill](app/skill/SKILL.md) starts signed in and transfers files
+directly between the resident's device and the drive. The background client
+checks sharing changes and collaborator activity every 30 seconds.
+Residents can also browse their shares independently of notifications.
+
+The [LangChain tools](app/tools/tools.json) retain their four in-memory
+operations and 256 KiB transfer limit.
 
 ## Persistence and recovery
 
@@ -146,7 +155,7 @@ ObjectStorageServer
   setPort(port)
 ```
 
-`drive.addUser({'username': 'person-id', 'password': 'demo-password', 'name': 'Alice'})`
+`drive.addUser({'username': 'alice', 'password': 'demo-password', 'name': 'Alice'})`
 declares a local account before rendering. The native initializer creates missing
 accounts after storage setup and preserves existing passwords. Drive readiness
 includes this initialization before Agents start.

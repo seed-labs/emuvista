@@ -29,7 +29,7 @@ DEFAULT_IMAGES = {
     'gateway': 'nginx:stable-alpine',
 }
 ROLES = ('gateway', 'core', 'core-db', 'bff', 'bff-db', 'frontend',
-         'redis', 'initialize', 'staff')
+         'redis', 'initialize', 'staff', 'alerts')
 
 
 class BankBundle(ContainerBundle):
@@ -37,14 +37,9 @@ class BankBundle(ContainerBundle):
 
     def getAgentTools(self):
         """Export bank tools and this instance's private connection settings."""
-        sender = (self._mail or {}).get('username')
-        if self._mail_sources:
-            provider, username = self._mail_sources[0]
-            sender = username or (self._initial or {}).get(
-                'sender') or 'bank@' + provider.getDomains()[0]
-        return {'name': 'bank', 'source': Path(__file__).parent / 'tools',
+        return {'name': 'bank', 'source': Path(__file__).parent / 'app', 'per_instance': True,
                 'configuration': {self._name: {'name': self._display_name,
-                                               'url': self.getURL(), 'browserURL': self.getURL(), 'sender': sender}}}
+                                               'url': self.getURL(), 'browserURL': self.getURL()}}}
 
     def __init__(self, emulator=None, images=None, name='bank', resolver=None):
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,31}', name):
@@ -94,10 +89,10 @@ class BankBundle(ContainerBundle):
     def getURL(self):
         return 'http://' + (self._hostname or self.getAddress())
 
-    def registerAPIClient(self, client_id, redirect_uris):
+    def registerAPIClient(self, client_id, redirect_uris, *, read_card_balance=False, allow_payouts=False):
         """Register a third-party API client, without linking any customer.
 
-        Customers authorize card access in the bank website.
+        Payouts require both the approved partner and the customer's linked card.
         """
         if self._configured:
             raise RuntimeError('register API clients before compilation')
@@ -108,7 +103,8 @@ class BankBundle(ContainerBundle):
         if not uris or any(urlsplit(uri).scheme != 'http' or not urlsplit(uri).hostname
                            or any(c in uri for c in ',\n\r') for uri in uris):
             raise ValueError('API callbacks require HTTP URLs')
-        self._api_clients[client_id] = {'clientId': client_id, 'redirectURIs': uris}
+        self._api_clients[client_id] = {'clientId': client_id, 'redirectURIs': uris,
+                                        'readCardBalance': read_card_balance, 'allowPayouts': allow_payouts}
         return self
 
     def _credentials(self):
@@ -190,7 +186,7 @@ class BankBundle(ContainerBundle):
                         'opening balances require nonnegative amounts with at most two decimals')
                 accounts.add(a['id'])
             owned_accounts = {account['id'] for account in c['accounts']}
-            for card in c.get('cards', []):
+            for index, card in enumerate(c.get('cards', [])):
                 number = str(card.get('number', '')).replace(' ', '').replace('-', '')
                 if (not re.fullmatch(r'[a-zA-Z0-9_-]{1,50}', card.get('id', ''))
                         or card['id'] in card_ids or number in card_numbers
@@ -200,15 +196,15 @@ class BankBundle(ContainerBundle):
                 if not c.get('email') or card.get('account') not in owned_accounts:
                     raise ValueError(
                         'cards require a registered customer and an account owned by that customer')
-                card['number'] = number
-                card.setdefault('name', card['id'])
-                card.setdefault('status', 'active')
-                card.setdefault('expires', '2035-12')
-                if (not isinstance(card['name'], str) or not 1 <= len(card['name']) <= 100
-                        or card['status'] not in ('active', 'blocked')
-                        or not re.fullmatch(r'[0-9]{4}-[0-9]{2}', card['expires'])):
-                    raise ValueError('invalid card name, status or expiry month')
-                date.fromisoformat(card['expires'] + '-01')
+                if card.get('type', 'debit') != 'debit':
+                    raise ValueError('only debit cards are supported')
+                status = card.get('status', 'active')
+                expires = card.get('expires', '2035-12')
+                if status not in ('active', 'blocked') or not re.fullmatch(r'[0-9]{4}-[0-9]{2}', expires):
+                    raise ValueError('invalid card status or expiry month')
+                date.fromisoformat(expires + '-01')
+                c['cards'][index] = {'id': card['id'], 'number': number, 'account': card['account'],
+                                     'type': 'debit', 'status': status, 'expires': expires}
                 card_ids.add(card['id'])
                 card_numbers.add(number)
             for loan in c.get('loans', []):
@@ -334,6 +330,7 @@ class BankBundle(ContainerBundle):
         cfg.mkdir(parents=True, mode=0o700)
         source = Path(__file__).parent
         shutil.copy2(source / 'initialize.py', cfg / 'initialize.py')
+        shutil.copy2(source / 'alerts.py', cfg / 'alerts.py')
         state = self._state_path or Path(tempfile.mkdtemp(prefix='seedemu-bank-'))
         if state == Path.cwd() or Path.cwd() in state.parents:
             raise ValueError('bank state must be outside compiler output')
@@ -343,12 +340,13 @@ class BankBundle(ContainerBundle):
         if not credentials.exists():
             credentials.write_text(json.dumps(key) + '\n')
             credentials.chmod(0o600)
-        identity = {'addresses': self._addresses, 'initial': self._initial, 'email': dict(self._mail),
+        identity = {'addresses': {k: v for k, v in self._addresses.items() if k != 'alerts'},
+                    'initial': self._initial, 'email': dict(self._mail),
                     'mailboxes': self._mailboxes, 'resolver': self._resolver}
         stamp = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         # Adding the staff frontend does not change existing bank accounts or data.
         legacy_identity = {**identity, 'addresses': {role: address for role,
-                                                     address in self._addresses.items() if role != 'staff'}}
+                                                     address in identity['addresses'].items() if role != 'staff'}}
         legacy_stamp = hashlib.sha256(json.dumps(
             legacy_identity, sort_keys=True).encode()).hexdigest()
         if (state / 'configuration.sha256').exists() and (state / 'configuration.sha256').read_text() not in (stamp, legacy_stamp):
@@ -368,7 +366,8 @@ class BankBundle(ContainerBundle):
         shutil.copy2(cfg / 'jwt.pem', state / 'jwt.pem')
         url = lambda role, port: f'http://{self.getAddress(role)}:{port}'
         api = self.getAPIConnection()
-        configuration = {'initial': self._initial, 'coreURL': url('core', 8080) + '/fineract-provider/api/v1',
+        configuration = {'initial': self._initial, 'bankName': self._display_name,
+                         'coreURL': url('core', 8080) + '/fineract-provider/api/v1',
                          'coreUsername': api['username'], 'corePassword': api['password'], 'bffURL': url('bff', 8080),
                          'mail': dict(self._mail), 'mailboxes': self._mailboxes}
         (cfg / 'config.json').write_text(json.dumps(configuration, indent=2) + '\n')
@@ -481,6 +480,7 @@ http {{
                       'SPRING_MAIL_HOST': self._mail['host'], 'SPRING_MAIL_PORT': self._mail['port'],
                       'SPRING_MAIL_USERNAME': self._mail['username'], 'SPRING_MAIL_PASSWORD': self._mail['password'],
                       'OTP_EMAIL_FROM': self._mail['username'],
+                      'OTP_EMAIL_SUBJECT': f'[{self._display_name}] Your verification code',
                       'SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH': 'true',
                       'SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE': 'false',
                       'SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED': 'false',
@@ -493,8 +493,7 @@ http {{
             clients = []
             for client_id, client in self._api_clients.items():
                 connection = self.getOpenBankingConnection(client_id)
-                clients.append({key: connection[key] for key in (
-                    'clientId', 'clientSecret', 'redirectURIs')})
+                clients.append({**client, 'clientSecret': connection['clientSecret']})
             (cfg / 'payment-clients.json').write_text(json.dumps(clients) + '\n')
             (cfg / 'payment-clients.json').chmod(0o600)
             bff['environment']['CONSUMER_PAYMENTS_CLIENTS_CONFIG'] = '/bank/payment-clients.json'
@@ -516,6 +515,11 @@ http {{
         for dependency in self._mail_dependencies:
             v['depends_on'][dependency] = {'condition': 'service_completed_successfully'}
         volume(v, 'initialization', '/bank-state')
+        alerts = create('alerts', images['runtime'], ['python3', '-u', '/bank/alerts.py'],
+                        healthcheck={'disable': True})
+        alerts['depends_on'] = {self.getContainer('initialize').getHostname(): {
+            'condition': 'service_completed_successfully'}}
+        volume(alerts, 'initialization', '/bank-state')
         v = create('gateway', images['gateway'], ['/docker-entrypoint.sh', 'nginx', '-c', '/bank/nginx.conf', '-g', 'daemon off;'],
                    deps=['frontend', 'bff'], healthcheck=health('wget -q --spider http://127.0.0.1/healthz'))
         v['depends_on'][self.getContainer('initialize').getHostname()] = {

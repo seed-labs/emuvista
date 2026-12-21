@@ -30,13 +30,14 @@ The built-in administrator is `admin` / `ShopAdminDemo123!`.
 Users register at `/my-account/`, open stores at `/store-registration/` and
 manage products and sales at `/dashboard/`. A seller connects their receiving
 Payment wallet under **My account → Account details** by signing into Payment
-once. The password is not saved. Store owners can also browse and buy from
-other stores.
+once. The password is not saved. Switching wallets requires the new wallet
+number. Open checkouts keep their original recipients. Store owners can only
+buy from other stores.
 
 Initial configuration accepts `currency` and `users`. A user has `id`, `name`,
 `email`, `password`, optional receiving `wallet` ID and optional `store` with
 `name` and `products`. Products have `title`, `description`, `priceMinor` and
-optional text `content`. `addUser` adds the same metadata before rendering.
+non-empty text `content` of up to 64 KiB. `addUser` adds the same metadata before rendering.
 No sample customers or products are defined in the Service.
 
 `connectPayment` records the merchant partnership; buyers authorize their own
@@ -47,8 +48,16 @@ downloads. Reopening a checkout retains its transfer IDs. Partial payments remai
 pending for reconciliation. Refunds, shipping/fee allocation and cross-currency
 checkout are not implemented.
 
-`getAgentTools()` exports marketplace tools using `accounts.shop` credentials.
-`shop.pay` also uses the resident's separate Payment identity and tool package.
+`getAgentTools()` exports the [Shop Skill](app/skill/SKILL.md), order notifications
+and LangChain tools. The Skill supports public browsing and uses a WordPress
+session for personal actions. Sellers connect a receiving wallet through
+`bind_wallet`. Buyers review the unpaid order with `checkout` and confirm
+with `pay`. Both wallet operations use the resident's Payment login.
+Cancelling an unpaid order also closes its Payment checkout.
+The Skill asks before creating a duplicate order for a text download. Updates
+and withdrawals preserve access for past buyers. `connectClock(clock)` timestamps
+new orders in simulation time so DSH can remind a signed-in buyer after 15 minutes.
+Without a clock the shop uses WooCommerce's creation time.
 
 Without `setSavePath`, rendering creates fresh storage outside `output`.
 `setSavePath(path)` preserves the website, MySQL data and credentials. State

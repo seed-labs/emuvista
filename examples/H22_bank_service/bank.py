@@ -50,6 +50,7 @@ def main():
         '150', 'net0', [f'10.150.0.{i}' for i in range(10, 18)], '10.150.0.254')
     bank = BankBundle(emu, resolver=DNS_RESOLVER).setHostname(
         'southbank.com').setInitialConfiguration(initial).enableHostAccess(8444)
+    bank.setDisplayName('South Bank')
     bank.addInternalNetwork('151', 'net0',
                             [f'10.151.0.{i}' for i in range(10, 10 + len(bank.getContainers()))], '10.151.0.254')
     bank.connectEmail(email, sender['address'])

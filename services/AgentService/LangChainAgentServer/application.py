@@ -11,16 +11,16 @@ from typing import TypedDict
 
 from langchain.agents import AgentState, create_agent
 from langchain.agents.middleware import ModelCallLimitMiddleware, SummarizationMiddleware, wrap_model_call
-from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import StructuredTool
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 
+from resident import ObservationFailed, Resident
 from emuvista_agent.events import JsonEvents
-from emuvista_agent.resident import build_system_prompt, number
+from emuvista_agent.persona import build_system_prompt, number
 from emuvista_agent.runtime import AgentContext, ToolOutcomeError
-
 
 
 class ConversationState(AgentState):
@@ -37,6 +37,9 @@ class ResidentState(TypedDict, total=False):
     wake_at: float
     rest_reason: str
     failures: int
+    acting: bool
+    scheduled: bool
+    retry_event: dict | None
 
 
 class ResidentStopped(Exception):
@@ -90,14 +93,8 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
         if stop.is_set():
             raise ResidentStopped()
         counters['calls'] += 1
-        current_time = context.clock.now().isoformat()
-        context.emit('time_observed', time=current_time)
-        system_message = SystemMessage(content=[
-            *request.system_message.content_blocks,
-            {'type': 'text', 'text': f'World observation. The simulation clock reads {current_time}.'},
-        ])
         try:
-            return handler(request.override(system_message=system_message))
+            return handler(request)
         except ResidentStopped:
             raise
         except Exception as error:
@@ -118,6 +115,11 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
         middleware=middleware, state_schema=ConversationState,
     )
 
+    def generate(messages, *, response_format):
+        return model.invoke(messages, response_format=response_format).content
+
+    resident = Resident(context.config, generate, context.emit)
+
     def wake(state):
         if stop.is_set():
             raise ResidentStopped()
@@ -125,12 +127,27 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
         if counters['first_cycle'] is None:
             counters['first_cycle'] = cycle
         counters.update(calls=0, error=None)
-        now = context.clock.now().timestamp()
-        context.emit('waking', cycle=cycle)
-        return {'cycle': cycle, 'moment_started': now}
+        if state.get('retry_event'):
+            event = state['retry_event']
+        elif state.get('scheduled'):
+            event = {'source': 'schedule', 'type': 'due', 'text': state['rest_reason']}
+        else:
+            text = 'Your device has started.' if cycle == 1 else 'Time has passed since your last observation.'
+            event = {'source': 'device', 'type': 'started' if cycle == 1 else 'elapsed', 'text': text}
+        try:
+            action = resident.observe([event], lambda: context.clock.now().isoformat())
+        except ObservationFailed:
+            return {'cycle': cycle, 'acting': False, 'retry_event': event}
+        if action is None:
+            return {'cycle': cycle, 'acting': False, 'retry_event': None}
+        context.emit('waking', cycle=cycle, observation_id=action['observation_id'])
+        return {'cycle': cycle, 'acting': True, 'retry_event': None, 'moment_started': resident.observed_at.timestamp(),
+                'messages': [*state.get('messages', []), HumanMessage(content=action['objective'])]}
 
     def plan_rest(state):
         now = context.clock.now().timestamp()
+        if not state['acting']:
+            return {'wake_at': now + default_rest, 'scheduled': False}
         selected = None
         for message in reversed(state['messages']):
             if isinstance(message, ToolMessage) and message.name == 'life__rest':
@@ -142,6 +159,8 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
                     pass
                 break
         failed = counters['error'] is not None
+        resident.finish('Execution interrupted. Check before retrying.' if failed else
+                        'Activity ended. Only receipts confirm changes.')
         failures = state.get('failures', 0) + 1 if failed else 0
         seconds = min(1800, default_rest * 2**min(failures - 1, 4)) if failed else default_rest
         wake_at = selected['wakeAt'] if selected and not failed else now + seconds
@@ -156,7 +175,8 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
         context.emit('recovering' if failed else 'resting', cycle=state['cycle'], reason=reason,
                      seconds=round(max(0, wake_at - now), 1),
                      wake_at=datetime.fromtimestamp(wake_at, timezone.utc).isoformat())
-        return {'wake_at': wake_at, 'rest_reason': reason, 'failures': failures}
+        return {'wake_at': wake_at, 'rest_reason': reason, 'failures': failures,
+                'scheduled': bool(selected and not failed)}
 
     def should_continue(state):
         if stop.is_set():
@@ -178,7 +198,8 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
     graph.add_node('plan_rest', plan_rest)
     graph.add_node('wait', wait)
     graph.add_edge(START, 'wake')
-    graph.add_edge('wake', 'act')
+    graph.add_conditional_edges('wake', lambda state: 'act' if state['acting'] else 'plan_rest',
+                                ['act', 'plan_rest'])
     graph.add_edge('act', 'plan_rest')
     graph.add_conditional_edges('plan_rest', should_continue, {'wait': 'wait', END: END})
     graph.add_edge('wait', 'wake')

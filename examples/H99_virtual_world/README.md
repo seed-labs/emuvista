@@ -10,6 +10,7 @@ checkout. Agents are added by [E99](../../experiments/E99_virtual_world_with_age
 Use the application images already required by H20–H23; customized images are in [docker_images](../../docker_images/README.md).
 
 ```sh
+docker compose -f ../../docker_images/bank/compose.yml build
 docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
 docker compose -f ../../docker_images/social/compose.yml build
 python3 virtual_world.py
@@ -57,7 +58,8 @@ current `output` directory.
 | `admin@payment.com` | `PaymentAdmin123!` | Built-in payment administrator |
 | `admin@mail.com` | `MailAdminDemo123!` | Built-in mail administrator |
 | `mifos` | `password` | Built-in administrator at both banks; tenant `default` |
-| `bank@mail.com` | `BankMailDemo123!` | Shared bank sender mailbox |
+| `southbank@mail.com` | `BankMailDemo123!` | South Bank verification codes and alerts |
+| `northbank@mail.com` | `BankMailDemo123!` | North Bank verification codes and alerts |
 | `payment@mail.com` | `PaymentMailDemo123!` | Payment registration and notification sender |
 | `domains@mail.com` | `DomainMerchantDemo123!` | Registrar's Payment account; initial balance zero |
 
@@ -67,8 +69,8 @@ an institutional wallet to receive invoice payments. `world.json` defines domain
 bank products, sender mailboxes and domain-service settings.
 Administrator credentials are built into each Bundle. Personal mailboxes, wallet balances, bank
 accounts and cards are declared in [E99 people.json](../../experiments/E99_virtual_world_with_agents/people.json).
-Run E99 to initialize those residents and their Agents. Email initialization completes first. South Bank and North Bank then initialize
-customers in order because they share the sender mailbox.
+Run E99 to initialize those residents and their Agents. Once Mailu creates the
+mailboxes, each bank can register customers independently.
 
 Inside the town, DNS resolves these HTTP addresses:
 

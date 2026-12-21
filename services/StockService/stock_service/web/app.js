@@ -1,5 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
-const state = {scenario: null, index: 0, timer: null, live: false, liveTimer: null, demoTimer: null, demoStatus: null, symbol: 'EMU'};
+const state = {scenario: null, index: 0, timer: null, live: false, liveTimer: null, demoTimer: null, demoStatus: null, symbol: null};
 const money = (value) => `$${Number(value).toFixed(2)}`;
 const quotePrice = (value) => value == null ? '—' : money(value);
 const usdQuote = new Intl.NumberFormat('en-US', {
@@ -14,7 +14,13 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
 async function loadScenario() {
   state.live = new URLSearchParams(location.search).get('live') === '1';
   if (state.live) {
-    state.symbol = new URLSearchParams(location.search).get('symbol') || 'EMU';
+    state.symbol = new URLSearchParams(location.search).get('symbol');
+    if (!state.symbol) {
+      const response = await fetch('/api/v1/market');
+      if (!response.ok) throw new Error('Could not load the market list');
+      state.symbol = (await response.json())[0]?.symbol;
+      if (!state.symbol) throw new Error('No instruments are listed');
+    }
     if (!/^[A-Za-z0-9._-]{1,16}$/.test(state.symbol)) throw new Error('Invalid market symbol');
     document.body.classList.add('live-mode');
     $('.demo-chip').textContent = 'LIVE STOCK SERVICE';
@@ -22,6 +28,7 @@ async function loadScenario() {
     $('.scenario-picker').innerHTML = '<label>LIVE MARKET</label><span style="font-weight:600;font-size:12px;color:#41495a"></span>';
     $('.scenario-picker span').textContent = `${state.symbol} · USD`;
     $('.book-symbol').innerHTML = `<span class="book-pulse"></span>${state.symbol} <span class="tiny-separator">·</span> LIMIT ORDERS`;
+    $('.book-head span:last-child').textContent = 'ORDERS';
     $('.trades-card .tape-live')?.replaceChildren(document.createTextNode('VIRTUAL'));
     $('.order-card .book-mid span:nth-child(2)').textContent = 'LAST VIRTUAL TRADE';
     $('#volume-label').textContent = 'VIRTUAL VOLUME';
@@ -30,10 +37,10 @@ async function loadScenario() {
     $('.activity-section .section-kicker').textContent = 'LIVE MARKET STATE';
     $('.activity-section h2').textContent = 'Current market state';
     $('#price-change').hidden = true;
-    await updateDemoStatus().catch(showError);
+    const observer = await updateDemoStatus().catch(showError);
     await loadLiveMarket();
     state.liveTimer = setInterval(() => loadLiveMarket().catch(showError), 2000);
-    state.demoTimer = setInterval(() => updateDemoStatus().catch(showError), 1200);
+    if (observer !== false) state.demoTimer = setInterval(() => updateDemoStatus().catch(showError), 1200);
     return;
   }
   const response = await fetch('/api/v1/demo/scenario');
@@ -47,44 +54,31 @@ async function loadLiveMarket() {
   const response = await fetch(`/api/v1/market/${encodeURIComponent(state.symbol)}`, {cache: 'no-store'});
   if (!response.ok) throw new Error('Could not load the live Stock Service market');
   const market = await response.json();
-  const accounts = new Map();
-  for (const participant of state.demoStatus?.participants || []) {
-    accounts.set(participant.account_id, {
-      id: participant.account_id, name: participant.name, shares: participant.shares || 0,
-      bankBalance: participant.bank_balance, stockCash: participant.stock_cash,
-      stockCashAvailable: participant.stock_cash_available,
-    });
-  }
-  for (const position of market.positions) {
-    accounts.set(position.account_id, {...accounts.get(position.account_id), id: position.account_id,
-      name: position.agent, shares: position.quantity});
-  }
-  for (const order of market.orders) {
-    if (!accounts.has(order.account_id)) accounts.set(order.account_id, {id: order.account_id, name: order.agent, shares: 0});
-  }
+  // Only the H24 observer provides participant holdings. The market feed is anonymous.
+  $('.holdings-card').hidden = !state.demoStatus;
+  const accounts = (state.demoStatus?.participants || []).map((participant) => ({
+    id: participant.account_id, name: participant.name, shares: participant.shares,
+    stockCash: participant.stock_cash, stockCashAvailable: participant.stock_cash_available,
+  }));
+  const levels = (side) => market.orders.filter((order) => order.side === side).map((order, sequence) => ({
+    price: Number(order.price), quantity: order.quantity, count: order.order_count, sequence,
+  }));
   const fills = market.fills.slice().reverse().map((fill) => ({
     time: new Date(fill.executed_at).toLocaleTimeString(), price: Number(fill.price), quantity: fill.quantity,
   }));
   const events = [{
     time: new Date().toLocaleTimeString(), type: 'market', actor: null,
-    title: 'Live order and ownership state',
-    detail: `${market.orders.length} open orders · ${fills.length} recent fills`,
-    book: {
-      asks: market.orders.filter((order) => order.side === 'SELL').map((order, sequence) => ({
-        agent: order.account_id, price: Number(order.price), quantity: order.quantity, sequence,
-      })),
-      bids: market.orders.filter((order) => order.side === 'BUY').map((order, sequence) => ({
-        agent: order.account_id, price: Number(order.price), quantity: order.quantity, sequence,
-      })),
-    },
-    agents: Object.fromEntries([...accounts].map(([id, agent]) => [id, {shares: agent.shares}])),
+    title: 'Live market depth and trades',
+    detail: `${market.orders.length} price levels · ${fills.length} recent fills · Limit orders ${market.limit_orders ? 'open' : 'offline'} · System purchases ${market.system_purchase ? 'available' : 'unavailable'}`,
+    book: {asks: levels('SELL'), bids: levels('BUY')},
+    agents: Object.fromEntries(accounts.map((agent) => [agent.id, {shares: agent.shares}])),
     trades: fills,
     price: market.virtual_quote?.last_trade_price,
     realQuote: market.quote,
   }];
   state.scenario = {
-    company: `${market.symbol} Agent Market`, symbol: market.symbol,
-    agents: [...accounts.values()].map((agent, index) => ({...agent, color: ['#7569db', '#2c9a76', '#e38b56'][index % 3]})),
+    company: market.name, symbol: market.symbol,
+    agents: accounts.map((agent, index) => ({...agent, color: ['#7569db', '#2c9a76', '#e38b56'][index % 3]})),
     events,
   };
   state.index = 0;
@@ -131,16 +125,20 @@ function renderBook(event) {
   const bids = [...event.book.bids].sort((a, b) => b.price - a.price || a.sequence - b.sequence);
   const maxQty = Math.max(1, ...asks.map((o) => o.quantity), ...bids.map((o) => o.quantity));
   const row = (order, side) => {
-    const agent = agentById(order.agent);
+    const label = state.live ? order.count : agentById(order.agent)?.name || 'Agent';
     const depth = Math.max(15, order.quantity / maxQty * 84);
-    return `<div class="book-row ${side === 'SELL' ? 'sell-row' : 'buy-row'}" style="--depth:${depth}%;--depth-color:${side === 'SELL' ? '#ffe4e7' : '#dff5ee'}"><span class="book-price">${money(order.price)}</span><span class="book-qty">${order.quantity}</span><span class="book-agent">${escapeHtml(agent?.name || 'Agent')}</span></div>`;
+    return `<div class="book-row ${side === 'SELL' ? 'sell-row' : 'buy-row'}" style="--depth:${depth}%;--depth-color:${side === 'SELL' ? '#ffe4e7' : '#dff5ee'}"><span class="book-price">${money(order.price)}</span><span class="book-qty">${order.quantity}</span><span class="book-agent">${escapeHtml(label)}</span></div>`;
   };
   $('#asks-list').classList.toggle('empty-book', !asks.length);
   $('#bids-list').classList.toggle('empty-book', !bids.length);
   $('#asks-list').innerHTML = asks.length ? asks.map((o) => row(o, 'SELL')).join('') : '<div class="empty-order">No open sell orders</div>';
   $('#bids-list').innerHTML = bids.length ? bids.map((o) => row(o, 'BUY')).join('') : '<div class="empty-order">No open buy orders</div>';
-  $('#ask-count').textContent = `${asks.length} ${asks.length === 1 ? 'order' : 'orders'}`;
-  $('#bid-count').textContent = `${bids.length} ${bids.length === 1 ? 'order' : 'orders'}`;
+  const countLabel = (levels) => {
+    const count = levels.reduce((sum, level) => sum + (level.count ?? 1), 0);
+    return `${count} ${count === 1 ? 'order' : 'orders'}`;
+  };
+  $('#ask-count').textContent = countLabel(asks);
+  $('#bid-count').textContent = countLabel(bids);
   if (!state.live) {
     const ask = asks[0]?.price;
     const bid = bids[0]?.price;
@@ -160,7 +158,7 @@ function renderAgents(event) {
     const width = total ? portfolio.shares / total * 100 : 0;
     const initials = escapeHtml(agent.name.slice(0, 1));
     const className = agent.id.replace('agent-', '');
-    const balances = agent.bankBalance === undefined ? '' : `<div class="agent-finances">Bank ${money(agent.bankBalance)} <span>·</span> Stock ${money(agent.stockCash)} <span>(available ${money(agent.stockCashAvailable)})</span></div>`;
+    const balances = agent.stockCash === undefined ? '' : `<div class="agent-finances">Stock cash ${money(agent.stockCash)} <span>(available ${money(agent.stockCashAvailable)})</span></div>`;
     return `<div class="agent-row"><div class="agent-avatar ${className}">${initials}</div><div><div class="agent-name">${escapeHtml(agent.name)}</div><div class="agent-id">${escapeHtml(agent.id)}</div>${balances}</div><div class="agent-amount"><strong>${portfolio.shares}</strong><small> shares</small></div></div><div class="holding-bar"><span style="width:${width}%;background:${agent.color}"></span></div>`;
   }).join('');
   $('#ownership-legend').innerHTML = state.scenario.agents.map((agent) => `<span><i class="legend-dot" style="background:${agent.color}"></i>${escapeHtml(agent.name)}</span>`).join('');
@@ -256,7 +254,7 @@ document.addEventListener('keydown', (event) => { if (event.code === 'Space' && 
 
 async function updateDemoStatus() {
   const response = await fetch('/api/v1/demo/status', {cache: 'no-store'});
-  if (response.status === 404) return;
+  if (response.status === 404) return false;
   const status = await response.json();
   if (!response.ok) throw new Error(status.detail || status.error || 'Could not read agent status');
   state.demoStatus = status;
@@ -289,6 +287,7 @@ async function updateDemoStatus() {
     row.textContent = `${item.time} · ${item.message}`;
     return row;
   }));
+  return true;
 }
 
 async function startAgentActions() {
