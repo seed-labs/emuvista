@@ -1,0 +1,4 @@
+# The manifest covers the byte representation used by the offline validator.
+*.csv text eol=lf
+*.json text eol=lf
+*.md text eol=lf
