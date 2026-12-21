@@ -1,56 +1,43 @@
-# AgentSoul V0.1 接入指南
+# AgentSoul V0.2
 
-`AgentSoul.update` 接收当前时间和新增信息，维护情景、记忆、情绪与需求，返回一段供决策模型参考的中文文本。E99 再调用 `decision.choose` 决定行动或等待。执行框架只接收行动目标。
+AgentSoul 为每位居民维护当前情景、记忆、情绪与需求。宿主传入时间和本轮新增信息，取回一段可供决策模型参考的中文文本。宿主负责通知、计时、决策与工具执行。
 
-## E99
+## 接入
 
-居民容器在构建时安装依赖，宿主机无须安装 AgentSoul。若 Docker 无法访问 Hugging Face，可在仓库根目录执行以下命令，提前为所有居民下载一份只读模型。请在编译 E99 **之前**完成下载。
+从包含 `AgentSoul/` 的父目录运行 `python -m pip install -r AgentSoul/requirements.txt`，并确保该父目录在 Python 导入路径中。
 
-```sh
-python3 -m venv AgentSoul/.runtime/venv
-AgentSoul/.runtime/venv/bin/python -m pip install -r AgentSoul/requirements.txt
-FASTEMBED_CACHE_PATH="$PWD/AgentSoul/.runtime/models" HF_HUB_DISABLE_XET=1 HF_HUB_DOWNLOAD_TIMEOUT=180 \
-  AgentSoul/.runtime/venv/bin/python -c 'from fastembed import TextEmbedding; TextEmbedding("BAAI/bge-small-zh-v1.5")'
-```
-
-编译时检测到模型后，每个容器只读挂载同一份权重。请保留目录直到仿真结束。居民的记忆和会话各自独立。未检测到模型时由 Docker 在构建阶段下载。详见[接入说明](../docs/agent-service/agentsoul-integration.md)。
-
-## 安装
-
-在 `AgentSoul/` 目录下运行 `python -m pip install -r requirements.txt`。以下示例假定 `AgentSoul/` 的父目录在 Python 搜索路径中。若作为子包接入，请按仓库目录调整导入路径。
-
-默认向量模型为 `BAAI/bge-small-zh-v1.5`，首次写入事件时可能需要联网下载。离线部署请提前缓存模型。
-
-## 调用
-
-每个智能体创建一个实例，后续各轮复用。框架提供的 `llm` 需支持同步方法 `generate_json(messages, *, schema=None)`，按给定结构返回 Python 字典。
+宿主提供支持同步调用 `llm.generate_json(messages, *, schema=None)` 的对象。该方法接收消息列表，返回符合给定结构的 Python 字典。如果宿主已有返回文本的生成函数，也可以使用 [LLM 适配器](llm.py) 包装。
 
 ```python
 from AgentSoul import AgentSoul
 
+# 每位居民创建一个实例，跨轮复用。llm 由宿主提供。
 soul = AgentSoul(llm=llm)
 
-# 收到外部通知
+# 传入工具返回
 prompt = soul.update(time="08:00", result={
-    "source": "chat",
-    "type": "message",
-    "person": "Bob",
-    "text": "我是 Bob，点心我来买，预算不超过 20 元。",
-    "event_id": "msg-17"
+    "tool": "chat.inbox",
+    "result": {"messages": [{"from": "usr42", "content": "我是 Bob，我负责采购点心。"}]},
 })
 
-# 下一轮传入工具返回
+# 也可以传入已整理的记录
 prompt = soul.update(time="08:05", result={
-    "tool": "payment.status",
-    "result": {"order_id": "Q312", "status": "failed", "amount": 18, "reason": "余额不足"}
+    "source": "chat", "person": "Bob", "content": "点心买好了，花了 18 元。",
 })
 
-# 无新消息时也可以推进时间
-prompt = soul.update(time="09:00", result=None)
+# 没有新增信息时仍可推进时间
+prompt = soul.update(time="08:10", result=None)
 ```
 
-## 接口约定
+## 运行约定
 
-- **time** 为当前模拟时间。单日可用 `HH:MM`，跨日用完整 ISO 日期时间，按时间顺序调用。
-- **result** 可传一条通知、工具返回或同一轮的记录列表。框架负责去重。传递工具结果时请保留原始业务编号、操作方向等可用信息，便于区分相似事件。来信已知发送人时传入 `person`，未知时省略，由模型从正文判断。
-- **prompt** 为字符串，包含当前情景、已有的相关人物印象和当前状态。每轮替换上次的参考文本。更新中途失败可用原时间和原输入重试，成功后不重复调用。
+- 每轮只传新增信息，多条输入使用列表。用返回的 `str` 替换上一轮的参考文本。宿主负责去重。
+- 时间按先后顺序传入。跨日运行从第一轮起使用完整的 ISO 8601 日期时间，时区格式保持一致。
+- 默认使用 `BAAI/bge-small-zh-v1.5` 编码记忆。首次使用可能下载模型，离线运行需提前缓存，或在初始化时传入 `embed(texts)`，按输入顺序返回等维向量。
+- 情节记忆即时写入。默认每隔 1800 秒模拟时间，在下一次更新时检查是否需要后台整理。可用 `memory_seconds` 调整。共用的模型客户端及编码器需支持并发。
+- 前台更新失败时，使用相同时间和相同输入重试。后台整理失败会记录警告，后续更新会重试。已成功返回提示词的输入无需重新投递。
+- 调试时可传入空字典 `trace={}` 收集各阶段记录。记录可能包含原始消息，按宿主的数据保护要求处理。
+
+## 代码入口
+
+[组件接口](agent_soul.py) · [认知层](cognition/cognition.py) · [观察](observation/observation.py) · [记忆](memory/application/memory.py) · [人物状态](character_state/character_state.py) · [数据结构](common/contracts.py)
