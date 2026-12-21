@@ -245,13 +245,12 @@ Company applications are covered by [H98](../H98_virtual_company/).
 Internal addresses are `http://cloud.com`, `http://chat.com:6060` and
 `https://stock.com:8447`. Stock's HTTPS certificate is self-signed. Its API is
 separate from H24's scripted three-agent dashboard; H99 does not deploy that demo.
-QuantReplay images are pinned by their AMD64 image digests in `world.json`.
-Build the bank and stock images together when upgrading. The stock listing in
-`world.json` lists `AMZ`, `MSF`, `NFC`, `VODI` and `VOW` on the simulated USD market.
-The first three have optional external quote mappings. Trade by local symbol even
-when a quote uses a different ticker, such as `AMZN` for `AMZ`.
-Open `https://localhost:8450/?live=1&symbol=AMZ` for anonymous market depth.
-Include at least one bank for deposits and withdrawals.
+H99 and E99 inherit the pinned AMD64 QuantReplay images from [StockBundle](../../bundles/StockBundle/README.md#quantreplay-compatibility). They keep the venue's default synthetic orders enabled on fresh databases.
+Build the Stock API image before building the generated deployment:
+
+```sh
+docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
+```
 
 Chat downloads and verifies its pinned server archive during image construction;
 no local package is required. Cloud administrator credentials are shown above.
