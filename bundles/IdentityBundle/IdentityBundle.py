@@ -98,6 +98,9 @@ class IdentityBundle(ContainerBundle):
     def registerEmployeeConsumer(self, name, source, configuration):
         self._consumers[name] = {'source': str(source), 'configuration': configuration}
 
+    def getEmployeeConsumerConnection(self, name):
+        return dict(self._consumers[name]['configuration'])
+
     def configure(self):
         if self._configured:
             return
@@ -126,6 +129,21 @@ class IdentityBundle(ContainerBundle):
                 output[name] = {'module': filename, 'configuration': provider['configuration']}
         state = self._state_path or Path(tempfile.mkdtemp(prefix='emuvista-identity-'))
         state.mkdir(parents=True, exist_ok=True)
+        if self._configuration.get('staff_apps'):
+            # Local accounts are private to an application realm. Keep them
+            # stable when recompiling an existing simulation with --state.
+            saved = state / 'demo-staff.json'
+            accounts = json.loads(saved.read_text()) if saved.exists() else {}
+            previous = state / 'clients.json'
+            old = json.loads(previous.read_text()) if previous.exists() else {}
+            for name in self._configuration['staff_apps']:
+                self._clients[name]['local_secret'] = old.get(name, {}).get('local_secret') or secrets.token_urlsafe(32)
+                for person in self._configuration['employees']:
+                    accounts.setdefault(name, {}).setdefault(person['id'], secrets.token_urlsafe(16))
+            for file in (saved, Path('demo-staff.json')):
+                file.touch(mode=0o600)
+                file.write_text(json.dumps(accounts, indent=2))
+            self._configuration = dict(self._configuration, local_accounts=accounts)
         for directory in ('database', 'directory', 'ldap-config', 'ldap-data'):
             (state / directory).mkdir(exist_ok=True)
         (state / 'clients.json').write_text(json.dumps(self._clients, indent=2))

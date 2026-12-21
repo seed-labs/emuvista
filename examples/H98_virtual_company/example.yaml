@@ -11,9 +11,6 @@ compile:
   - output/docker-compose.yml
   timeout: 600
 build:
-  images:
-  - identity
-  - workchat
   timeout: 3600
 runtime:
   compose: output/docker-compose.yml

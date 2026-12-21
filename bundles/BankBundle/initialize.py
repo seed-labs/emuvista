@@ -7,6 +7,7 @@ import hashlib
 import imaplib
 import json
 import re
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -19,6 +20,10 @@ CONFIG = json.loads(Path('/bank/config.json').read_text())
 RECORD = Path('/bank-state/initialization.json')
 HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 DATE_FIELDS = {'locale': 'en', 'dateFormat': 'yyyy-MM-dd'}
+
+
+class BankAPIError(RuntimeError):
+    """Report the failed request without exposing headers or the response body."""
 
 
 def digest(value):
@@ -34,7 +39,7 @@ def request(url, body=None, headers=None, method=None):
             data = response.read()
             return json.loads(data) if data else {}
     except urllib.error.HTTPError as error:
-        raise RuntimeError(
+        raise BankAPIError(
             f'Bank API rejected {req.get_method()} {req.selector} (HTTP {error.code})') from None
 
 
@@ -69,13 +74,36 @@ def once(key, action):
     return progress['steps'][key]
 
 
-def wait(action):
-    for _ in range(180):
+def failure_reason(error):
+    if isinstance(error, urllib.error.URLError):
+        error = error.reason
+    if isinstance(error, socket.gaierror):
+        return 'DNS lookup failed'
+    if isinstance(error, TimeoutError):
+        return 'connection timed out'
+    if isinstance(error, imaplib.IMAP4.error):
+        return 'IMAP login or mailbox access failed'
+    if isinstance(error, BankAPIError):
+        return str(error)
+    return type(error).__name__
+
+
+def wait(service, action):
+    # Count network delays towards the same six-minute retry budget.
+    deadline = time.monotonic() + 360
+    next_report = 0
+    while True:
         try:
             return action()
-        except (OSError, RuntimeError, imaplib.IMAP4.error):
+        except (OSError, RuntimeError, imaplib.IMAP4.error) as error:
+            now = time.monotonic()
+            reason = failure_reason(error)
+            if now + 2 >= deadline:
+                raise RuntimeError(f'{service} did not become ready: {reason}') from None
+            if now >= next_report:
+                print(f'Waiting for {service}: {reason}', flush=True)
+                next_report = now + 30
             time.sleep(2)
-    raise RuntimeError('Bank or mailbox service did not become ready')
 
 
 def mailbox(address, password):
@@ -125,7 +153,7 @@ def register(customer, client_id, document_key):
             'documentTypeName': 'Simulation ID', 'documentKey': document_key})['registrationId'])
 
     def verify(_):
-        previous = wait(lambda: last_uid(address, password))
+        previous = wait('customer mailbox (IMAP)', lambda: last_uid(address, password))
         request(CONFIG['bffURL'] + '/api/v1/registration/otp/send',
                 {'registrationId': registration, 'deliveryMethod': 'email'})
         request(CONFIG['bffURL'] + '/api/v1/registration/otp/verify',
@@ -138,9 +166,10 @@ def initialize():
     if progress.get('complete'):
         print('Bank state already initialized')
         return
-    wait(lambda: core('/offices'))
-    wait(lambda: request(CONFIG['bffURL'] + '/actuator/health'))
-    wait(lambda: last_uid(CONFIG['mail']['username'], CONFIG['mail']['password']))
+    wait('bank core', lambda: core('/offices'))
+    if not CONFIG.get('coreOnly'):
+        wait('bank BFF health check', lambda: request(CONFIG['bffURL'] + '/actuator/health'))
+        wait('bank mailbox (IMAP)', lambda: last_uid(CONFIG['mail']['username'], CONFIG['mail']['password']))
     date = once('business-date', lambda _: datetime.datetime.now(datetime.timezone.utc).date().isoformat())
     currencies = sorted({product['currency'] for product in CONFIG['initial']['savingsProducts']}
                         | {loan['currency'] for c in CONFIG['initial']['customers'] for loan in c.get('loans', [])})
@@ -225,7 +254,8 @@ def initialize():
             save()
     progress['complete'] = True
     save()
-    print('Bank customers, accounts and loans initialized; email registration verified through IMAP')
+    print('Bank customers, accounts and loans initialized' if CONFIG.get('coreOnly') else
+          'Bank customers, accounts and loans initialized; email registration verified through IMAP')
 
 
 if __name__ == '__main__':

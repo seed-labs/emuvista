@@ -2,13 +2,42 @@
 
 from __future__ import annotations
 
-import os
 import json
+import os
+import re
 from dataclasses import dataclass
 
 
 def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
+
+
+def _listings() -> tuple[dict[str, str], dict[str, str]]:
+    """Read local symbols and optional external quote mappings."""
+    listings = json.loads(_env("STOCK_LISTINGS") or "{}")
+    symbols = json.loads(_env("STOCK_MARKET_SYMBOLS") or "{}")
+    if not isinstance(listings, dict) or not isinstance(symbols, dict):
+        raise ValueError("STOCK_LISTINGS and STOCK_MARKET_SYMBOLS must be JSON objects")
+    if not listings and not symbols:
+        listings = {"AMZ": {"name": "Amazon"}}
+
+    names, tickers = {}, {}
+    for symbol, item in listings.items():
+        name = item.get("name") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"Missing company name for {symbol} in STOCK_LISTINGS")
+        names[symbol.upper()] = name.strip()
+        if item.get("ticker"):
+            tickers[symbol.upper()] = item["ticker"]
+    # StockBundle.setMarketData can also supply a mapping without company names.
+    for symbol, ticker in symbols.items():
+        names.setdefault(symbol.upper(), symbol.upper())
+        tickers[symbol.upper()] = ticker
+    if any(not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,15}", symbol) for symbol in names):
+        raise ValueError("Invalid venue symbol in the stock listings")
+    if any(not isinstance(ticker, str) or not ticker.strip() for ticker in tickers.values()):
+        raise ValueError("Expected a nonempty market data ticker for each external mapping")
+    return names, {symbol: ticker.strip().upper() for symbol, ticker in tickers.items()}
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +59,7 @@ class Settings:
     token_encryption_key: str
     allow_test_email_domain: bool
 
+    listings: dict[str, str]
     market_symbols: dict[str, str]
     alpaca_key: str
     alpaca_secret: str
@@ -39,11 +69,7 @@ class Settings:
 
     @classmethod
     def from_environment(cls) -> "Settings":
-        market_symbols = json.loads(_env("STOCK_MARKET_SYMBOLS") or "{}")
-        if not isinstance(market_symbols, dict) or not all(
-            isinstance(ticker, str) and ticker.strip() for ticker in market_symbols.values()
-        ):
-            raise ValueError("STOCK_MARKET_SYMBOLS must map virtual symbols to Alpaca tickers")
+        names, market_symbols = _listings()
         feed = _env("STOCK_ALPACA_FEED", "iex").lower()
         if feed not in {"iex", "sip"}:
             raise ValueError("STOCK_ALPACA_FEED must be iex or sip")
@@ -67,7 +93,8 @@ class Settings:
             bank_providers=json.loads(_env("STOCK_BANK_PROVIDERS", "{}")),
             token_encryption_key=_env("STOCK_TOKEN_ENCRYPTION_KEY"),
             allow_test_email_domain=_env("STOCK_ALLOW_TEST_EMAIL_DOMAIN", "false").lower() in {"1", "true", "yes"},
-            market_symbols={symbol.upper(): ticker.strip().upper() for symbol, ticker in market_symbols.items()},
+            listings=names,
+            market_symbols=market_symbols,
             alpaca_key=_env("STOCK_ALPACA_API_KEY"),
             alpaca_secret=_env("STOCK_ALPACA_API_SECRET"),
             alpaca_feed=feed,

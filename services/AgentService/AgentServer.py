@@ -13,7 +13,7 @@ import yaml
 
 from .AgentTemplates import (
     CONFIG, DATA, DSH_INSTALL_COMMAND, DSH_PROFILE, DSH_RESIDENT_INSTRUCTIONS, LOG,
-    MODEL_API_KEY_OPTION, ROOT, DshAgentFileTemplates, build_system_prompt,
+    MODEL_API_KEY_OPTION, ROOT, DshAgentFileTemplates, PersonaTemplates, build_system_prompt,
 )
 from .tools.clients.redaction import Redactor
 
@@ -39,6 +39,36 @@ class AgentServer(Server):
             raise TypeError('tools must be a list of registered tool names')
         self._tools = list(dict.fromkeys(tools))
         return self
+
+    def _installSoul(self, node, config):
+        """Keep observation and decision state local to this resident, independent of the executor."""
+        service = Path(__file__).parent
+        package = service.parents[1] / 'AgentSoul'
+        python = ROOT + '/venv/bin/python'
+        node.addSoftware('python3 python3-venv ca-certificates')
+        node.addBuildCommand('install -d -m 700 ' + DATA)
+        node.addBuildCommand('python3 -m venv ' + ROOT + '/venv')
+        requirements = (package / 'requirements.txt').read_text().splitlines()
+        node.addBuildCommand(python + ' -m pip install --no-cache-dir --timeout 120 ' + shlex.join(requirements))
+        # Share only the read-only encoder. Each device keeps its own episodes and indexes.
+        models = ROOT + '/models'
+        cache = package / '.runtime/models/models--Qdrant--bge-small-zh-v1.5'
+        node.addDockerCommand(f'ENV FASTEMBED_CACHE_PATH={models} HF_HUB_OFFLINE=1')
+        if any(cache.glob('snapshots/*/model_optimized.onnx')):
+            node.addSharedFolder(models + '/' + cache.name, str(cache), read_only=True)
+        else:
+            # The simulated DNS hierarchy cannot reach Hugging Face at runtime.
+            node.addBuildCommand(shlex.join([
+                'env', 'HF_HUB_OFFLINE=0', 'HF_HUB_DISABLE_XET=1', 'HF_HUB_DOWNLOAD_TIMEOUT=180',
+                python, '-c', 'from fastembed import TextEmbedding; '
+                'TextEmbedding("BAAI/bge-small-zh-v1.5", lazy_load=True)']))
+        for path in sorted(package.glob('*.py')):
+            node.importFile(str(path), ROOT + '/AgentSoul/' + path.name)
+        node.importFile(str(service / 'resident.py'), ROOT + '/resident.py')
+        node.importFile(PersonaTemplates.__file__, ROOT + '/emuvista_agent/persona.py')
+        for path in sorted((service / 'tools/clients').glob('*.py')):
+            node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
+        config['soul'] = {'checkpoint': DATA + '/soul.json'}
 
 
 class DshAgentServer(AgentServer):
@@ -67,6 +97,12 @@ class DshAgentServer(AgentServer):
         else:
             model_plugin, model_config = 'llm-pi-ai', {'providers': {provider: route}}
         config = self._dshConfiguration()
+        self._installSoul(node, config)
+        endpoints = {'openai': 'https://api.openai.com/v1', 'groq': 'https://api.groq.com/openai/v1',
+                     'deepseek-official': 'https://api.deepseek.com'}
+        if not base_url and provider not in endpoints:
+            raise ValueError('Set LLM_BASE_URL to a Chat Completions endpoint for AgentSoul')
+        config['soul'].update(model=model or 'deepseek-v4-flash', url=base_url or endpoints[provider])
         self._installSkills(node, config)
 
         # SeedEmu starts the device as root. Residents use the image's node account.
@@ -115,7 +151,7 @@ class DshAgentServer(AgentServer):
             'session_id': session_id,
             'log_path': LOG,
             'notifications': {name: self._packages[name].notifications['entrypoint']
-                              for name in config['skills'] if self._packages[name].notifications},
+                              for name in config['tool_config'] if self._packages[name].notifications},
         }
         node.setFile(CONFIG, json.dumps(config, indent=2, allow_nan=False) + '\n')
         shell = 'cd "$HOME" && exec ' + shlex.join(command) + f' >> {LOG} 2>&1'
@@ -130,49 +166,71 @@ class DshAgentServer(AgentServer):
                                 f' && {launch}', fork=True)
 
     def _dshConfiguration(self):
-        available = {name: package for name, package in self._packages.items()
-                     if (package.source / 'skills' / name / 'SKILL.md').is_file()}
+        # Each Skill name identifies one app on this device.
+        available = {}
+        for package in self._packages.values():
+            for name in package.skill_names:
+                if name in available:
+                    raise ValueError('Duplicate Skill name: ' + name)
+                available[name] = package
         skills = list(available) if self._tools is None else self._tools
-        if set(skills) - available.keys():
-            raise ValueError('Skills are not installed: ' + ', '.join(sorted(set(skills) - available.keys())))
+        providers = {}
+        for name in skills:
+            if name not in available:
+                raise ValueError('Unknown Skill: ' + name)
+            package = available[name]
+            if package.per_instance:
+                providers.setdefault(package.name, {})[name] = package.configuration[name]
+            else:
+                providers[name] = package.configuration
+        for package in self._packages.values():
+            if (package.notifications or {}).get('background'):
+                providers.setdefault(package.name, package.configuration)
         return {
             'identity': self._persona['id'],
             'root': ROOT,
             'clock': self._clock.getURL(),
             'skills': skills,
-            'tool_config': {name: available[name].configuration for name in skills},
+            'tool_config': providers,
             'persona': self._persona,
         }
 
     def _installSkills(self, node, config):
         """Copy service-authored Skills and their libraries into the device."""
         python = ROOT + '/venv/bin/python'
-        node.addSoftware('python3 python3-venv ca-certificates')
-        node.addBuildCommand('python3 -m venv ' + ROOT + '/venv')
-        node.addBuildCommand('install -d -m 700 ' + DATA)
+        packages = [self._packages[name] for name in config['tool_config']]
         node.addBuildCommand(shlex.join([python, '-c',
             'from pathlib import Path; from site import getsitepackages; '
             f'Path(getsitepackages()[0], "emuvista.pth").write_text({ROOT!r} + "\\n")']))
-        for path in (Path(__file__).parent / 'tools/clients').glob('*.py'):
-            node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
+        node.importFile(str(Path(__file__).parent / 'tools/clients/notifications.mjs'),
+                        ROOT + '/packages/notifications.mjs')
         requirements = []
         npm_requirements = []
-        for name in config['skills']:
-            package = self._packages[name]
-            requirements.extend(package.requirements)
-            if package.software:
-                node.addSoftware(' '.join(package.software))
+        for package in packages:
+            name = package.name
+            apps = [app for app in package.skill_names if app in config['skills']]
+            if apps:
+                requirements.extend(package.requirements)
+                if package.software:
+                    node.addSoftware(' '.join(package.software))
             receiver = package.notifications or {}
             npm_requirements.extend(receiver.get('npm_requirements', ()))
             for path, relative in package.files():
-                if relative.parts[:2] == ('skills', name):
-                    target = f'{ROOT}/.agents/{relative.as_posix()}'
-                    node.importFile(str(path), target)
-                    if relative.parts[2] == 'scripts':
-                        node.addBuildCommandAtEnd(shlex.join(['chmod', '755', target]))
+                if relative.is_relative_to(package.skill):
+                    item = relative.relative_to(package.skill)
+                    for app in apps:
+                        target = f'{ROOT}/.agents/skills/{app}/{item.as_posix()}'
+                        if package.per_instance and item.name == 'SKILL.md':
+                            display = package.configuration[app].get('name', app)
+                            node.setFile(target, Template(path.read_text()).substitute(
+                                instance=app, display_name=' '.join(display.split())))
+                        else:
+                            node.importFile(str(path), target)
+                        if item.parts[0] == 'scripts':
+                            node.addBuildCommandAtEnd(shlex.join(['chmod', '755', target]))
                 elif relative.name == receiver.get('entrypoint'):
                     node.importFile(str(path), f'{ROOT}/packages/{name}/{relative.as_posix()}')
-                elif relative.suffix == '.py' and relative.parts[0] != 'skills' and relative.name != 'handlers.py':
+                elif apps and relative.suffix == '.py' and relative.parts[0] != 'skills' and relative.name != 'handlers.py':
                     node.importFile(str(path), f'{ROOT}/emuvista_tools_{name}/{relative.as_posix()}')
         if requirements:
             node.addBuildCommand(python + ' -m pip install ' + shlex.join(dict.fromkeys(requirements)))

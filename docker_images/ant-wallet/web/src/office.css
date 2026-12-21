@@ -1,0 +1,15 @@
+.office .workspace{grid-template-columns:238px minmax(0,1fr)}
+.office .content{max-width:1580px;width:100%;margin:auto;margin-top:0}
+.office .hello,.office .actions,.reportTotals{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+.office .hello{padding:22px 26px;background:linear-gradient(112deg,#12366d,#105cb7 65%,#1677dc);border-radius:14px}
+.office .hello small{color:#c9e8ff}
+.office .hello h2{margin:4px 0 0;color:white;font-size:24px}
+.office .actions{color:#647894;font-size:14px}
+.office .metrics svg{font-size:24px;color:#3176cb}
+.office .history{padding:14px 20px;white-space:normal;max-width:850px}
+.office .ant-timeline{margin:28px 0 0}
+.office .ant-timeline .ant-timeline-item-last{padding:0}
+.office .ant-table-cell{max-width:300px;white-space:normal;word-break:break-word}
+.office .ant-table-cell .ant-btn-link{max-width:100%;height:auto;white-space:normal;text-align:left}
+.reportTotals{margin:16px 0;padding:20px 24px;background:white;border-radius:12px}
+@media(max-width:780px){.office .workspace .ant-menu-root{display:block}.office .workspace .ant-menu-sub{overflow:auto}.office .content{padding:14px}}

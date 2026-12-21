@@ -130,7 +130,7 @@ class StockBundle(ContainerBundle):
         if len(client_id) > 80:
             raise ValueError("generated Bank API client ID is too long")
         callback = f"http://{self._hostname or self._address_for_tools()}:8447/bank-callback"
-        bank.registerAPIClient(client_id, [callback])
+        bank.registerAPIClient(client_id, [callback], allow_payouts=True)
         self._banks[alias] = (bank, client_id, callback)
         return self
 
@@ -178,7 +178,8 @@ class StockBundle(ContainerBundle):
         cert_file, _ = self._ensure_tls_material()
         return {
             "name": "stock",
-            "source": Path(__file__).parent / "tools",
+            "source": Path(__file__).parent / "app",
+            'notifications': {'entrypoint': 'notifications.mjs'},
             "configuration": {
                 self._name: {
                     "name": "Stock Market",
@@ -487,6 +488,8 @@ class StockBundle(ContainerBundle):
             json.dumps(self._market_symbols, separators=(",", ":"))
             if self._market_symbols else "${STOCK_MARKET_SYMBOLS:-}"
         )
+        if "listings" in self._configuration:
+            api_env["STOCK_LISTINGS"] = json.dumps(self._configuration["listings"], separators=(",", ":"))
         set_service(
             "api",
             self._images["api"],

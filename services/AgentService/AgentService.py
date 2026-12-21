@@ -38,6 +38,7 @@ class AgentService(Service):
         if isinstance(package, dict):
             package = ToolPackage(package['name'], package['source'],
                                   configuration=package.get('configuration'),
+                                  per_instance=package.get('per_instance', False),
                                   requirements=package.get('requirements', ()),
                                   software=package.get('software', ()),
                                   notifications=package.get('notifications'))
@@ -46,6 +47,7 @@ class AgentService(Service):
         if package.name in self._packages:
             existing = self._packages[package.name]
             if (existing.source != package.source
+                    or existing.per_instance != package.per_instance
                     or ((existing._manifest is not None or package._manifest is not None)
                         and existing.manifest != package.manifest)
                     or existing.requirements != package.requirements or existing.software != package.software

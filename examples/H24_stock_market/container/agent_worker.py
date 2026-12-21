@@ -183,11 +183,8 @@ def state() -> dict:
     assert AGENT is not None
     positions = request_stock("/api/v1/positions", token=AGENT["api_key"])
     cash = request_stock("/api/v1/cash", token=AGENT["api_key"])
-    links = request_stock("/api/v1/bank-links", token=AGENT["api_key"])
     orders = request_stock("/api/v1/orders", token=AGENT["api_key"])
-    link = next((item for item in links if item.get("bank") == "h24-bank"), {})
-    return {"positions": positions, "cash": cash, "orders": orders,
-            "bank_balance": (link.get("balance_minor") or 0) / 100}
+    return {"positions": positions, "cash": cash, "orders": orders}
 
 
 class Handler(BaseHTTPRequestHandler):

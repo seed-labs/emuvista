@@ -1,0 +1,485 @@
+[
+  {
+    "name": "shop.catalog",
+    "handler": "handlers:catalog",
+    "description": "Browse or search public product previews. Prices use store currency.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "keyword": {
+          "type": "string",
+          "minLength": 1
+        },
+        "min_price": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1000000,
+          "description": "In store currency, e.g. 3.50."
+        },
+        "max_price": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1000000,
+          "description": "In store currency, e.g. 3.50."
+        },
+        "store": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "shop.product",
+    "handler": "handlers:product",
+    "description": "Read a product description, price, store and delivery type.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "product": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "product"
+      ]
+    }
+  },
+  {
+    "name": "shop.order",
+    "handler": "handlers:order",
+    "description": "Place one unpaid order at the listed prices. For an interrupted request retry with identical items.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "properties": {
+              "product": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "product"
+            ]
+          }
+        },
+        "buy_again": {
+          "type": "boolean",
+          "description": "Set true only to confirm a repeat purchase after a reminder."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    }
+  },
+  {
+    "name": "shop.checkout",
+    "handler": "handlers:checkout",
+    "description": "Review an unpaid order and open Payment without charging it.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "order"
+      ]
+    }
+  },
+  {
+    "name": "shop.pay",
+    "handler": "handlers:pay",
+    "description": "Confirm a reviewed checkout. Omit bank and card for balance or supply both for a linked card. Check order_details if the outcome is uncertain.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "wallet": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bank": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Bank name shown in Payment."
+        },
+        "card": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Last four digits or full card number including leading zeros."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "order"
+      ]
+    }
+  },
+  {
+    "name": "shop.orders",
+    "handler": "handlers:orders",
+    "description": "List your purchases and their payment status.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "paid",
+            "unpaid",
+            "processing",
+            "cancelled",
+            "failed",
+            "refunded"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "shop.order_details",
+    "handler": "handlers:order_details",
+    "description": "Check one purchase and refresh payment confirmation.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "order"
+      ]
+    }
+  },
+  {
+    "name": "shop.cancel",
+    "handler": "handlers:cancel",
+    "description": "Cancel an unpaid order and close its checkout.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "order"
+      ]
+    }
+  },
+  {
+    "name": "shop.downloads",
+    "handler": "handlers:downloads",
+    "description": "List your paid text downloads.",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "shop.read_download",
+    "handler": "handlers:read_download",
+    "description": "Read a paid text download by product number.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "product": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "product"
+      ]
+    }
+  },
+  {
+    "name": "shop.store",
+    "handler": "handlers:store",
+    "description": "Check your store, currency and receiving wallet connection.",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "shop.open_store",
+    "handler": "handlers:open_store",
+    "description": "Open your own store.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "shop.bind_wallet",
+    "handler": "handlers:bind_wallet",
+    "description": "Connect one of your Payment wallets to receive sales in this store.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "wallet": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confirm": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Proposed wallet number when confirming a change of receiving wallet."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "shop.my_products",
+    "handler": "handlers:my_products",
+    "description": "Review listings, their availability and units sold, including withdrawn items.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "keyword": {
+          "type": "string",
+          "minLength": 1
+        },
+        "min_price": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1000000,
+          "description": "In store currency, e.g. 3.50."
+        },
+        "max_price": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1000000,
+          "description": "In store currency, e.g. 3.50."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "shop.publish",
+    "handler": "handlers:publish",
+    "description": "Publish a text download that unlocks after payment. Supply up to 64 KiB of non-empty text.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "price": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1000000,
+          "description": "In store currency, e.g. 3.50."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "price",
+        "content"
+      ]
+    }
+  },
+  {
+    "name": "shop.edit_product",
+    "handler": "handlers:edit_product",
+    "description": "Update listing details or replace the download for all buyers, including past buyers.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "product": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "price": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1000000,
+          "description": "In store currency, e.g. 3.50."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "product"
+      ]
+    }
+  },
+  {
+    "name": "shop.withdraw",
+    "handler": "handlers:withdraw",
+    "description": "Stop selling a product while preserving prior purchases.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "product": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "product"
+      ]
+    }
+  },
+  {
+    "name": "shop.relist",
+    "handler": "handlers:relist",
+    "description": "Put a withdrawn download back on sale.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "product": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "product"
+      ]
+    }
+  },
+  {
+    "name": "shop.sales",
+    "handler": "handlers:sales",
+    "description": "List your store orders.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "paid",
+            "unpaid",
+            "processing",
+            "cancelled",
+            "failed",
+            "refunded"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "shop.sale_details",
+    "handler": "handlers:sale_details",
+    "description": "Read a sale by the order number from sales.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "order"
+      ]
+    }
+  }
+]
