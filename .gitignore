@@ -223,7 +223,7 @@ output/
 
 /social_platforms.md
 /examples/H14_socialmedia/
-/services/SocialMediaService/
+/emuvista/services/SocialMediaService/
 
 .runtime/
 *.bin

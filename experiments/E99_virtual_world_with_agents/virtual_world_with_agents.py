@@ -15,9 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from seedemu.core import Action, Binding, Filter
 from examples.H99_virtual_world import add_world_arguments, createworld, createcompiler
-from services.AgentService import AgentService, ToolPackage
-from services.AgentService.AgentServer import ROOT as AGENT_ROOT
-from services.AgentService.AgentService import SERVER_TYPES
+from emuvista.services.AgentService import AgentService, ToolPackage
+from emuvista.services.AgentService.AgentServer import ROOT as AGENT_ROOT
+from emuvista.services.AgentService.AgentService import SERVER_TYPES
 
 HERE = Path(__file__).resolve().parent
 AGENT_ASN = 171
@@ -145,7 +145,7 @@ def prepare_tools(systems, framework, personas=None):
     tools = [world]
     if framework == 'langchain':
         tools.extend([
-            ToolPackage('network', ROOT / 'services/AgentService/tools/network'),
+            ToolPackage('network', ROOT / 'emuvista/services/AgentService/tools/network'),
             ToolPackage('life', HERE / 'tools/life'),
         ])
         if personas:

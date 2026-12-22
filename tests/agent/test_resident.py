@@ -1,6 +1,6 @@
 """Offline resident tests. From the repository root, run
 
-    python -m pip install -r AgentSoul/requirements.txt
+    python -m pip install -r emuvista/agentsoul/requirements.txt
     python -m unittest discover -s tests/agent -v
 """
 
@@ -17,12 +17,13 @@ from unittest.mock import Mock, patch
 
 # Reproduce the imports installed by AgentServer without compiling a SEED host.
 ROOT = Path(__file__).resolve().parents[2]
-SERVICE = ROOT / 'services/AgentService'
+SERVICE = ROOT / 'emuvista/services/AgentService'
 clients = ModuleType('emuvista_agent')
 clients.__path__ = [str(SERVICE / 'tools/clients')]
-with patch.object(sys, 'path', [str(ROOT), str(SERVICE), str(SERVICE / 'AgentTemplates'), *sys.path]):
+paths = [ROOT, SERVICE / 'LangChainAgentServer', SERVICE, SERVICE / 'AgentTemplates']
+with patch.object(sys, 'path', [*map(str, paths), *sys.path]):
     import PersonaTemplates
-    from AgentSoul import memory
+    from emuvista.agentsoul.memory.application import memory
     with patch.dict(sys.modules, {'emuvista_agent': clients, 'emuvista_agent.persona': PersonaTemplates}):
         from resident import ObservationFailed, Resident
 

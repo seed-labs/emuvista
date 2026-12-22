@@ -5,7 +5,7 @@ from pathlib import Path
 import secrets
 import shutil
 
-from bundles.BankBundle.BankBundle import DEFAULT_IMAGES
+from emuvista.bundles.BankBundle.BankBundle import DEFAULT_IMAGES
 
 
 def install_bank(output, project, generation):
@@ -27,7 +27,7 @@ def install_bank(output, project, generation):
     folder = output / 'company-bank'
     folder.mkdir(exist_ok=True)
     shutil.copyfile(
-        Path(__file__).resolve().parents[2] / 'bundles/BankBundle/initialize.py', folder / 'initialize.py'
+        Path(__file__).resolve().parents[2] / 'emuvista/bundles/BankBundle/initialize.py', folder / 'initialize.py'
     )
     (folder / 'init.sql').write_text('CREATE DATABASE fineract_default;\n')
     customers = []

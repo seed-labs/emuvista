@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from bundles.IdentityBundle.gateway import apache_configuration
+from emuvista.bundles.IdentityBundle.gateway import apache_configuration
 from examples.H98_virtual_company.staff_access import site
 
 

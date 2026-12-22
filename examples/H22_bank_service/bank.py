@@ -13,8 +13,8 @@ from seedemu.compiler import Docker, Platform
 from seedemu.containerBundle import InternetMap
 from examples.H21_email_service.email_service import add_mail_records
 from examples.H00_mini_internet import DNS_RESOLVER, build_emulator, host_zone
-from bundles.BankBundle import BankBundle
-from bundles.EmailBundle import EmailBundle
+from emuvista.bundles.BankBundle import BankBundle
+from emuvista.bundles.EmailBundle import EmailBundle
 
 
 def main():

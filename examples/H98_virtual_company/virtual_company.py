@@ -17,17 +17,17 @@ from examples.H00_mini_internet import DNS_RESOLVER, host_zone
 from examples.H01_mini_internet_with_company import COMPANY_ASN, COMPANY_DOMAIN, build_emulator
 from examples.H01_mini_internet_with_company.campus import PRIMARY, SECONDARY
 from examples.H01_mini_internet_with_company.mini_internet_with_company import VPN_NETWORK, address, subnet
-from bundles.AuditBundle import AuditBundle
-from bundles.CommerceBundle import CommerceBundle
-from bundles.PaymentBundle import PaymentBundle
-from bundles.ERPBundle import ERPBundle
-from bundles.HelpdeskBundle import HelpdeskBundle
-from bundles.IdentityBundle import IdentityBundle
-from bundles.KnowledgeBundle import KnowledgeBundle
-from bundles.OpenPlatformBundle import OpenPlatformBundle
-from bundles.ProjectBundle import ProjectBundle
-from bundles.WorkChatBundle import WorkChatBundle
-from services.CloudDriveService import CloudDriveService
+from emuvista.bundles.AuditBundle import AuditBundle
+from emuvista.bundles.CommerceBundle import CommerceBundle
+from emuvista.bundles.PaymentBundle import PaymentBundle
+from emuvista.bundles.ERPBundle import ERPBundle
+from emuvista.bundles.HelpdeskBundle import HelpdeskBundle
+from emuvista.bundles.IdentityBundle import IdentityBundle
+from emuvista.bundles.KnowledgeBundle import KnowledgeBundle
+from emuvista.bundles.OpenPlatformBundle import OpenPlatformBundle
+from emuvista.bundles.ProjectBundle import ProjectBundle
+from emuvista.bundles.WorkChatBundle import WorkChatBundle
+from emuvista.services.CloudDriveService import CloudDriveService
 from examples.H98_virtual_company.compose import prepare_compose
 from examples.H98_virtual_company.portal import AUDIT_COLLECTOR_IP, PORTAL_IP, install_portal
 

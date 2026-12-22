@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 
 from seedemu.compiler import Docker, Platform
 from seedemu.containerBundle import InternetMap
-from bundles.EmailBundle import EmailBundle
+from emuvista.bundles.EmailBundle import EmailBundle
 from examples.H00_mini_internet import DNS_RESOLVER, build_emulator, host_zone
 
 

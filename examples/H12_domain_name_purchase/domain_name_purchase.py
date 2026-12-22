@@ -5,13 +5,13 @@ from pathlib import Path
 import sys
 
 HERE = Path(__file__).resolve().parent
-SERVICES = HERE.parents[1] / 'services'
+ROOT = HERE.parents[1]
 SEED_EMULATOR = HERE.parents[2] / 'seed-emulator'
 sys.path.insert(0, str(SEED_EMULATOR))
-sys.path.insert(0, str(SERVICES))
+sys.path.insert(0, str(ROOT))
 
-from DomainService import NamingoRegistryService, FossBillingRegistrarService, DnsService, FakePaymentService
-from DomainService import DnsServiceMerger
+from emuvista.services.DomainService import NamingoRegistryService, FossBillingRegistrarService, DnsService, FakePaymentService
+from emuvista.services.DomainService import DnsServiceMerger
 from seedemu.core import Binding, Filter, Emulator, Action
 from seedemu.compiler import Docker, Platform
 from examples.internet.B02_mini_internet_with_dns.mini_internet_with_dns import build_emulator as build_b02

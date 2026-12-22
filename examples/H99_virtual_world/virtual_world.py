@@ -13,15 +13,15 @@ from seedemu.compiler import Docker, Platform
 from seedemu.core import Binding, Filter, Emulator
 from seedemu.containerBundle import ContainerBundle, InternetMap
 from examples.H00_mini_internet import DNS_RESOLVER, TOPOLOGIES, build_emulator, host_zone
-from bundles.BankBundle import BankBundle
-from bundles.EmailBundle import EmailBundle
-from bundles.PaymentBundle import PaymentBundle
-from bundles.SocialNetworkBundle import SocialNetworkBundle
-from bundles.StockBundle import StockBundle
-from services.ChatService import ChatService
-from services.CloudDriveService import CloudDriveService
-from services.ShopService import ShopService
-from services.DomainService import DnsService, DnsServiceMerger, NamingoRegistryService, FossBillingRegistrarService
+from emuvista.bundles.BankBundle import BankBundle
+from emuvista.bundles.EmailBundle import EmailBundle
+from emuvista.bundles.PaymentBundle import PaymentBundle
+from emuvista.bundles.SocialNetworkBundle import SocialNetworkBundle
+from emuvista.bundles.StockBundle import StockBundle
+from emuvista.services.ChatService import ChatService
+from emuvista.services.CloudDriveService import CloudDriveService
+from emuvista.services.ShopService import ShopService
+from emuvista.services.DomainService import DnsService, DnsServiceMerger, NamingoRegistryService, FossBillingRegistrarService
 
 HERE = Path(__file__).resolve().parent
 BUNDLE_TYPES = {
