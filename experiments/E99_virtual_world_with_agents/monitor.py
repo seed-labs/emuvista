@@ -27,7 +27,8 @@ AGENT_ID_LABEL = AGENT_LABEL + 'id'
 CGROUP_ROOT = Path('/sys/fs/cgroup')
 DOCKER_CGROUP = re.compile(r'docker-([a-f0-9]{64})\.scope|([a-f0-9]{64})')
 SOUL_FIELDS = {'event', 'timestamp', 'run_id', 'agent', 'observation_id', 'simulation_time',
-               'sources', 'feedback_count', 'decision', 'objective', 'error'}
+               'sources', 'feedback_count', 'records', 'turn', 'step', 'needs', 'retried',
+               'decision', 'objective', 'error'}
 
 
 def scrub(value):
@@ -180,7 +181,7 @@ def parse_events(log):
             continue
         if isinstance(event, dict) and event.get('event') and event.get('timestamp'):
             # Keep model prompts, private memory and intermediate reasoning out of the API.
-            if event['event'] in ('soul_observing', 'soul_decision', 'soul_error'):
+            if str(event['event']).startswith('soul_'):
                 event = {key: value for key, value in event.items() if key in SOUL_FIELDS}
             events.append(scrub(event))
     # Retain only the current process run when a log contains multiple runs.
@@ -208,6 +209,8 @@ def summarize(metadata, container, observation=None, error=None):
         cycle = event.get('cycle', cycle)
         if kind == 'soul_observing':
             phase, wake_at, rest_reason, last_error = 'deciding', None, '', None
+        elif kind == 'soul_updated':
+            phase, last_error = 'running', None
         elif kind == 'soul_decision':
             # An action is only underway once the framework opens a turn.
             phase = 'ready' if event['decision'] == 'act' else 'resting'
