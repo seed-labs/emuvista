@@ -11,7 +11,7 @@ Use the application images already required by H20–H23; customized images are 
 
 ```sh
 docker compose -f ../../docker_images/bank/compose.yml build
-docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
+docker build -t emuvista/stock-api:0.1.0 ../../emuvista/services/StockService
 docker compose -f ../../docker_images/social/compose.yml build
 python3 virtual_world.py
 cd output
@@ -264,7 +264,7 @@ they are not required to start the local venue or use its simulated order book.
 
 ## Social network
 
-`social` deploys [SocialNetworkBundle](../../bundles/SocialNetworkBundle/): Mastodon's
+`social` deploys [SocialNetworkBundle](../../emuvista/bundles/SocialNetworkBundle/): Mastodon's
 development version with its recommended timeline, in seven containers. Build its
 image before building the generated deployment:
 

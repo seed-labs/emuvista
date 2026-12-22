@@ -25,4 +25,4 @@ node's CA configuration or deploy Nginx settings there.
 The library retains its execution contract, `execute(source, argv)`, for callers
 that supply their own backend. No remote execution backend or HTTP API is included.
 
-See [the tool catalog](../../../../docs/agent-service/pki-tools-design.md).
+See [the tool catalog](../../../../../docs/agent-service/pki-tools-design.md).

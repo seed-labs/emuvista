@@ -8,7 +8,7 @@ Create the bundle after rendering the emulator:
 
 ```python
 from seedemu.compiler import Docker, Platform
-from bundles.PaymentBundle import PaymentBundle
+from emuvista.bundles.PaymentBundle import PaymentBundle
 
 emu.render()
 
@@ -43,7 +43,7 @@ Addresses are assigned in this order:
 | 6–9 | `db-auth`, `db-social`, `db-accounting`, `db-notifications` |
 | 10–13 | `redis`, `stellar`, `files`, `initialize` |
 
-`payment/deployment.json` records the resulting addresses and state directory. Give additional bundles distinct `name` values. See the [H20 example](../../examples/H20_payment_service/README.md) for JSON initialization and payments.
+`payment/deployment.json` records the resulting addresses and state directory. Give additional bundles distinct `name` values. See the [H20 example](../../../examples/H20_payment_service/README.md) for JSON initialization and payments.
 
 ## Access
 
@@ -61,7 +61,7 @@ Emulated clients use the gateway over HTTP: port 80 for the web app, 2026 for au
 
 ## Initialization and state
 
-`setInitialConfiguration(path_or_dict)` accepts a JSON file or a Python dictionary with `groups` and optional `trustlines`. Each group defines `code`, `name`, `currency` (`name`, `symbol`, `rate`) and `users` (`name`, `email`, `password`, `balance`). Trustlines define `from`, `to` and `limit`, measured in the source currency. Omit `users` when there are no personal wallets, and `trustlines` when no exchange is needed. See [groups.json](../../examples/H20_payment_service/groups.json) for a complete configuration.
+`setInitialConfiguration(path_or_dict)` accepts a JSON file or a Python dictionary with `groups` and optional `trustlines`. Each group defines `code`, `name`, `currency` (`name`, `symbol`, `rate`) and `users` (`name`, `email`, `password`, `balance`). Trustlines define `from`, `to` and `limit`, measured in the source currency. Omit `users` when there are no personal wallets, and `trustlines` when no exchange is needed. See [groups.json](../../../examples/H20_payment_service/groups.json) for a complete configuration.
 
 The API validates and copies the configuration. Compilation generates the import data; first startup creates the communities, users, balances and exchange relationships automatically. The bundle includes no sample users, balances or exchange rules. It supports two decimal places for balances and amounts; exchange rates are fixed values relative to a common reference unit. `bcrypt` from the root requirements is needed when generating initial passwords.
 
@@ -117,7 +117,7 @@ images from the repository root:
 docker compose -f docker_images/payment/compose.yml build
 ```
 
-These builds require only the files in [docker_images](../../docker_images/README.md)
+These builds require only the files in [docker_images](../../../docker_images/README.md)
 and public upstream downloads. No pre-existing experiment images or archives are
 required. Unmodified components use their upstream names directly:
 
@@ -152,7 +152,7 @@ Override images with `PaymentBundle(emu, images={role: reference})` or `payment.
 Images must support running the routing wrapper as root and provide `apt-get`
 for the current SEED compiler. The initialization CLI uses source revision
 `124a87b639c37952dc9a029fc7056e523a10de5b`. Custom image bases and changes are
-recorded in [docker_images](../../docker_images/README.md) and its Dockerfiles.
+recorded in [docker_images](../../../docker_images/README.md) and its Dockerfiles.
 
 ## Agent tools
 

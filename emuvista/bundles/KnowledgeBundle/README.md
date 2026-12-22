@@ -8,4 +8,4 @@ Use the common configuration/network methods and `connectIdentity()`. The bundle
 uses `solidnerd/bookstack:26.9.3` directly and configures port 80 during compilation.
 No separate knowledge image build is required.
 `setSavePath()` preserves the database, uploads and application keys.
-See [H98](../../examples/H98_virtual_company/) for company login and deployment.
+See [H98](../../../examples/H98_virtual_company/) for company login and deployment.

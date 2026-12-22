@@ -12,7 +12,7 @@ CloudDriveService is a composite service for SEED Emulator. It deploys a cloud d
 
 ```python
 from seedemu.core import Binding, Filter
-from services.CloudDriveService import CloudDriveService
+from emuvista.services.CloudDriveService import CloudDriveService
 
 cloud = CloudDriveService()
 
@@ -76,7 +76,7 @@ Call `drive.connectIdentity(identity_bundle)` to enable the native OIDC login
 plugin and register the drive with the shared employee directory. Employee IDs
 identify accounts; the directory updates names, email addresses and account status
 through Nextcloud's native APIs. Local administrator login remains available at
-`/login?direct=1`. See [H98](../../examples/H98_virtual_company/) for the complete example.
+`/login?direct=1`. See [H98](../../../examples/H98_virtual_company/) for the complete example.
 
 ## Agent tools
 

@@ -7,7 +7,7 @@ Deploys Mailu's SMTP/IMAP server, Roundcube Webmail, administration, Redis, Rspa
 | `admin@mail.com` | `MailAdminDemo123!` |
 
 ```python
-from bundles.EmailBundle import EmailBundle
+from emuvista.bundles.EmailBundle import EmailBundle
 
 emu.render()
 email = EmailBundle(emu, resolver='10.150.0.54')
@@ -47,11 +47,11 @@ Only the front container publishes a browser port, bound to `127.0.0.1`. Emulate
 After setting the initial configuration, `email.addUser(user)` adds one mailbox
 using the same user fields before compilation.
 
-[H00](../../examples/H00_mini_internet/) provides unsigned DNS using SEED's `DomainNameService` and `DomainNameCachingService`. Add application records before rendering. EmailBundle removes the mandatory DNSSEC startup check from the admin container's `/start.py` before launching it; no DNS answers are marked as validated. Public Internet resolution is not configured. EmailBundle does not generate DNS records, keys or resolver containers.
+[H00](../../../examples/H00_mini_internet/) provides unsigned DNS using SEED's `DomainNameService` and `DomainNameCachingService`. Add application records before rendering. EmailBundle removes the mandatory DNSSEC startup check from the admin container's `/start.py` before launching it; no DNS answers are marked as validated. Public Internet resolution is not configured. EmailBundle does not generate DNS records, keys or resolver containers.
 
 Without `setSavePath`, recompilation uses fresh temporary state outside the output directory. Explicit saved state includes accounts, mail, queues, Webmail settings, Redis, DKIM, initialization markers and credentials. Stop the stack before recompiling; resume with the same configuration and network.
 
-See [H21](../../examples/H21_email_service/README.md) for accounts and browser use.
+See [H21](../../../examples/H21_email_service/README.md) for accounts and browser use.
 
 Agent sends use SMTP and then append a copy to the mailbox's Sent folder over
 IMAP. Replies can supply `inReplyTo`; sent messages have Date/Message-ID headers.

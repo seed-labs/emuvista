@@ -13,4 +13,4 @@ Build its shared gateway with
 
 Use Company `admin` / `IdentityAdminDemo123!` for administration; the published
 browser endpoint uses Company login. `setSavePath()` preserves data and secrets.
-See [H98](../../examples/H98_virtual_company/).
+See [H98](../../../examples/H98_virtual_company/).

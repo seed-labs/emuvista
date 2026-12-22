@@ -9,7 +9,7 @@ Apache Fineract with customer and Mifos staff websites, PostgreSQL databases, Re
 Administrator credentials are fixed.
 
 ```python
-from bundles.BankBundle import BankBundle
+from emuvista.bundles.BankBundle import BankBundle
 
 emu.render()
 bank = BankBundle(emu, resolver='10.150.0.54')
@@ -63,7 +63,7 @@ The nine component roles are `gateway`, `core`, `core-db`, `bff`, `bff-db`, `fro
 
 Without `setSavePath`, recompilation creates fresh storage outside `output`. Saved state includes both databases, Redis, initialization records, database credentials, JWT signing keys. Stop the stack before recompiling, and resume with the same configuration and addresses. Existing eight-component saved deployments can add the staff address without resetting their bank data.
 
-Build the customized customer images from [docker_images](../../docker_images/README.md): `handsonsecurity/emuvista-bank-consumer:1.0` and `handsonsecurity/emuvista-bank-frontend:1.0`. Sources use revision `ce2621c0fe76c28f58de5cf5627c49f20f5980ca`. The core image remains `apache/fineract:4a61d7c218413eca8310d30b098722047e891bb7`.
+Build the customized customer images from [docker_images](../../../docker_images/README.md): `handsonsecurity/emuvista-bank-consumer:1.0` and `handsonsecurity/emuvista-bank-frontend:1.0`. Sources use revision `ce2621c0fe76c28f58de5cf5627c49f20f5980ca`. The core image remains `apache/fineract:4a61d7c218413eca8310d30b098722047e891bb7`.
 
 From the repository root:
 
@@ -71,7 +71,7 @@ From the repository root:
 docker compose -f docker_images/bank/compose.yml build
 ```
 
-The staff website uses the public `openmf/web-app:1.14` image, pinned by digest in `DEFAULT_IMAGES`. It connects to the bundle's Fineract through its own HTTP proxy; no external demo backend is used. PostgreSQL, Redis, nginx and Python also use public images. Override references with `BankBundle(emu, images={role: reference})`. See [H22](../../examples/H22_bank_service/README.md) for browser operations and the complete bank and email example.
+The staff website uses the public `openmf/web-app:1.14` image, pinned by digest in `DEFAULT_IMAGES`. It connects to the bundle's Fineract through its own HTTP proxy; no external demo backend is used. PostgreSQL, Redis, nginx and Python also use public images. Override references with `BankBundle(emu, images={role: reference})`. See [H22](../../../examples/H22_bank_service/README.md) for browser operations and the complete bank and email example.
 
 Each entry in a customer's optional `cards` list has a unique `id`, `number` (16–19 digit
 simulated Luhn-valid number), `account` (one of that customer's account IDs),
@@ -81,7 +81,7 @@ initialized in the bank database. Balances remain in their linked Fineract
 accounts. Multiple cards can reference separate accounts or the same account.
 The bank checks holder identity, expiry, status and card-scoped consent on access
 and payment. Existing configurations without cards retain basic banking. See
-[H99](../../examples/H99_virtual_world/) for multi-bank, multi-card usage.
+[H99](../../../examples/H99_virtual_world/) for multi-bank, multi-card usage.
 
 The customer website shows card numbers on Summary, Savings and account
 detail pages, with a copy button. `GET /api/v1/cards` returns only the signed-in

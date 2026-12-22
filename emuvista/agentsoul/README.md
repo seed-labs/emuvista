@@ -2,14 +2,16 @@
 
 AgentSoul 为每位居民维护当前情景、记忆、情绪与需求。宿主传入时间和本轮新增信息，取回一段可供决策模型参考的中文文本。宿主负责通知、计时、决策与工具执行。
 
+DSH 插件在每台设备上维护一个常驻的 AgentSoul 实例。会话空闲时人物状态继续演化，显著变化可以唤醒居民。决策前，插件提供认知参考，由宿主模型选择行动。参见 [AgentSoul 与 DSH 融合设计](../../docs/agent-service/agentsoul-dsh-design.md)。
+
 ## 接入
 
-从包含 `AgentSoul/` 的父目录运行 `python -m pip install -r AgentSoul/requirements.txt`，并确保该父目录在 Python 导入路径中。
+从包含 `emuvista/agentsoul/` 的父目录运行 `python -m pip install -r emuvista/agentsoul/requirements.txt`，并确保该父目录在 Python 导入路径中。
 
 宿主提供支持同步调用 `llm.generate_json(messages, *, schema=None)` 的对象。该方法接收消息列表，返回符合给定结构的 Python 字典。如果宿主已有返回文本的生成函数，也可以使用 [LLM 适配器](llm.py) 包装。
 
 ```python
-from AgentSoul import AgentSoul
+from emuvista.agentsoul import AgentSoul
 
 # 每位居民创建一个实例，跨轮复用。llm 由宿主提供。
 soul = AgentSoul(llm=llm)
@@ -25,8 +27,11 @@ prompt = soul.update(time="08:05", result={
     "source": "chat", "person": "Bob", "content": "点心买好了，花了 18 元。",
 })
 
-# 没有新增信息时仍可推进时间
-prompt = soul.update(time="08:10", result=None)
+# 空闲时只推进状态，不消耗短期驻留轮数
+state = soul.advance("08:10")
+
+# 决策前即使没有新事件，也读取此刻的认知参考
+prompt = soul.update(time="08:12", result=None)
 ```
 
 ## 运行约定

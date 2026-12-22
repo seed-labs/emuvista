@@ -86,7 +86,7 @@ requires review and keeps the affected funds reserved.
 
 ### Browser dashboard
 
-Open `https://localhost:8447/` after deploying with `stock.enableHostAccess(8447)` to view a sample replay. Add `?live=1&symbol=AMZ` to see anonymous market depth and recent trades. [H24](../../examples/H24_stock_market/README.md) also displays its three participants' holdings and stock cash through the demo controller.
+Open `https://localhost:8447/` after deploying with `stock.enableHostAccess(8447)` to view a sample replay. Add `?live=1&symbol=AMZ` to see anonymous market depth and recent trades. [H24](../../../examples/H24_stock_market/README.md) also displays its three participants' holdings and stock cash through the demo controller.
 
 In H24 two accounts place sell orders at different prices and the third submits a crossing buy. QuantReplay matches the lower-priced ask. Each participant reads their own portfolio through authenticated account endpoints.
 

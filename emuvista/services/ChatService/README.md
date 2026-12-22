@@ -11,7 +11,7 @@ ChatService is a composite service for SEED Emulator. It deploys a Tinode chat e
 
 ```python
 from seedemu.core import Binding, Filter
-from services.ChatService import ChatService
+from emuvista.services.ChatService import ChatService
 
 chat = ChatService(tncli_pkg="packages/tn-cli.tar.gz")
 
@@ -56,7 +56,7 @@ Server image builds download a pinned release by default. The optional CLI archi
 
 ## Chat packages
 
-Supplying `tinode_pkg` or `tncli_pkg` imports that local archive into the generated node at build time. Without `tinode_pkg`, the server downloads its pinned release during the image build. They are third-party build artifacts and are not committed here. A topology driver looks for them in `services/ChatService/packages/` by default; `packages/` is excluded from version control.
+Supplying `tinode_pkg` or `tncli_pkg` imports that local archive into the generated node at build time. Without `tinode_pkg`, the server downloads its pinned release during the image build. They are third-party build artifacts and are not committed here. A topology driver looks for them in `emuvista/services/ChatService/packages/` by default; `packages/` is excluded from version control.
 
 | Archive | Bytes | SHA-256 |
 |---|---:|---|

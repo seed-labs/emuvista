@@ -12,4 +12,4 @@ headers during compilation. Build the shared gateway with
 
 Native backend administrator: `glpi` / `HelpdeskAdminDemo123!`; the published
 browser endpoint requires Company login. `setSavePath()` preserves data.
-See [H98](../../examples/H98_virtual_company/).
+See [H98](../../../examples/H98_virtual_company/).

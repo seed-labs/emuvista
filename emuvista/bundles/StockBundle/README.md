@@ -20,7 +20,7 @@ The initial QuantReplay deployment for one simulated venue consists of:
 
 ```python
 from seedemu.compiler import Docker, Platform
-from bundles.StockBundle import StockBundle
+from emuvista.bundles.StockBundle import StockBundle
 
 emu.render()
 stock = StockBundle(emu, images={
@@ -46,7 +46,7 @@ From the repository root, build the [Stock Service API](../../services/StockServ
 
 ```sh
 docker compose -f docker_images/bank/compose.yml build
-docker build -t emuvista/stock-api:0.1.0 services/StockService
+docker build -t emuvista/stock-api:0.1.0 emuvista/services/StockService
 ```
 
 Run `docker compose build` and `docker compose up -d` in `output/`. On routed networks the Stock API and ledger database use the emulated router as their default route. Keep the printed admin token secret. Without `setSavePath`, database state and credentials use a temporary host directory and do not survive a new compilation. The API's TLS certificate is self-signed; trust `stock/config/server.crt` in clients.

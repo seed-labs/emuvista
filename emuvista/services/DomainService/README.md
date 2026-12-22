@@ -18,7 +18,7 @@ transaction/invoice workflow. Duplicate notifications do not add funds again.
 Registry publication and DNS hosting then use their existing native APIs.
 Signup retains native validation and uses the private DNS, with online temporary
 email and StopForumSpam lookups disabled through the native Antispam settings.
-See [H99](../../examples/H99_virtual_world/) for accounts and the purchase flow.
+See [H99](../../../examples/H99_virtual_world/) for accounts and the purchase flow.
 
 With an explicit state path, the registrar preserves its site and database;
 Registry preserves its database and republishes delegations after deployment; DNS hosting preserves
@@ -33,8 +33,8 @@ FakePayment adapter remain supported.
 | `DnsService` | Primary/secondary authoritative DNS, dynamic update authorization, hosting APIs, and DNS products |
 | `FakePaymentService` | Independent simulated checkout endpoint |
 
-[H12](../../examples/H12_domain_name_purchase/README.md) provides the complete purchase
-environment. [H13](../../examples/H13_browser_agent/README.md) adds a browser and agent in
+[H12](../../../examples/H12_domain_name_purchase/README.md) provides the complete purchase
+environment. [H13](../../../examples/H13_browser_agent/README.md) adds a browser and agent in
 one container. H12 uses `domain_name_purchase.py`; H13 uses `browser_agent.py`. These generate
 deployment files. Build and start manually from `output`; services initialize automatically. See each example for cleanup instructions.
 
@@ -52,7 +52,7 @@ render dependencies and `emu.getLayer('DomainNameService')` remain valid.
 
 ```python
 from seedemu.core import Emulator
-from DomainService import DnsService, DnsServiceMerger
+from emuvista.services.DomainService import DnsService, DnsServiceMerger
 
 dns_extension = Emulator()
 dns_extension.addLayer(DnsService())
@@ -75,8 +75,8 @@ pair for the registrar's own extension and product. Each service installs its ow
 no cross-service installation Hook is used.
 
 Python source changes do not update existing images or containers. Follow the selected
-[H12](../../examples/H12_domain_name_purchase/README.md) or
-[H13](../../examples/H13_browser_agent/README.md) workflow to regenerate output, build,
+[H12](../../../examples/H12_domain_name_purchase/README.md) or
+[H13](../../../examples/H13_browser_agent/README.md) workflow to regenerate output, build,
 and start. Each render generates new TSIG keys: deploy Registry and the relevant
 TLD DNS containers from the same generation, rather than rebuilding only one side.
 Interface checks establish code availability; live publication still requires verification
@@ -88,7 +88,7 @@ Use a Python environment that can import `DomainService` and `seedemu`. On an ex
 emulator `emu`, configure the service:
 
 ```python
-from DomainService import NamingoRegistryService
+from emuvista.services.DomainService import NamingoRegistryService
 from seedemu.core import Binding, Filter
 
 registry = NamingoRegistryService()
@@ -248,7 +248,7 @@ Like Registry, this service keeps installation methods on `FossBillingRegistrarS
 with instance defaults in `__init__()` and separate `templates/`. It pins FOSSBilling 0.8.7 and the EPP installer.
 
 ```python
-from DomainService import FossBillingRegistrarService
+from emuvista.services.DomainService import FossBillingRegistrarService
 
 registrar_service = FossBillingRegistrarService()
 registrar = registrar_service.install('fossbilling')
@@ -289,7 +289,7 @@ transaction.
 
 Generated initialization settings contain simulation credentials and are restricted to
 root. Build directories and emulator snapshots also contain these settings. See
-[H12](../../examples/H12_domain_name_purchase/README.md) for runtime commands.
+[H12](../../../examples/H12_domain_name_purchase/README.md) for runtime commands.
 
 ## Rebuild and Initialize
 
@@ -307,12 +307,12 @@ The entry point always includes Registry, FOSSBilling, DNS Hosting, and FakePaym
 generates deployment files. Build and start manually inside `output`. Services initialize
 at startup, including DNS Hosting product configuration. For initialization failures, inspect
 logs, fix the issue, and restart the affected container. The Python entry point does not
-invoke Docker build or startup. See the [startup guide](../../examples/H12_domain_name_purchase/README.md).
+invoke Docker build or startup. See the [startup guide](../../../examples/H12_domain_name_purchase/README.md).
 
 ## DNS Hosting and Registry Delegation Publication
 
 `DnsService` integrates pinned BIND API and FOSSBilling DNS Hosting releases. The
-entry point is [`domain_name_purchase.py`](../../examples/H12_domain_name_purchase/domain_name_purchase.py).
+entry point is [`domain_name_purchase.py`](../../../examples/H12_domain_name_purchase/domain_name_purchase.py).
 Run the generation, build, and startup sequence above from the H12 directory.
 
 The scenario retains the `.com`/`.net` Registry and FOSSBilling services and uses two existing
@@ -417,7 +417,7 @@ Check each outcome separately.
 ### Custom Bindings and Ports
 
 ```python
-from DomainService import FakePaymentService
+from emuvista.services.DomainService import FakePaymentService
 
 fake_payment_service = FakePaymentService()
 checkout = fake_payment_service.install('fake-payment')
@@ -460,7 +460,7 @@ build or initialize services automatically.
 
 ## H13: Browser and Agent in One Container
 
-[H13](../../examples/H13_browser_agent/README.md) combines the complete domain services with
+[H13](../../../examples/H13_browser_agent/README.md) combines the complete domain services with
 browser-agent. It joins AS154/net0 through `Docker.attachCustomContainer()` without consuming
 an existing host. The agent UI is at `http://localhost:18089/`; the agent and Chromium are
 installed in that container image.

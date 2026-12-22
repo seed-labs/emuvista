@@ -7,7 +7,7 @@ Deploys Mastodon's development version (the `main` branch setup in Mastodon's `.
 | `@admin` (Owner) | `admin@social.com` | `mastodonadmin` |
 
 ```python
-from bundles.SocialNetworkBundle import SocialNetworkBundle
+from emuvista.bundles.SocialNetworkBundle import SocialNetworkBundle
 
 emu.render()
 social = SocialNetworkBundle(emu, resolver='10.150.0.54')
@@ -90,4 +90,4 @@ token = social.getAccessToken('alice')
 
 Without `setSavePath`, recompilation uses fresh temporary state outside the output directory. Explicit saved state includes the database, Redis, uploaded media, development mail, initialization marker, generated secrets and access tokens. Stop the stack before recompiling; resume with the same configuration and network.
 
-See [H25](../../examples/H25_social_network_service/README.md) for accounts and browser use, and [H99](../../examples/H99_virtual_world/README.md) and [E99](../../experiments/E99_virtual_world_with_agents/README.md) for the social network in the virtual world.
+See [H25](../../../examples/H25_social_network_service/README.md) for accounts and browser use, and [H99](../../../examples/H99_virtual_world/README.md) and [E99](../../../experiments/E99_virtual_world_with_agents/README.md) for the social network in the virtual world.

@@ -1,7 +1,7 @@
 # AgentService
 
 Runs each person inside a bound SEED host with a selected agent framework.
-See [design.md](../../docs/agent-service/design.md) for the architecture and the
+See [design.md](../../../docs/agent-service/design.md) for the architecture and the
 `createpeople → createworld → createagent` workflow.
 
 ```python
@@ -40,10 +40,11 @@ their own virtual node name. Configure before render. Normal SEED binding
 gives each Agent its own container.
 
 Each server subclass calls `_installSoul`, then installs its execution framework
-and tools. The shared [resident module](resident.py) runs AgentSoul inside the
-device. It uses the resident's public profile, the current situation and prior
-tool receipts to choose one objective or wait. It stores personal memory under
-`state/soul.json`. The executor retains its own conversation history.
+and tools. The [DSH plugin](AgentTemplates/DshTemplates.py) calls the resident’s
+Python cognition process (`cognition.py`) before each step. AgentSoul provides a
+reference, and DSH chooses the action. The [LangChain path](LangChainAgentServer/resident.py)
+retains its separate act/wait choice. Each device saves personal memory under
+`state/soul.json` alongside its own framework history.
 
 The LangChain application uses a native LangGraph resident graph, a LangChain
 conversation subgraph, SQLite checkpoints, summarization and per-activity model
@@ -61,14 +62,14 @@ observation for Monitor.
 Both frameworks can use the same OpenAI-compatible endpoint. AgentSoul also
 needs non-streaming Chat Completions with JSON object output. The local embedding
 model comes from a shared read-only host cache or the image build.
-See the [EmuVista architecture guide](../../docs/agent-service/architecture.md)
+See the [EmuVista architecture guide](../../../docs/agent-service/architecture.md)
 for how resident decisions, agent frameworks, and world services fit together.
 
 AgentService owns one native `ClockServer`, available as `agents.clock`. Bind its
 virtual node to a separate host using the normal SEED binding API. Installation
 starts an HTTP time server and an image health check, and supplies its internal
 address to every Agent. No per-Agent clock configuration is needed.
-The device reads the UTC clock once per new observation. LangChain also uses it
+DSH subscribes to `/ticks` for passive state changes and reads `/time` at every step. LangChain also uses it
 for rest deadlines. Native DSH reminders use the container clock, which follows
 the same host time. ClockServer is not registered as a tool.
 
@@ -115,5 +116,5 @@ Starting the container starts the framework.
 Each completed tool call adds one `tool_call` JSON line to
 `/var/lib/emuvista-agent/agent.log` with arguments, result, status, completion
 time and duration. Email writes this record directly and masks credentials and
-verification codes. The [E99 dashboard](../../experiments/E99_virtual_world_with_agents/)
+verification codes. The [E99 dashboard](../../../experiments/E99_virtual_world_with_agents/)
 reads the log to show completed calls and resident activity.

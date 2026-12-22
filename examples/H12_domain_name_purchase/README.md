@@ -119,7 +119,7 @@ the browser and agent chat interface.
 Configure host ports with `setPortForwarding(host_port)`; pass `None` to disable forwarding.
 FOSSBilling derives its local URL from the forwarded port, preserving localhost in links
 and redirects for localhost requests. FOSSBilling derives local checkout
-URLs from its own and the selected payment service's forwarded ports. See the [service documentation](../../services/DomainService/README.md).
+URLs from its own and the selected payment service's forwarded ports. See the [service documentation](../../emuvista/services/DomainService/README.md).
 
 ## DNS Hosting and Resolution
 

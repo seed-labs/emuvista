@@ -49,7 +49,7 @@ removed, or backup paths when applicable.
 The implementation is organized by PKI tool category:
 
 ```text
-services/AgentService/tools/pki/
+emuvista/services/AgentService/tools/pki/
 |-- shared/                  # Shared PKI models and OpenSSL parsing helpers
 |-- certificate_inspection/  # Local certificate-file inspection tools
 |-- remote_tls/              # Remote TLS service inspection tools
@@ -316,7 +316,7 @@ multi-node issuance workflow requires a caller-supplied execution backend.
 
 Handlers return each operation's structured result as a JSON object. AgentService
 provides its existing tool lifecycle events; there is no server response envelope.
-See the [package README](../../services/AgentService/tools/pki/README.md).
+See the [package README](../../emuvista/services/AgentService/tools/pki/README.md).
 
 ## SEEDemu Runtime Observation And Verification
 

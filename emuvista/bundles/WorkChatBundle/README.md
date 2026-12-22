@@ -20,4 +20,4 @@ allows the internal identity-provider address.
 
 Employee OIDC login shares the company identity session. The native administrator
 is `admin@company.com` / `WorkChatAdminDemo123!`. `setSavePath()` preserves data.
-See [H98](../../examples/H98_virtual_company/) for the complete deployment.
+See [H98](../../../examples/H98_virtual_company/) for the complete deployment.

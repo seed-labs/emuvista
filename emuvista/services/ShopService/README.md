@@ -6,7 +6,7 @@ administrator websites and customer APIs. Initialization runs before the website
 becomes healthy. MySQL listens only on localhost.
 
 ```python
-from services.ShopService import ShopService
+from emuvista.services.ShopService import ShopService
 from seedemu.core import Binding, Filter
 
 service = ShopService(resolver=DNS_RESOLVER)
@@ -65,4 +65,4 @@ labels allow E99's startup script to reset temporary data before a fresh run.
 The previous ShopBundle's `site`, `database` and credentials layout is retained;
 stop the old deployment and regenerate its output before using saved data with ShopService.
 
-See [H23](../../examples/H23_shop_service/) for startup, accounts and purchases.
+See [H23](../../../examples/H23_shop_service/) for startup, accounts and purchases.

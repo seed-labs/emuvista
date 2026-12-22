@@ -34,7 +34,7 @@ for its separate administration website.
 - [HelpdeskBundle](HelpdeskBundle/): IT tickets, assets and company login.
 - [SocialNetworkBundle](SocialNetworkBundle/): Mastodon's development version with streaming, background jobs, account initialization and agent tools.
 ```python
-from bundles.PaymentBundle import PaymentBundle
+from emuvista.bundles.PaymentBundle import PaymentBundle
 ```
 
 SEED service layers remain in [services](../services/).

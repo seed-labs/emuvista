@@ -14,7 +14,7 @@ Pass `--framework langchain` to use LangChain instead.
 python3 -m pip install -r ../../requirements.txt
 # Set the model connection as described below.
 docker compose -f ../../docker_images/bank/compose.yml build
-docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
+docker build -t emuvista/stock-api:0.1.0 ../../emuvista/services/StockService
 docker compose -f ../../docker_images/social/compose.yml build
 python3 virtual_world_with_agents.py
 cd output
@@ -40,18 +40,24 @@ and the Mastodon image only when the social network is (see [Social network](#so
 
 ## AgentSoul and execution
 
-Each device runs its own [AgentSoul](../../AgentSoul/README.md). The default
+Each device runs its own [AgentSoul](../../emuvista/agentsoul/README.md). The default
 command enables it for all five residents. Regenerate and rebuild existing
 deployments to install it. The first build downloads the `BAAI/bge-small-zh-v1.5`
 embedding model for offline use. If Docker cannot reach Hugging Face,
-[prepare the shared encoder on the host](../../AgentSoul/README.md#e99)
-before compiling. All five residents can mount the same read-only files.
+run the following once from the repository root before compilation. The five
+residents can mount the same read-only encoder.
 
-On each observation, AgentSoul reads the simulation clock once, considers the
-new information and previous receipts, updates personal memory, and chooses
-`act` or `wait`. Only an action opens an execution turn. Waiting leaves the
-session idle. The next observation can use successful and failed tool results.
-One observation can require several model requests before any tool runs.
+```sh
+python3 -m pip install -r emuvista/agentsoul/requirements.txt
+FASTEMBED_CACHE_PATH="$PWD/emuvista/agentsoul/.runtime/models" python3 -c 'from fastembed import TextEmbedding; TextEmbedding("BAAI/bge-small-zh-v1.5")'
+```
+
+The [DSH plugin](../../docs/agent-service/agentsoul-dsh-design.md) reads the
+simulation clock at each step. AgentSoul updates memory and personal state from
+new notifications and tool receipts. DSH receives the updated reference and
+decides what to do. While idle, clock pushes advance needs without model calls.
+An unmet need can wake the resident through the Inbox. LangChain keeps its
+separate act/wait decision.
 
 E99 defaults to DeepSeek Harness. Compose installs the pinned DSH package
 when it builds the resident images from the official Node.js base.
@@ -124,7 +130,7 @@ Reusing the same `--state` directory when regenerating also preserves applicatio
 credentials. Regeneration can change image contents; build again
 after regenerating or changing code.
 
-DSH uses compressed sessions by default. Choose a new `--state` directory
+Start with a fresh state directory for AgentSoul V0.2. DSH uses compressed sessions by default. Choose a new `--state` directory
 if an earlier E99 build saved uncompressed DSH sessions.
 
 Before recompiling, run `docker compose down` from the current `output` directory.
@@ -144,7 +150,7 @@ python3 monitor.py
 ```
 
 **AgentSoul** shows the simulated time, observation sources, number of previous
-receipts, decision, objective and matching execution turn. A wait has no turn.
+receipts, update status and matching turn and step.
 **Device notifications** shows the source, delivery time, preview and next
 observation. Several notifications may contribute to one decision.
 
@@ -216,10 +222,9 @@ After infrastructure is ready, DSH delivers a startup notification to each new
 resident. The resident's mailbox uses IMAP IDLE to deliver new-mail notifications.
 With the social network, mentions, replies and new followers notify residents too.
 Residents can use DSH's native `schedule_create` tool to set a reminder for their
-current session. The resident stays idle between notifications and reminders.
+current session. An internal stimulus can also start a turn.
 Reminders use the container clock, which currently runs in sync with ClockServer.
-The simulated time enters AgentSoul's situation. Execution gets the selected
-objective with any necessary timing constraints.
+Each DSH step receives the simulation time in its cognitive reference.
 
 ### DSH notifications
 
@@ -247,8 +252,9 @@ DSH sessions live in `/var/lib/emuvista-agent/state/dsh/sessions`. LangGraph
 checkpoints live in `/var/lib/emuvista-agent/state/langgraph.sqlite`. Memory survives
 a restart of the same container. `--state` preserves memory and native DSH
 reminders across recreation.
-Without that option, removing containers discards their memory. Legacy JSON memory
-files are retained but not imported. Shop orders are business records, not memory.
+Without that option, removing containers discards their memory. Use a fresh
+`--state` directory when upgrading to AgentSoul V0.2 or switching frameworks.
+Earlier checkpoints have a different layout. Shop orders are business records.
 
 | Resident | Account email | Mail password | Payment password | Bank password |
 | --- | --- | --- | --- | --- |
@@ -339,7 +345,7 @@ Their accounts remain separate. Backgrounds and existing balances can differ.
 
 AgentService's shared ClockServer runs in a separate container at
 `http://10.171.0.79:8080/time`, with no host port mapping. AgentSoul reads it
-once per observation. `start.py` treats the clock
+at every step and subscribes to `/ticks` for idle updates. `start.py` treats the clock
 as infrastructure and waits for its image health check before starting Agents.
 
 Agents use H99's internal domain names over HTTP, SMTP and IMAP. The Stock API
@@ -381,7 +387,7 @@ Each resident's device starts signed in to the drive configured in
 <http://localhost:8451>. If an earlier run used UUIDs as drive usernames, use a
 fresh `--state` directory. Files and shares stay with the original accounts.
 
-From the [Cloud Skill](../../services/CloudDriveService/app/skill/SKILL.md),
+From the [Cloud Skill](../../emuvista/services/CloudDriveService/app/skill/SKILL.md),
 Alice can upload a local file to the root folder, look up Bob's drive username
 and share the file. The upload destination is a folder.
 
@@ -427,7 +433,7 @@ their mailbox address and `ShopDemoPass123!`; the administrator is `admin` /
 are imported by ShopService. Other residents discover products through
 `shop.catalog`; delivery contents are not injected into their prompt.
 
-Residents can browse without signing in. The [Shop Skill](../../services/ShopService/app/skill/SKILL.md)
+Residents can browse without signing in. The [Shop Skill](../../emuvista/services/ShopService/app/skill/SKILL.md)
 uses separate Shop and Payment logins. Buyers create an unpaid order, review
 the total with `checkout`, then use `pay` to confirm a balance or linked-card
 payment. They can cancel unpaid orders. Paid text downloads appear under
@@ -484,7 +490,7 @@ Compose services before starting.
 H99 also supplies cloud storage, chat and the stock market. Each resident receives
 a personal cloud account and credentials for registering with chat and stocks.
 The cloud, chat and stock tool packages are copied into every Agent container.
-The [Stock Skill](../../bundles/StockBundle/app/skill/SKILL.md) registers residents
+The [Stock Skill](../../emuvista/bundles/StockBundle/app/skill/SKILL.md) registers residents
 with their own email. They open the verification message using the Email Skill,
 enter the code with `verify-email`, then sign in. A linked USD card supports deposits
 and withdrawals. A bank login is required for card linking.
@@ -496,7 +502,7 @@ container rebuilds. Use `preview` before confirming a saved instruction.
 Email is included automatically. Build both bank images and the Stock API together
 when upgrading. Selecting only `stock` omits bank funding. Local orders require a
 matching counterparty. Direct purchases require external quotes. See
-[market configuration](../../services/StockService/README.md#market-data-and-liquidity).
+[market configuration](../../emuvista/services/StockService/README.md#market-data-and-liquidity).
 
 `start.py` waits for the venue's database migration as well as the other system
 initializers before starting the five residents.

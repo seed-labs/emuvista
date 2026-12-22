@@ -5,8 +5,9 @@ Agents run inside the simulated network and interact with world services through
 See the [EmuVista architecture](docs/agent-service/architecture.md) for how residents,
 agent frameworks, and the digital world interact.
 
-- [services](services/): native SEED service layers, including [AgentService](services/AgentService/).
-- [bundles](bundles/): external application containers on SEED networks.
+- [AgentSoul](emuvista/agentsoul/): resident cognition, memory, emotions and needs.
+- [services](emuvista/services/): native SEED service layers, including [AgentService](emuvista/services/AgentService/).
+- [bundles](emuvista/bundles/): external application containers on SEED networks.
 - [examples](examples/): single-system examples and the shared H99 world.
 - [experiments](experiments/): agents and tasks built on those worlds.
 - [docker_images](docker_images/): customized application image build inputs.
