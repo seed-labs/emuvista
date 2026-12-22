@@ -20,6 +20,7 @@ Switching maps requires recompilation because the deployment mounts the selected
 python3 -m pip install -r ../../requirements.txt
 # Set the model connection as described below.
 docker compose -f ../../docker_images/bank/compose.yml build
+docker compose -f ../../docker_images/shop/compose.yml build
 docker build -t emuvista/stock-api:0.1.0 ../../emuvista/services/StockService
 docker compose -f ../../docker_images/social/compose.yml build
 python3 virtual_world_with_agents.py

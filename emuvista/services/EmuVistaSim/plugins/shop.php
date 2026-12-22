@@ -9,7 +9,7 @@ add_filter('pre_update_option_emuvista_initialized', function ($ready) {
         if (empty($person['store']['listings'])) continue;
         wp_set_current_user(get_user_by('email', $person['email'])->ID);
         foreach ($person['store']['listings'] as $listing) {
-            $id = em_create_product($listing)['id'];
+            $id = em_create_product($listing, download: false)['id'];
             $products[$id] = $listing['item'];
             if ($listing['stock'] !== null) {
                 $product = wc_get_product($id);
@@ -23,6 +23,17 @@ add_filter('pre_update_option_emuvista_initialized', function ($ready) {
     update_option('e40_products', $products);
     return $ready;
 });
+
+function em_sim_products() {
+    return get_option('e40_products', get_option('e20_products', []));
+}
+
+// Only products seeded from this world's map are delivered into a player's inventory.
+add_filter('emuvista_external_delivery', function ($delivery, $product) {
+    $item = em_sim_products()[$product->get_id()] ?? null;
+    if ($item === null) return $delivery;
+    return ['delivery' => 'inventory', 'item' => $item, 'stock' => $product->get_stock_quantity()];
+}, 10, 2);
 
 // Browser checkout reserves stock natively. Apply the same check before issuing API payment sessions.
 add_filter('rest_request_before_callbacks', function ($response, $handler, $request) {
@@ -43,7 +54,7 @@ function em_sim_deliver($id) {
     if (!$order || $order->get_parent_id() || !$order->is_paid() || !$order->get_meta('_em_checkout')
         || $order->get_transaction_id() !== $order->get_meta('_em_checkout')) return false;
     if ($order->get_meta('_e40_delivered') || $order->get_meta('_e20_delivered')) return true;
-    $products = get_option('e40_products', get_option('e20_products', []));
+    $products = em_sim_products();
     $items = [];
     foreach ($order->get_items() as $line) {
         $item = $products[$line->get_product_id()] ?? null;
@@ -67,20 +78,11 @@ add_action('woocommerce_payment_complete', 'em_sim_deliver', 20);
 
 // A buyer checking paid orders can recover a missed delivery without another payment.
 add_filter('rest_post_dispatch', function ($response, $server, $request) {
-    if ($request->get_method() !== 'GET' || $response->get_status() !== 200) return $response;
+    if ($request->get_method() !== 'GET' || $request->get_route() !== '/emuvista/v1/orders'
+        || $response->get_status() !== 200) return $response;
     $data = $response->get_data();
-    if ($request->get_route() === '/emuvista/v1/catalog') {
-        $products = get_option('e40_products', get_option('e20_products', []));
-        foreach ($data['products'] as &$product) {
-            $id = $product['id'];
-            if (!isset($products[$id])) continue;
-            $product['item'] = $products[$id];
-            $product['stock'] = wc_get_product($id)->get_stock_quantity();
-        }
-    } elseif ($request->get_route() === '/emuvista/v1/orders') {
-        foreach ($data['orders'] as &$order) {
-            if ($order['paid']) $order['delivered'] = em_sim_deliver($order['id']);
-        }
+    foreach ($data['orders'] as &$order) {
+        if ($order['paid']) $order['delivered'] = em_sim_deliver($order['id']);
     }
     $response->set_data($data);
     return $response;
