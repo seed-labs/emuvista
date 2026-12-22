@@ -30,13 +30,22 @@ FakePayment adapter remain supported.
 | --- | --- |
 | `NamingoRegistryService` | Registry, TLDs, EPP registrar access, and parent-zone delegation publication |
 | `FossBillingRegistrarService` | Client portal, domain products, orders, and invoices |
+| `DomainDataService` | Initial registration, customer and zone data import |
 | `DnsService` | Primary/secondary authoritative DNS, dynamic update authorization, hosting APIs, and DNS products |
 | `FakePaymentService` | Independent simulated checkout endpoint |
 
 [H12](../../../examples/H12_domain_name_purchase/README.md) provides the complete purchase
-environment. [H13](../../../examples/H13_browser_agent/README.md) adds a browser and agent in
-one container. H12 uses `domain_name_purchase.py`; H13 uses `browser_agent.py`. These generate
-deployment files. Build and start manually from `output`; services initialize automatically. See each example for cleanup instructions.
+environment. Its [initial domain data](../../../examples/H12_domain_name_purchase/domains.example.yaml)
+is loaded through `DomainDataService` before rendering. The importer resolves the
+Registry and registrar virtual nodes and passes the initial records to their services.
+
+## Agent tools
+
+Use `agents.addToolsFrom(registrar_service)` with a `FossBillingRegistrarService`
+instance to install the [domain purchase and DNS management tools](FossBillingRegistrarService/tools/README.md).
+Agents select domains by name. The registrar resolves orders and DNS records under the
+current customer account. The separate [DNS lookup tool](DnsService/tools/README.md)
+queries DNS from the agent node.
 
 ## DNS Extension
 
@@ -46,7 +55,7 @@ DNS hosting and update authorization are implemented together in
 `zone.getName() == domain` to `zone == domain`; the parent is unchanged.
 
 After building the base DNS topology, H12 uses the native `Emulator.merge()` with `DnsServiceMerger`
-to preserve existing zones, nodes, and bindings in the subclass. H13 reuses H12. Merge before
+to preserve existing zones, nodes, and bindings in the subclass. Merge before
 creating authorizations. The subclass retains the layer name `DomainNameService`, so Registry
 render dependencies and `emu.getLayer('DomainNameService')` remain valid.
 
@@ -75,8 +84,7 @@ pair for the registrar's own extension and product. Each service installs its ow
 no cross-service installation Hook is used.
 
 Python source changes do not update existing images or containers. Follow the selected
-[H12](../../../examples/H12_domain_name_purchase/README.md) or
-[H13](../../../examples/H13_browser_agent/README.md) workflow to regenerate output, build,
+[H12](../../../examples/H12_domain_name_purchase/README.md) workflow to regenerate output, build,
 and start. Each render generates new TSIG keys: deploy Registry and the relevant
 TLD DNS containers from the same generation, rather than rebuilding only one side.
 Interface checks establish code availability; live publication still requires verification
@@ -341,7 +349,7 @@ registry_server.addNameServers(hosting, epp_username=registrar.getEppUsername())
 registrar.setDnsHostings(hosting)
 ```
 
-Each pair hosts only the selected static service domain, without other custom includes.
+Each pair hosts the selected service domain and may also serve static zones from the initial import.
 Customer zones created through BIND API are managed separately. Primary/secondary addresses,
 authorized client IPs and product nameservers come from actual bindings, not fixed
 `10.170.0.71/72` addresses. Each FOSSBilling instance selects one existing hosting pair. Distinct hosting pairs
@@ -458,21 +466,6 @@ container layers, and managed volumes. Images, generated files, external volumes
 bind-mount directories remain. Adjust the Compose path for custom output. Cleanup does not
 build or initialize services automatically.
 
-## H13: Browser and Agent in One Container
-
-[H13](../../../examples/H13_browser_agent/README.md) combines the complete domain services with
-browser-agent. It joins AS154/net0 through `Docker.attachCustomContainer()` without consuming
-an existing host. The agent UI is at `http://localhost:18089/`; the agent and Chromium are
-installed in that container image.
-
-List egress destinations in H13's `egress_urls.txt`, one URL, domain, or IP per line. Startup
-configures DNS and routes automatically. After initial generation, build, and startup, address
-changes require only restarting browser-agent, not editing network scripts or rebuilding.
-From H13, run `python browser_agent.py`, then build and start inside `output`. Cleanup uses
-`docker compose -f output/docker-compose.yml down --remove-orphans --volumes`; adjust the
-path for custom output. H12 and H13 share the default project name and application ports,
-so run them as alternatives.
-
 ## Build Caches and Installation Failures
 
 Dependency installation uses ordinary Docker layers compatible with the legacy builder
@@ -483,10 +476,6 @@ installing its packages, avoiding stale indexes for newly requested packages.
 
 apt uses its native retries and connection timeouts. Repository setup and Composer run directly and
 return a nonzero status on failure, preserving the tools' original output.
-
-H13 separates system dependencies, desktop components, Python
-packages, Chromium system dependencies, and browser installation. Agent source and model
-profiles are copied afterward; source changes do not themselves reinstall dependencies.
 
 New Dockerfile instructions rebuild affected layers. Successful layers are reused when
 instructions and base images are unchanged. Failed installation layers may download

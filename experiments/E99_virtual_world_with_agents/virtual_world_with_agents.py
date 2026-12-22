@@ -4,9 +4,9 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 from uuid import UUID
 
 from dotenv import dotenv_values
@@ -14,7 +14,8 @@ from dotenv import dotenv_values
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from seedemu.core import Action, Binding, Filter
-from examples.H99_virtual_world import add_world_arguments, createworld, createcompiler
+
+from examples.H99_virtual_world import add_world_arguments, createcompiler, createworld
 from emuvista.services.AgentService import AgentService, ToolPackage
 from emuvista.services.AgentService.AgentServer import ROOT as AGENT_ROOT
 from emuvista.services.AgentService.AgentService import SERVER_TYPES
@@ -93,8 +94,11 @@ def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.
     return people
 
 
-def initialize_accounts(people, systems):
+def initialize_accounts(people, systems, *, runtime=HERE / '.runtime', experiment='E99'):
     """Declare personal accounts in each system's initialization metadata."""
+    physical_world = systems.get('emuvistasim')
+    if physical_world:
+        people = physical_world.add_residents(people, runtime, experiment)
     for person in people:
         accounts = person['accounts']
         if 'email' in accounts:
@@ -127,6 +131,8 @@ def initialize_accounts(people, systems):
                 **customer, 'id': person['id'],
                 'email': person['email'], 'emailPassword': accounts['email']['password'],
             })
+    if physical_world:
+        physical_world.connect()
 
 
 def import_persona(node, directory):
@@ -173,8 +179,14 @@ def main():
         parser.error('state must be outside output')
     if args.social_strategy and args.services is not None and 'social' not in args.services:
         parser.error('--social-strategy requires the social system')
+    map_path = None
+    if args.services is None or 'emuvistasim' in args.services:
+        map_path = HERE / 'map.json'
+        if not map_path.exists():
+            map_path = HERE / 'example.json'
+        print(f'EmuVistaSim map: {map_path}', flush=True)
     emu, systems = createworld(args.state, topology=args.topology, services=args.services,
-                               extra_asns=(AGENT_ASN,))
+                               extra_asns=(AGENT_ASN,), map_path=map_path)
     if 'social' in systems:
         systems['social'].setRecommendationStrategy(args.social_strategy or 'for_you')
     people = createpeople(systems)
@@ -194,6 +206,8 @@ def main():
             person['instructions'] = (person.get('instructions', '') + '\n\n' + instructions).strip()
         agent = agents.createagent(person, framework=args.framework)
         node = network.createHost(agent.vnode).joinNetwork('net0', address=prefix + str(79 + index))
+        if 'emuvistasim' in systems:
+            systems['emuvistasim'].register(person, node)
         if args.state:
             node.setLabel('org.emuvista.agent.state-root', str(args.state.resolve()))
         if args.personas:
@@ -202,6 +216,9 @@ def main():
     emu.addLayer(agents)
     emu.render()
     emu.compile(createcompiler(emu, systems), str(args.output.resolve()), override=True)
+    if 'emuvistasim' in systems:
+        (args.output / 'sim').mkdir(mode=0o700)
+        systems['emuvistasim'].install_play(args.output)
 
 
 if __name__ == '__main__':

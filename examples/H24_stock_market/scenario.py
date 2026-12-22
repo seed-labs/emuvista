@@ -20,7 +20,7 @@ from seedemu.core import Emulator
 from seedemu.layers import Base
 from emuvista.bundles.BankBundle import BankBundle
 from emuvista.bundles.EmailBundle import EmailBundle
-from emuvista.bundles.StockBundle import StockBundle
+from emuvista.bundles.StockBundle import QUANTREPLAY_IMAGES, StockBundle
 
 
 HERE = Path(__file__).resolve().parent
@@ -83,14 +83,12 @@ def main() -> None:
     parser.add_argument("--host-port", type=int, default=PORT)
     parser.add_argument("--platform", choices=("amd",), default="amd",
                         help="QuantReplay's published simulator image targets AMD64")
-    parser.add_argument("--quantreplay-tag", default="main",
-                        help="QuantReplay image tag (default: main)")
+    parser.add_argument("--quantreplay-tag",
+                        help="Override all three pinned QuantReplay images with a tag for compatibility testing")
     parser.add_argument("--api-image", default="emuvista/stock-api:0.1.0")
     parser.add_argument("--smoke", action="store_true", help="Start services without preparing demo accounts")
     args = parser.parse_args()
     output = args.output.expanduser().resolve()
-
-    tag = args.quantreplay_tag
 
     emu = Emulator()
     base = Base()
@@ -140,12 +138,10 @@ def main() -> None:
     bank.addInternalNetwork("250", "net0", [f"10.250.0.{40 + i}" for i in range(len(bank.getContainers()))])
     # Configure email first so BankBundle can use its direct internal SMTP/IMAP addresses.
     email.configure()
-    stock = StockBundle(emu, name=STOCK_BUNDLE_NAME, images={
-        "api": args.api_image,
-        "quantreplay": f"ghcr.io/quod-financial/deploy_marketsim:{tag}",
-        "quantreplay-db": f"ghcr.io/quod-financial/postgres_marketsim:{tag}",
-        "quantreplay-liquibase": f"ghcr.io/quod-financial/liquibase:{tag}",
-    })
+    stock = StockBundle(emu, name=STOCK_BUNDLE_NAME, images={"api": args.api_image})
+    if args.quantreplay_tag:
+        for role, image in QUANTREPLAY_IMAGES.items():
+            stock.setImage(role, f"{image.partition('@')[0]}:{args.quantreplay_tag}")
     stock.setMarketData({"AMZ": "AMZN"}, env_file="../.env.market", disable_random_orders=True)
     stock.setEmailServer(RUNNER_IP, port=2525, starttls=False, allow_test_domain=True)
     stock.addInternalNetwork("250", "net0", [f"10.250.0.{i}" for i in (31, 30, 32, 33, 34, 35)])

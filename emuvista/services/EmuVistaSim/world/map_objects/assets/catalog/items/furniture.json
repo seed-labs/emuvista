@@ -1,0 +1,9 @@
+{
+  "bench": {
+    "name": "街边长椅",
+    "radius": 1.2,
+    "seats": 2,
+    "asset_path": "/Game/Fab/Bench_Model_Free/bench_model_free/StaticMeshes/bench_model_free.bench_model_free",
+    "description": "供行人休息的长椅。"
+  }
+}

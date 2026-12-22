@@ -1,6 +1,7 @@
 """Define the Registry layer and server, and install each instance on its bound existing host during rendering."""
 from seedemu.core import Node, Server, Service
 
+from copy import deepcopy
 import json
 import re
 import shlex
@@ -23,6 +24,7 @@ NamingoRegistryFileTemplates = {
         'nginx-registry.conf',
         'publish-dns-delegations-loop.sh',
         'publish-dns-delegations.php',
+        'import-domains.php',
         'start-database.sh',
         'start-web.sh',
     )
@@ -82,6 +84,7 @@ class NamingoRegistryServer(Server):
         self._db_password = 'registry-database-password'
         self._admin_email = 'admin@domains.com'
         self._admin_password = 'RegistryAdminDemo123!'
+        self._imported_domains = []
         self._state_path = None
         self.appendClassName('NamingoRegistryService')
         self.setDisplayName('Namingo COM Registry')
@@ -114,6 +117,11 @@ class NamingoRegistryServer(Server):
     def getTlds(self):
         """Return a copy of the TLD list without leading dots."""
         return list(self._tlds)
+
+    def importDomains(self, records):
+        """Queue Registry records for transactional initialization in this server."""
+        self._imported_domains.extend(deepcopy(records))
+        return self
 
     def setEppPort(self, port: int):
         """Set the EPP listening port, returning this instance."""
@@ -192,6 +200,15 @@ class NamingoRegistryServer(Server):
             if epp_username not in self._registrars or settings['domain'] not in self._registrars[epp_username]['domains']:
                 raise ValueError('Nameserver parent domain must be reserved by the selected EPP registrar')
             self._installNameServers(node, settings, epp_username)
+        if self._imported_domains:
+            node.setFile('/opt/registry/import-domains.json', json.dumps(self._imported_domains) + '\n')
+            node.setFile('/opt/registry/import-domains.php', NamingoRegistryFileTemplates['import-domains.php'])
+            node.addBuildCommandAtEnd('chmod 600 /opt/registry/import-domains.json')
+            node.appendStartCommand(
+                'rm -f /run/registry-import.ready /run/registry-import.failed; '
+                'php8.5 /opt/registry/import-domains.php > /var/log/registry-import.log 2>&1 '
+                '&& touch /run/registry-import.ready '
+                '|| { touch /run/registry-import.failed; exit 1; }')
         if self._publication_tlds:
             if set(self._publication_tlds) - set(self._tlds):
                 raise ValueError('Publication TLDs must remain managed by Registry')

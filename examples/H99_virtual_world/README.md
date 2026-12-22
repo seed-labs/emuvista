@@ -31,6 +31,10 @@ Available systems are `email`, `payment`, `south-bank`, `north-bank`, `shop`,
 adds email. Selecting the marketplace or domains also adds payment. Optional
 connections, such as bank-card payments, are enabled when their systems are
 selected. An empty `--services` starts the network and DNS without applications.
+Experiments supplying a map, such as [E99](../../experiments/E99_virtual_world_with_agents/README.md#select-services),
+also offer `emuvistasim`. Selecting it adds `shop` and its dependency `payment`.
+Standalone H99 has no map and offers only the digital services listed above.
+
 Build the Stock API image only for deployments that include `stock`, and the
 Mastodon image only for those that include `social` (see [Social network](#social-network)).
 Before changing topology or applications, run `docker compose down` from the
@@ -89,7 +93,7 @@ Inside the town, DNS resolves these HTTP addresses:
 | Social network | http://social.com |
 
 `world.json` contains one entry per application (`email`, `payment`,
-`south-bank`, `north-bank`, `shop`, `domains`, `stock`, `cloud`, `chat`, `social`). Common fields have the same meaning:
+`south-bank`, `north-bank`, `shop`, `emuvistasim`, `domains`, `stock`, `cloud`, `chat`, `social`). Common fields have the same meaning:
 
 | Field | Meaning |
 | --- | --- |
@@ -98,7 +102,7 @@ Inside the town, DNS resolves these HTTP addresses:
 | `address` | Last byte of the first container address in `net0`, default 10, for systems that share an AS |
 | `port` | Host browser port |
 | `configuration` | Application configuration and institutional accounts |
-| `connections` | Partner instance names, grouped by `email`, `bank` or `payment` |
+| `connections` | Partner instance names, grouped by `email`, `bank`, `payment` or `shop` |
 
 Bank-specific deployment fields include `name` and `staffPort`. Bank initialization
 contains its sender mailbox. Connections do not require intermediary accounts or prefunded wallets.
@@ -245,13 +249,12 @@ Company applications are covered by [H98](../H98_virtual_company/).
 Internal addresses are `http://cloud.com`, `http://chat.com:6060` and
 `https://stock.com:8447`. Stock's HTTPS certificate is self-signed. Its API is
 separate from H24's scripted three-agent dashboard; H99 does not deploy that demo.
-QuantReplay images are pinned by their AMD64 image digests in `world.json`.
-Build the bank and stock images together when upgrading. The stock listing in
-`world.json` lists `AMZ`, `MSF`, `NFC`, `VODI` and `VOW` on the simulated USD market.
-The first three have optional external quote mappings. Trade by local symbol even
-when a quote uses a different ticker, such as `AMZN` for `AMZ`.
-Open `https://localhost:8450/?live=1&symbol=AMZ` for anonymous market depth.
-Include at least one bank for deposits and withdrawals.
+H99 and E99 inherit the pinned AMD64 QuantReplay images from [StockBundle](../../emuvista/bundles/StockBundle/README.md#quantreplay-compatibility). They keep the venue's default synthetic orders enabled on fresh databases.
+Build the Stock API image before building the generated deployment:
+
+```sh
+docker build -t emuvista/stock-api:0.1.0 ../../emuvista/services/StockService
+```
 
 Chat downloads and verifies its pinned server archive during image construction;
 no local package is required. Cloud administrator credentials are shown above.

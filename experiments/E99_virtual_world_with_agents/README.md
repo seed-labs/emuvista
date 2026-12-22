@@ -9,11 +9,18 @@ assigned purchases or required transactions. Carol runs a digital shop; the othe
 residents decide whether to buy. E99 uses the official DeepSeek Harness SDK Profile by default.
 Pass `--framework langchain` to use LangChain instead.
 
+With EmuVistaSim enabled, compilation uses this directory's `map.json` if present.
+Otherwise it mounts E99's own [example.json](example.json). The example has one
+street, a spawn point and a supermarket selling bottled water, milk and bread.
+For a campus with dorms, [prepare the Yuquan map](#prepare-the-yuquan-map) before compiling.
+Switching maps requires recompilation because the deployment mounts the selected file by path.
+
 ```sh
 # Install dependencies before the first run:
 python3 -m pip install -r ../../requirements.txt
 # Set the model connection as described below.
 docker compose -f ../../docker_images/bank/compose.yml build
+docker compose -f ../../docker_images/shop/compose.yml build
 docker build -t emuvista/stock-api:0.1.0 ../../emuvista/services/StockService
 docker compose -f ../../docker_images/social/compose.yml build
 python3 virtual_world_with_agents.py
@@ -25,7 +32,7 @@ sudo sysctl -w net.bridge.bridge-nf-call-iptables=0
 python3 start.py
 ```
 
-The default uses the full topology and installs all H99 systems. For a smaller
+The default uses the full topology and installs all H99 systems and EmuVistaSim. For a smaller
 run, replace the compile command above:
 
 ```sh
@@ -37,6 +44,82 @@ without names for a network with residents and DNS. See [H99](../../examples/H99
 for service names and dependencies. Residents receive accounts and tools for
 the installed systems. Build the Stock API image only when stocks are included,
 and the Mastodon image only when the social network is (see [Social network](#social-network)).
+
+## Select services
+
+Select `emuvistasim` (also accepted as `emuvista`) to include the physical world.
+This adds Shop and Payment automatically. For example, to run only these three
+services on a compact network, compile with the following command.
+
+```sh
+python3 virtual_world_with_agents.py --topology compact --services emuvistasim
+```
+
+## Prepare the Yuquan map
+
+From [Overpass Turbo](https://overpass-turbo.eu/), run the
+[Yuquan query](../../examples/H40_build_map_from_realworld/data/yuquan.overpassql)
+and export the raw OSM JSON to `examples/H40_build_map_from_realworld/data/yuquan.json`
+relative to the repository root. See the [H40 tutorial](../../examples/H40_build_map_from_realworld/)
+for the export format and model settings.
+
+After installing dependencies and configuring E99's `.env`, run these commands
+from the E99 directory. The first builds a base map and uses the model for missing
+attributes. The second applies the example housing plan, supermarket and spawn point.
+
+```sh
+H40=../../examples/H40_build_map_from_realworld
+python3 "$H40/build_map.py" --input "$H40/data/yuquan.json" --center 30.26655 120.11692 \
+    --radius 700 --name 浙江大学玉泉校区 --env-file .env --output "$H40/map_yuquan.json"
+python3 "$H40/customize.example.py" --base-map "$H40/map_yuquan.json" --output map.json
+```
+
+Git ignores the downloaded data and both generated maps. To change assignments, reuse the base map and pass
+`--annotations housing.json` to the second command using the structure of
+[`HOUSING`](../../examples/H40_build_map_from_realworld/customize.example.py).
+Recompile E99 to update the residents' initial knowledge.
+
+## Physical world and Play
+
+Monitor works with every selection. Play requires `emuvistasim`. Without it,
+E99 skips the map, game tools, supermarket, player account and Play files.
+
+When enabled, EmuVistaSim uses the same five residents and their wallets.
+Each receives the game Skill or LangChain tool and learns their dorm assignment
+if the map includes one. The supermarket and browser player have accounts of their own.
+E99 reads its own model settings and player key.
+
+With `--state`, use a fresh state directory when upgrading from a deployment
+without the supermarket and player accounts. To explore without model calls, start with
+`python3 start.py --infrastructure-only`. Use `python3 start.py --agents-only`
+when ready to run the residents.
+
+With EmuVistaSim, `python3 start.py` and `python3 start.py --infrastructure-only`
+start Play in the background and print its URL before returning to the shell.
+Use `--play-port 8091` to change the port or `--no-play` to skip it.
+`--agents-only` leaves Play alone. If the port is busy, the world keeps running.
+Start Monitor separately when needed.
+
+| Command | Local URL | Purpose |
+| --- | --- | --- |
+| `python3 start.py` | <http://127.0.0.1:8088/> | Walk, talk, shop and view the live map |
+| `python3 monitor.py` | <http://127.0.0.1:8090/> | Inspect residents and filter tool calls by `game.command` |
+
+Play connects through `output/sim/api.sock`. Try `look`, `enter 求是生活超市`,
+`balance` and `inventory`. On the Yuquan map, try `move 32舍` to visit the dorm.
+The default player `玩家`
+starts with USD 100 in simulated funds. A guest using `--name` has no wallet.
+Keep `.runtime/play-*.key` for the player's identity and keep `output/play`
+private. Use `python3 start.py --stop-play` to stop background Play without stopping
+the world and `python3 start.py --play-only` to start it again. To join as a guest,
+run `python3 start.py --play-only --foreground --play-port 8091 --name Guest`
+in a separate terminal. Ctrl+C closes only that viewer. Both scripts accept
+`--output` for a custom deployment directory. Use the same directory when stopping Play.
+Running `docker compose -f output/docker-compose.yml down` stops the world and
+background Play exits within a few seconds of the simulator stopping.
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+available under the ODbL 1.0. Dorm assignments, rooms and storefronts are simulated.
 
 ## AgentSoul and execution
 
@@ -58,6 +141,8 @@ new notifications and tool receipts. DSH receives the updated reference and
 decides what to do. While idle, clock pushes advance needs without model calls.
 An unmet need can wake the resident through the Inbox. LangChain keeps its
 separate act/wait decision.
+
+## Agent framework
 
 E99 defaults to DeepSeek Harness. Compose installs the pinned DSH package
 when it builds the resident images from the official Node.js base.
