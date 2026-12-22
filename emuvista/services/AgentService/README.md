@@ -41,7 +41,7 @@ gives each Agent its own container.
 
 Each server subclass calls `_installSoul`, then installs its execution framework
 and tools. The [DSH plugin](AgentTemplates/DshTemplates.py) calls the resident’s
-Python cognition process (`cognition.py`) before each step. AgentSoul provides a
+[Python cognition process](cognition.py) before each step. AgentSoul provides a
 reference, and DSH chooses the action. The [LangChain path](LangChainAgentServer/resident.py)
 retains its separate act/wait choice. Each device saves personal memory under
 `state/soul.json` alongside its own framework history.

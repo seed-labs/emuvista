@@ -70,5 +70,5 @@ flowchart TB
 
 - [ClockServer](../../emuvista/services/AgentService/AgentTemplates/ClockTemplates.py) 以 UTC 运行。当前为 1 倍速，`/ticks` 连接建立时推送一次，之后每分钟推送。`/time` 提供决策时刻。DSH Schedule 仍使用容器时钟。
 - [DSH 插件](../../emuvista/services/AgentService/AgentTemplates/DshTemplates.py) 把应用通知和内在刺激投递到主会话。每步领取输入后，等待认知结果，DSH 在发出请求前刷新动态上下文。会话保留原始消息和历史快照。
-- 居民认知进程 (`cognition.py`) 串行处理时钟和认知请求。四项需求的默认唤醒阈值均为 3/5。忙碌时由决策参考体现需求，空闲时才主动唤醒。持续未缓解时每隔 30 分钟仿真时间再次提醒，回落后重新计时。
+- [居民认知进程](../../emuvista/services/AgentService/cognition.py) 串行处理时钟和认知请求。四项需求的默认唤醒阈值均为 3/5。忙碌时由决策参考体现需求，空闲时才主动唤醒。持续未缓解时每隔 30 分钟仿真时间再次提醒，回落后重新计时。
 - 成功更新后保存居民快照。遇到 `ValueError` 时，使用原时间和原输入重试一次。若本步认知仍失败，恢复最近快照，保留未交付事件供下一步再试。DSH 清空本步参考，继续使用原始输入。Monitor 展示更新状态、重试、来源、回执数量与对应步骤。

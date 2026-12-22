@@ -441,7 +441,7 @@ Application databases and mail remain governed by their existing saved-state set
 
 See [AgentService](../../emuvista/services/AgentService/AgentService.py),
 [AgentServer](../../emuvista/services/AgentService/AgentServer.py),
-observation and feedback (`cognition.py`),
+[observation and feedback](../../emuvista/services/AgentService/cognition.py),
 [DSH plugin](../../emuvista/services/AgentService/AgentTemplates/DshTemplates.py),
 [E99 assembly](../../experiments/E99_virtual_world_with_agents/virtual_world_with_agents.py),
 [LangChain deployment](../../emuvista/services/AgentService/LangChainAgentServer/LangChainAgentServer.py),

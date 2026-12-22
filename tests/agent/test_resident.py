@@ -25,6 +25,7 @@ with patch.object(sys, 'path', [*map(str, paths), *sys.path]):
     import PersonaTemplates
     from emuvista.agentsoul.memory.application import memory
     with patch.dict(sys.modules, {'emuvista_agent': clients, 'emuvista_agent.persona': PersonaTemplates}):
+        import cognition
         from resident import ObservationFailed, Resident
 
 
@@ -59,10 +60,10 @@ def reload_resident(config):
         model.return_value.embed.side_effect = lambda texts: [[1.0] for _ in texts]
         resident = Resident(config, generate, Mock())
         resident.observe([TICK], clock)
-        return clock.call_count, resident.soul.memory.filter_events_by_person('self')
+        return clock.call_count, resident.soul._cognition.memory.filter_events_by_person('self')
 
 
-class ResidentTests(unittest.TestCase):
+class LangChainResidentTests(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -132,3 +133,75 @@ class ResidentTests(unittest.TestCase):
         self.assertIsNone(resident.observe([START], clock))
         model.assert_called_once()
         self.assertIn('2026-01-01T12:00:00', str(model.call_args))
+
+
+class DshCognitionTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.config = {
+            'identity': 'alice',
+            'clock': 'http://clock',
+            'persona': {'name': 'Alice', 'accounts': {'email': {'password': 'test-private'}}},
+            'soul': {'checkpoint': str(Path(directory.name) / 'soul.json')},
+        }
+        self.resident = cognition.Cognition(self.config)
+
+    def test_idle_clock_and_wake(self):
+        resident = self.resident
+        with patch.object(cognition, 'request', side_effect=AssertionError('unexpected request')):
+            self.assertFalse(resident.tick('2026-01-01T08:00:00+00:00', True)['needs'])
+            self.assertEqual(resident.tick('2026-01-01T13:00:00+00:00', True)['needs'], ['hunger'])
+            self.assertEqual(resident.tick('2026-01-01T12:59:00+00:00', True), {})
+            restarted = cognition.Cognition(self.config)
+            self.assertFalse(restarted.tick('2026-01-01T13:01:00+00:00', True)['needs'])
+            self.assertFalse(restarted.tick('2026-01-01T13:30:00+00:00', False)['needs'])
+            self.assertEqual(restarted.tick('2026-01-01T13:31:00+00:00', True)['needs'], ['hunger'])
+        with patch.object(cognition, 'request', return_value={'time': '2026-01-01T13:31:01+00:00'}) as clock:
+            update = restarted.step([])
+            clock.assert_called_once_with({'url': 'http://clock'}, '/time')
+        self.assertEqual(update['records'], 0)
+        self.assertIn('饿', update['prompt'])
+
+    def test_relief_rearms_need(self):
+        needs = self.resident.needs
+        now = cognition.datetime.fromisoformat('2026-01-01T08:00:00')
+        for score, expected in [(3, ['hunger']), (4, []), (1, []), (3, ['hunger'])]:
+            self.assertEqual(needs.check(now, {'hunger': score}, True), expected)
+
+    def test_retry_uses_original_clock_and_input(self):
+        resident = self.resident
+        stamp = '2026-01-01T08:00:00+00:00'
+        resident.tick(stamp, False)
+        event = {'source': 'chat', 'id': 'message1', 'records': [{'source': 'chat', 'text': 'Hi'}]}
+        with patch.object(cognition, 'request', return_value={'time': stamp}) as clock, \
+                patch.object(resident.soul, 'update', side_effect=[ValueError(), 'ready']) as update:
+            self.assertTrue(resident.step([event])['retried'])
+        clock.assert_called_once()
+        self.assertEqual([call.args for call in update.call_args_list], [(stamp, event['records'])] * 2)
+        self.assertEqual(cognition.Cognition(self.config).seen, [['chat', 'message1']])
+
+    @patch.object(memory, '_local_model')
+    def test_clock_ticks_do_not_consume_residency_or_repeat_events(self, model):
+        model.return_value.embed.side_effect = lambda texts: [[1.0] for _ in texts]
+        resident = self.resident
+        notice = {'source': 'chat', 'id': 'message1', 'records': [
+            {'person': 'Bob', 'source': 'chat', 'content': 'R-102'}]}
+
+        def request(config, path, **kwargs):
+            if path == '/time':
+                return {'time': next(times)}
+            messages = kwargs['body']['messages']
+            self.assertIn('Alice', messages[0]['content'])
+            self.assertNotIn('test-private', str(messages))
+            return {'choices': [{'message': {'content': generate(messages, response_format=None)}}]}
+
+        self.config['soul'].update(url='http://model', model='mock')
+        times = iter(['2026-01-01T08:00:00+00:00', '2026-01-01T08:10:00+00:00'])
+        with patch.dict('os.environ', LLM_API_KEY='mock'), patch.object(cognition, 'request', request):
+            self.assertEqual(resident.step([notice, notice])['records'], 1)
+            for minute in range(1, 8):
+                resident.tick(f'2026-01-01T08:0{minute}:00+00:00', True)
+            update = cognition.Cognition(self.config).step([notice])
+        self.assertEqual(update['records'], 0)
+        self.assertIn('R-102', update['prompt'])
