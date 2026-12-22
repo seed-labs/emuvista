@@ -10,8 +10,8 @@ residents decide whether to buy. E99 uses the official DeepSeek Harness SDK Prof
 Pass `--framework langchain` to use LangChain instead.
 
 With EmuVistaSim enabled, compilation uses this directory's `map.json` if present.
-Otherwise it mounts H40's [example map](../../examples/H40_build_map_from_realworld/map.example.json)
-with one street, a spawn point and a supermarket selling bottled water.
+Otherwise it mounts E99's own [example.json](example.json). The example has one
+street, a spawn point and a supermarket selling bottled water, milk and bread.
 For a campus with dorms, [prepare the Yuquan map](#prepare-the-yuquan-map) before compiling.
 Switching maps requires recompilation because the deployment mounts the selected file by path.
 

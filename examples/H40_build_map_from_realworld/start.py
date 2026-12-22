@@ -8,7 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 
-from examples.H40_build_map_from_realworld.map_paths import default_map
+from examples.H40_build_map_from_realworld.experiment import default_map
 from emuvista.services.EmuVistaSim.plugins.play.client import OnlinePlayer, game_handler
 from emuvista.services.EmuVistaSim.plugins.play.launcher import launch, running_world
 
@@ -20,7 +20,7 @@ def online(args):
 
 
 def configure(parser, preview):
-    preview.set_defaults(map=default_map(HERE))
+    preview.set_defaults(map=default_map())
 
 
 def main():

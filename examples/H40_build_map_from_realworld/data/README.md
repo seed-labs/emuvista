@@ -1,6 +1,6 @@
 # 下载街区数据并生成地图
 
-**以下命令都在 `examples/H40_build_map_from_realworld/data/` 目录执行。** H40 和 E99 都可以直接使用[示例街区](../map.example.json)。需要为 E99 搭建真实校园时选玉泉校区。已有原始 JSON 时可以跳过下载，已有底图时可以直接定制。
+**以下命令都在 `examples/H40_build_map_from_realworld/data/` 目录执行。** [H40](../map.example.json) 和 [E99](../../../experiments/E99_virtual_world_with_agents/example.json) 各自附带示例地图，可直接运行。需要为 E99 搭建真实校园时选玉泉校区。已有原始 JSON 时可以跳过下载，已有底图时可以直接定制。
 
 ## 1. 用 Overpass Turbo 下载原始 JSON
 

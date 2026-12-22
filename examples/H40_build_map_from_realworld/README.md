@@ -239,4 +239,4 @@ python3 start.py --output .runtime/small-world
 
 先用 `python3 start.py play --map map_yuquan.json` 预览玉泉底图，在网页中执行 `look` 和 `rooms 32舍`。停止预览后，用 `python3 experiment.py --map map_yuquan.json` 编译，检查 `output/docker-compose.yml` 和 `output/hnode_171_emuvistasim/Dockerfile` 是否生成。
 
-在仓库根目录运行 `python3 tests/run_examples.py compile H40` 或 `python3 tests/run_examples.py compile E99`。测试工具在独立目录中运行，使用共享的 `map.example.json`，不会复制 Git 忽略的本地地图。
+在仓库根目录运行 `python3 tests/run_examples.py compile H40` 或 `python3 tests/run_examples.py compile E99`。测试工具在独立目录中运行，不会复制 Git 忽略的本地地图。H40 使用 [map.example.json](map.example.json)，E99 使用自己的 [example.json](../../experiments/E99_virtual_world_with_agents/example.json)。

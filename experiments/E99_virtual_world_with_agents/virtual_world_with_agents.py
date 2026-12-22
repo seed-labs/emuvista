@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from seedemu.core import Action, Binding, Filter
 
-from examples.H40_build_map_from_realworld.map_paths import default_map
 from examples.H99_virtual_world import add_world_arguments, createcompiler, createworld
 from emuvista.services.AgentService import AgentService, ToolPackage
 from emuvista.services.AgentService.AgentServer import ROOT as AGENT_ROOT
@@ -182,7 +181,9 @@ def main():
         parser.error('--social-strategy requires the social system')
     map_path = None
     if args.services is None or 'emuvistasim' in args.services:
-        map_path = default_map(HERE)
+        map_path = HERE / 'map.json'
+        if not map_path.exists():
+            map_path = HERE / 'example.json'
         print(f'EmuVistaSim map: {map_path}', flush=True)
     emu, systems = createworld(args.state, topology=args.topology, services=args.services,
                                extra_asns=(AGENT_ASN,), map_path=map_path)

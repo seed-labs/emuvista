@@ -10,11 +10,15 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 
-from examples.H40_build_map_from_realworld.map_paths import default_map
 from emuvista.services.EmuVistaSim.plugins.play import deployment
 from emuvista.services.EmuVistaSim.world.world_map import WorldMap
 
 DEFAULT_OUTPUT = HERE / "output"
+
+
+def default_map():
+    local = HERE / "map.json"
+    return local if local.exists() else HERE / "map.example.json"
 
 
 def build_emulator(map_path):
@@ -57,7 +61,7 @@ def compile_experiment(map_path, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--map", type=Path, default=default_map(HERE), help="默认使用 map.json，缺失时使用 map.example.json")
+    parser.add_argument("--map", type=Path, default=default_map(), help="默认使用 map.json，缺失时使用 map.example.json")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="部署目录，默认 output/")
     args = parser.parse_args()
     deployment.require_seedemu(parser, ROOT)
