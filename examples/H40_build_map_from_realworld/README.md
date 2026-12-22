@@ -1,16 +1,78 @@
 # H40 · 从真实街区生成 EmuVistaSim 地图
 
-H40 用 OpenStreetMap 数据生成可步行的街区。它和 [E40](../../experiments/E40_emuvistasim/) 都使用 [H00 Mini Internet](../H00_mini_internet/) 的 `compact` 拓扑。H40 唯一的应用节点是 EmuVistaSim，无需 Agent、Monitor、Shop、Payment、模型密钥或 UE。
+H40 用 [build_map.py](build_map.py) 将任意街区的 OpenStreetMap 数据转换为 EmuVistaSim 底图。只想在浏览器中步行时，生成底图后即可预览。需要居民、商店等交互时，可以参照 [customize.example.py](customize.example.py) 编写自己的定制脚本。
 
-以下命令在 `emuvista/examples/H40_build_map_from_realworld/` 下运行。单人预览已有地图只需要 Python 3.10+ 标准库。从原始数据构建地图时，脚本会自动检查建筑属性、建筑描述和地表描述，有缺失时需要[配置文本模型](#模型配置)。网络实验还需要 SEED Emulator、Docker 和 Docker Compose。编译脚本优先使用当前 Python，若未安装 `seedemu`，会尝试仓库的 `.venv/bin/python`。
+以下命令在 `emuvista/examples/H40_build_map_from_realworld/` 下运行。如果已进入 `data/`，请使用 [data/README.md](data/README.md) 中的命令。使用 Python 3.10+。建图时补全缺失的建筑属性和描述需要文本模型，预览已有地图只需 Python 标准库。下载的 JSON、生成的地图和本地 `customize.py` 均由用户保存在本机。
 
-| 入口 | 用途 |
-| --- | --- |
-| [zijingang.overpassql](data/zijingang.overpassql) | 紫金港校区的标准 Overpass QL 查询示例，可复制到查询工具中使用。 |
-| [build_map.py](build_map.py) | 只读导入原始数据，在内存中补全建筑属性和描述，生成本目录的 `map.json`。 |
-| [experiment.py](experiment.py) | 用 SEED Docker 编译器生成 `output/docker-compose.yml` 和各节点的构建目录。 |
-| `docker compose build` | 在部署目录构建 SEED 基础镜像和路由、DNS、Sim 节点镜像。 |
-| [start.py](start.py) | 启动网络节点和宿主机上的 Play。加 `play` 可单独预览地图。 |
+## 快速预览
+
+首次使用可以直接运行以下命令，无需下载地图、配置模型或安装 Docker。
+
+```bash
+python3 start.py play
+# 打开 http://127.0.0.1:8088/ ，预览结束后停止服务
+python3 start.py play --stop
+```
+
+单人预览和 `experiment.py` 编译都优先使用本目录的 `map.json`。文件缺失时，二者直接读取 [map.example.json](map.example.json)，其中有一条道路、一个出生点和一家出售瓶装水的超市。可用 `look` 和 `enter 求是生活超市` 探索。H40 不提供支付服务。
+
+用 `--map` 可明确指定地图，例如 `python3 start.py play --map map.example.json`。指定的文件缺失或本地地图格式有误时，程序会报错。联机部署按编译时的路径只读挂载地图，从示例切换到自建地图后请重新编译部署。
+
+## 从 OpenStreetMap 搭建地图
+
+### 1. 查询并保存原始数据
+
+| 选区 | Overpass QL | WGS84 纬度、经度 | 半径 | 保存路径 |
+| --- | --- | --- | --- | --- |
+| 浙江大学玉泉校区 | [yuquan.overpassql](data/yuquan.overpassql) | `30.26655 120.11692` | 700 米 | `data/yuquan.json` |
+| 浙江大学紫金港校区 | [zijingang.overpassql](data/zijingang.overpassql) | `30.306 120.08075` | 700 米 | `data/zijingang.json` |
+
+1. 打开 [Overpass Turbo](https://overpass-turbo.eu/)，把表中所选查询的完整内容粘贴到编辑器，执行查询。E99 使用玉泉。
+2. 在导出菜单中选择原始 OSM 数据，按表中的路径保存 JSON。保留查询开头的 `[out:json]` 和末尾的 `out geom;`。GeoJSON 无法直接导入。
+3. 检查文件的顶层包含 `elements` 数组，道路和建筑轮廓带有 `geometry`。若出现超时或非空的 `remark`，请重新查询。建议保留原始文件和 `osm3s.timestamp_osm_base`，方便复现实验。
+
+要换成自己的街区，复制任一查询，将其中**每一处** `(around:半径,纬度,经度)` 替换为目标范围。下一步让 `--center` 和 `--radius` 与查询一致。只选取局部时，确保新范围位于下载区域内。
+
+### 2. 生成底图
+
+在本目录的 `.env` 中配置 `LLM_BASE_URL`、`LLM_MODEL` 和 `LLM_API_KEY`，或直接设置同名环境变量。读取 `.env` 需要 `python-dotenv`。如已配置 E99，可在建图命令末尾加 `--env-file ../../experiments/E99_virtual_world_with_agents/.env`。详见[模型配置](#模型配置)。
+
+根据下载的数据选择一条命令。脚本只读原始文件，重新运行会替换指定的输出。
+
+```bash
+# 玉泉校区
+python3 build_map.py --input data/yuquan.json --center 30.26655 120.11692 \
+    --radius 700 --name 浙江大学玉泉校区 --output map_yuquan.json
+
+# 紫金港校区
+python3 build_map.py --input data/zijingang.json --center 30.306 120.08075 \
+    --radius 700 --name 浙江大学紫金港校区 --output map.json
+```
+
+`--input` 和 `--center` 必填。`--radius` 默认 700 米，`--output` 默认指向脚本目录的 `map.json`。底图包含道路、建筑、地表和空宿舍。可直接用 Play 检查道路、入口和房间，无需 Docker。
+
+```bash
+python3 start.py play --map map_yuquan.json
+# 打开 http://127.0.0.1:8088/ ，预览结束后停止服务
+python3 start.py play --stop
+```
+
+### 3. 为 E99 定制玉泉地图（可选）
+
+[customize.example.py](customize.example.py) 展示如何给同名建筑编号、设置超市和出生点，并按 [E99 的居民名单](../../experiments/E99_virtual_world_with_agents/people.json) 分配床位和私人物品。只用 H40 预览底图时可以跳过这一步。
+
+```bash
+python3 customize.example.py --base-map map_yuquan.json \
+    --output ../../experiments/E99_virtual_world_with_agents/map.json
+```
+
+定制过程离线运行，底图保持不变。生成后按 [E99 README](../../experiments/E99_virtual_world_with_agents/) 编译实验。修改住宿安排后也要重新编译，居民的初始住址才会更新。
+
+要调整示例，先用 `cp customize.example.py customize.py` 建立本地副本，在副本中修改下列设置，再把命令里的脚本名换成 `customize.py`。
+
+- `HOUSING` 指定 32 舍（`osm_way_252081317`）的房号、床号、私人物品和描述。也可把同结构的 JSON 用 `--annotations housing.json` 传给脚本。每位居民须分配一次。
+- `setup_supermarket` 为求是生活超市（`osm_way_529027115`）设置入口、收银台和商品。E99 的 [PhysicalWorld](../../services/EmuVistaSim/plugins/physical_world.py) 也通过此 ID 查找超市。
+- `setup_spawn` 将出生点设在智泉路的 `road_468226927_11` 路段。查询结果、中心坐标或建筑用途改变时，检查底图的 `roads`、`buildings` 和宿舍房间，再调整路段 ID、建筑 ID 和入口坐标。
 
 ## 网络拓扑
 
@@ -33,11 +95,11 @@ docker compose -f output/docker-compose.yml build
 python3 start.py
 ```
 
-首次部署按上面三步执行。默认地图缺失时，先用 `python3 build_map.py` 生成地图，或用 `python3 experiment.py --map 路径` 指定已有地图。每次重新编译后，请在部署目录执行 `docker compose build`。新配置通过 `additional_contexts` 声明构建依赖，请使用支持该选项的 Compose 和 BuildKit。平时重启只运行 `start.py`，它只使用本地镜像。Play 就绪后命令会返回，服务在后台运行。打开 <http://127.0.0.1:8088/>，鼠标悬停可查看建筑名称。输入 `look` 观察附近地点，`move 25 -18 0` 步行，`stop` 停下。
+网络实验需要 SEED Emulator、Docker 和 Docker Compose。可用 `python3 experiment.py --map map_yuquan.json` 指定已生成的玉泉底图。每次重新编译后，请在部署目录执行 `docker compose build`。新配置通过 `additional_contexts` 声明构建依赖，请使用支持该选项的 Compose 和 BuildKit。平时重启只运行 `start.py`，它只使用本地镜像。Play 就绪后命令会返回，服务在后台运行。打开 <http://127.0.0.1:8088/>，鼠标悬停可查看建筑名称。输入 `look` 观察附近地点，`move 25 -18 0` 步行，`stop` 停下。
 
 在地图上滚动鼠标滚轮或双击可放大到指针附近，按住拖动可平移。触屏支持双指缩放和单指拖动。地图下方的 `−` 和 `+` 可在 1 到 32 倍之间缩放。「定位」放大到玩家附近，「全图」恢复初始视野。地图获得键盘焦点后也可按 `+`、`-`、方向键和 `0` 操作。
 
-室外执行 `look` 默认观察周围 50 米，地图中的 `player.look_radius` 可单独调整。道路按名称合并，显示段数和最近一段。地表会显示所在区域或最近点的坐标、距离和描述，鼠标悬停在地表上也能查看描述。出生点附近可以看到启真湖和林地。听觉范围仍为 10 米，拾取物品和坐下仍需靠近到 1.5 米内。
+室外执行 `look` 默认观察周围 50 米，地图中的 `player.look_radius` 可单独调整。道路按名称合并，显示段数和最近一段。地表会显示所在区域或最近点的坐标、距离和描述，鼠标悬停在地表上也能查看描述。在紫金港地图的出生点附近可以看到启真湖和林地。听觉范围仍为 10 米，拾取物品和坐下仍需靠近到 1.5 米内。
 
 打开网页后加入一名玩家，多个标签页共用同一角色。运行 `python3 start.py --stop` 关闭 Play 并移除本次启动的网络和容器。自定义部署在停止时传入相同的 `--output`。切换地图或昵称前请先停止原服务。重启会重置玩家位置和历史记录。若后台进程异常退出，可用 `docker compose -f output/docker-compose.yml down` 清理默认部署。
 
@@ -65,7 +127,7 @@ H40、E40 和 E41 使用相同的 SEED 网段和容器名，切换网络实验�
 
 若 Play 使用了 `--port 8089`，给 UE 添加启动参数 `-PlayPort=8089`。
 
-旧版 H40 地图可用 `python3 build_map.py` 重新生成，自定义地图请沿用原来的输入、中心和半径。旧部署若不支持 `building_profile` 或 `round_road_caps`，请先停止旧部署，按上面的三步更新 Sim 节点。自定义地图路径传给 `experiment.py --map`。
+更新地图时，请沿用原来的输入、中心和半径[重新生成底图](#2-生成底图)。旧部署若不支持 `building_profile` 或 `round_road_caps`，请先停止旧部署，按上面的三步更新 Sim 节点。自定义地图路径传给 `experiment.py --map`。
 
 ### 建筑外观
 
@@ -73,15 +135,11 @@ UE 工程的 `Source/EmuvistaSim/JsonProfileBuildings.cpp` 按建筑外轮廓、
 
 蓝图建筑优先使用指定资产。没有可用属性的建筑沿用 `SM_SimpleHouse`。紫金港样例启动后，UE 日志应显示 `JsonBuilding: built 115 of 115 buildings, 111 from profiles.`。另外 4 条是无轮廓的地点占位。建筑外观包含模型估计值，角色的 Sim 导航仍按包围盒避障。
 
-## 从真实数据生成地图
+## 紫金港地图示例
 
-```bash
-python3 build_map.py
-```
+以下统计来自 2026-12-16 的紫金港查询和 2026-12-18 的玉泉查询。重新查询或更换模型后，建筑数量、描述和宿舍布局可能不同。
 
-[data/zijingang.json](data/zijingang.json) 保留 Overpass 查询返回的原始内容。脚本在内存中补全建筑属性、建筑和地表的中文描述，直接生成 [map.json](map.json)，不会改写输入文件或另存一份处理后的 Overpass JSON。随附的 `map.json` 已包含补全结果，可直接预览。
-
-地图以[浙江大学紫金港校区](https://www.openstreetmap.org/#map=16/30.30600/120.08075)内的 `30.306, 120.08075` 为中心，半径 700 米。生成 1,443 段道路、115 条建筑记录和 2 处场所范围。其中 111 栋有建筑轮廓，另有 4 个无轮廓的地点占位。默认覆盖本目录 [map.json](map.json)，不改动 E40 的地图。
+地图以[浙江大学紫金港校区](https://www.openstreetmap.org/#map=16/30.30600/120.08075)内的 `30.306, 120.08075` 为中心，半径 700 米。生成 1,443 段道路、115 条建筑记录和 2 处场所范围。其中 111 栋有建筑轮廓，另有 4 个无轮廓的地点占位。默认覆盖本目录的 `map.json`。
 
 在 Play 中输入以下指令可步行到地标附近。坐标相对于新地图中心，单位为米。
 
@@ -118,10 +176,10 @@ python3 build_map.py
 
 | 底图 | 宿舍楼 | 寝室 | 公共房间 | 床位 |
 | --- | ---: | ---: | ---: | ---: |
-| [紫金港](map.json) | 29 | 1,636 | 87 | 6,544 |
-| [玉泉](map_yuquan.json) | 37 | 1,773 | 111 | 7,092 |
+| 紫金港 | 29 | 1,636 | 87 | 6,544 |
+| 玉泉 | 37 | 1,773 | 111 | 7,092 |
 
-底图不分配居民。用 `rooms 32舍` 在玉泉地图查看目录，用 `enter 32舍 301` 步行到入口并进入，用 `exit` 返回室外。虚拟房间在 UE 中不绘制室内场景。[E41](../../experiments/E41_yuquan/customize_map.py) 在玉泉底图上为居民安排床位和私人物品。
+底图不分配居民。用 `rooms 32舍` 在玉泉地图查看目录，用 `enter 32舍 301` 步行到入口并进入，用 `exit` 返回室外。虚拟房间在 UE 中不绘制室内场景。[customize.example.py](customize.example.py) 在玉泉底图上为居民安排床位和私人物品。
 
 ### 地表观察
 
@@ -131,8 +189,7 @@ python3 build_map.py
 
 ### 模型配置
 
-脚本从 `../../experiments/E40_emuvistasim/.env` 读取 `LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY`，
-可用 `--env-file` 指定其他配置文件，同名环境变量优先。读取配置文件需要 `python-dotenv`，脚本会在当前 Python 缺少依赖时尝试仓库的 `.venv/bin/python`。
+设置 `LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY` 环境变量，或用 `--env-file` 指定本地配置文件。同名环境变量优先。默认读取 `build_map.py` 所在目录的 `.env`。读取配置文件需要 `python-dotenv`，脚本会在当前 Python 缺少依赖时尝试仓库的 `.venv/bin/python`。
 脚本向模型的 `/chat/completions` 接口发送区域、建筑标识、相关标签、已知属性、待补全字段和轮廓面积，不发送完整几何或图片。
 默认每批 8 条，建筑和地表分开请求。首次请求一并补全建筑属性、描述和短名（`display_name`）。数据齐全时跳过模型配置和请求。
 
@@ -153,36 +210,9 @@ python3 start.py --output .runtime/small-world
 
 编译和启动使用相同的 `--output`，构建时用 `-f` 指向该目录中的 `docker-compose.yml`。切回已构建的默认部署时，先停止自定义部署，再运行 `python3 start.py`。地图要放在部署目录外。同一路径上的地图更新后，重启即可加载。单人预览使用 `python3 start.py play --map .runtime/small.json`，不会修改部署。
 
-## 使用自己的街区数据
-
-请准备本地 Overpass JSON。自定义输入与随附样例一样，构建时始终只读。
-
-### 标准查询示例
-
-[zijingang.overpassql](data/zijingang.overpassql) 是一条完整的 Overpass QL 查询，可直接复制到 [Overpass Turbo](https://overpass-turbo.eu/) 或其他兼容工具中。它涵盖道路、建筑、水域、绿地、运动场、地表、出入口及兴趣点。H40 运行时不会读取这个示例。
-
-1. 将示例中的 **所有** `(around:700,30.306,120.08075)` 替换为目标范围。参数依次为半径（米）、WGS84 纬度、经度。例如主图书馆附近可用 `(around:150,30.3048,120.0755)`。
-2. 保留开头的 `[out:json]` 和末尾的 `out geom;`，以便获得地物标签和几何坐标。保存原始 Overpass JSON，例如 `data/library.json`。GeoJSON 和 OSM PBF 不能直接导入。
-3. 为便于复现实验，建议保留查询文本、原始 JSON 和数据时间戳 `osm3s.timestamp_osm_base`。同一查询在不同时间可能得到不同结果。
-
-### 补全并生成地图
-
-输入文件的顶层应包含 `elements` 数组，其中道路和建筑轮廓需要几何坐标。带有非空 `remark` 错误提示的结果可能不完整，导入器会拒绝处理。可对照[随附样例](data/zijingang.json)检查格式。
-
-以主图书馆附近的数据为例：
-
-```bash
-python3 build_map.py --input data/library.json --center 30.3048 120.0755 --radius 150 \
-    --name 主图书馆片区 --region 浙江大学紫金港校区 --output .runtime/library-map.json
-```
-
-自定义数据请同时指定 `--input` 和 `--center`，并让转换范围落在原始数据覆盖范围内。输入和地图输出必须使用不同路径，重复运行会覆盖地图输出文件。可用 `--batch-size` 调整每批建筑数。
-
-若已有地图缺少 `building_profile`，请用原始 Overpass JSON 重新构建。使用 `--output` 指定新路径可保留旧地图。
-
 ## 转换规则
 
-[EmuVistaSim 的 OSM 插件](../../services/EmuVistaSim/plugins/osm/) 负责读取本地数据、坐标投影、道路和建筑转换及出生点选择。H40 提供紫金港校区样例和命令行参数。其他示例可直接调用 [`osm.load_map()`](../../services/EmuVistaSim/README.md#openstreetmap-import)。
+[EmuVistaSim 的 OSM 插件](../../services/EmuVistaSim/plugins/osm/) 负责读取本地数据、坐标投影、道路和建筑转换及出生点选择。H40 提供紫金港、玉泉的查询示例。其他示例可直接调用 [`osm.load_map()`](../../services/EmuVistaSim/README.md#openstreetmap-import)。
 
 - 以查询中心为原点，按 WGS84 中心点的经纬度比例换算米制坐标。+X 向东，+Y 向北，Z 为 0。
   此近似适用于街区。道路按折点分段并裁到圆内，宽度优先使用米制 `width`，缺失时按道路等级估算。
@@ -191,25 +221,22 @@ python3 build_map.py --input data/library.json --center 30.3048 120.0755 --radiu
   忽略标为 `tunnel=yes` 的道路。校内桥梁与地面道路仍在同一平面。
 - 建筑按外轮廓包围盒中心筛选，保留完整外轮廓。多边形关系按外环拆分，暂不处理内院空洞。
   导航模块按轴对齐包围盒避障，狭窄通道可能无法通行。
-- 对于带有已识别用途的闭合区域，若未标为建筑，则在 `sites` 中保留场所外环和内环。面积按投影后的外环面积扣除内环计算。Play 用虚线标出边界，悬停在边界上或在附近执行 `look` 可查看用地面积。场所不生成 UE 楼体，不改变地表和寻路。例如[玉泉地图](map_yuquan.json)中的校医院用地约 3,790 平方米，医院楼体轮廓仍需单独提供。
+- 对于带有已识别用途的闭合区域，若未标为建筑，则在 `sites` 中保留场所外环和内环。面积按投影后的外环面积扣除内环计算。Play 用虚线标出边界，悬停在边界上或在附近执行 `look` 可查看用地面积。场所不生成 UE 楼体，不改变地表和寻路。例如玉泉地图中的校医院用地约 3,790 平方米，医院楼体轮廓仍需单独提供。
 - 优先读取 `shop`、`office`、`amenity`、`tourism` 和 `building:use`。
   仅有点坐标的商店等兴趣点（POI）归入包含它的最小建筑，地点的名称和用途会保留在地图的 `description` 中。
   没有建筑轮廓的地点若未标注名称，则使用已有用途或具体建筑类别。两者都缺失时保留地物 ID 作为名称。
   没有轮廓的已识别地点采用 4 m × 4 m 占位，位置来自 OSM，占地可能与周边重叠。
-- 不生成室内、商品和经营者，不能直接运行需要 Alice 超市的完整 E40 购物场景。
+- 底图仅为宿舍生成室内。超市、商品和经营者由 `customize.example.py` 添加。
   没有建筑轮廓也没有地点标记的空白区域会保持空白。
 
 ## 数据许可
 
 样例数据和基于 OSM 生成的地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，
 按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。
-`data/zijingang.json` 来自 2026-12-16 的 Overpass 查询，保留了原始几何和 OSM 标签。
 公开展示或分发时请保留署名和许可信息，并遵守衍生数据库共享要求。
 
-## 测试
+## 检查生成结果
 
-在 `emuvista/` 根目录使用仓库测试环境和 Docker 运行。测试依据 [example.yaml](example.yaml) 检查 Sim 主机和网关的构建目录，启动编译得到的 Compose 部署并检查节点状态。宿主机上的 Play 由 `start.py` 提供。
+先用 `python3 start.py play --map map_yuquan.json` 预览玉泉底图，在网页中执行 `look` 和 `rooms 32舍`。停止预览后，用 `python3 experiment.py --map map_yuquan.json` 编译，检查 `output/docker-compose.yml` 和 `output/hnode_171_emuvistasim/Dockerfile` 是否生成。
 
-```bash
-python3 tests/run_examples.py all H40
-```
+在仓库根目录运行 `python3 tests/run_examples.py compile H40` 或 `python3 tests/run_examples.py compile E99`。测试工具在独立目录中运行，使用共享的 `map.example.json`，不会复制 Git 忽略的本地地图。

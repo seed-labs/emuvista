@@ -76,7 +76,7 @@ For in-store purchases the agent tool and Play automatically resume `buy` after 
 
 ### Dormitories
 
-[H40](../../examples/H40_build_map_from_realworld/build_map.py) uses [Dormitory](world/map_objects/prefabs/dormitory/) to furnish all dormitory buildings. [E41](../../experiments/E41_yuquan/customize_map.py) assigns existing beds and personal items to residents. Customization runs offline using the built-in housing plan or a local JSON file supplied with `--annotations`.
+[H40](../../examples/H40_build_map_from_realworld/build_map.py) uses [Dormitory](world/map_objects/prefabs/dormitory/) to furnish all dormitory buildings. The [H40 customization example](../../examples/H40_build_map_from_realworld/customize.example.py) assigns existing beds and personal items to residents. Customization runs offline using the built-in housing plan or a local JSON file supplied with `--annotations`.
 
 ```python
 dorm = Dormitory(building)
@@ -89,7 +89,7 @@ Numbered virtual rooms use the floor followed by a two-digit index. The bed, des
 
 ## OpenStreetMap import
 
-The [OSM plugin](plugins/osm/) converts Overpass JSON with `out geom;` into a `WorldMap`. It uses the Python standard library and runs before deployment. From the repository root, try the offline [H40 sample](../../examples/H40_build_map_from_realworld/data/zijingang.json).
+The [OSM plugin](plugins/osm/) converts Overpass JSON with `out geom;` into a `WorldMap`. It uses the Python standard library and runs before deployment. First follow [H40](../../examples/H40_build_map_from_realworld/) to export the [Zijingang query](../../examples/H40_build_map_from_realworld/data/zijingang.overpassql) as raw OSM JSON. Then run the following from the repository root.
 
 ```python
 from services.EmuVistaSim.plugins import osm

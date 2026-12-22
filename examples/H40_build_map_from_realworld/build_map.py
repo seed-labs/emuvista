@@ -14,8 +14,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 
-from services.EmuVistaSim.world.map_objects import Dormitory, Surface
-from services.EmuVistaSim.world.world_map import WorldMap
 from services.EmuVistaSim.plugins import osm
 from services.EmuVistaSim.plugins.osm.enrichment import (
     PROMPT,
@@ -27,11 +25,11 @@ from services.EmuVistaSim.plugins.osm.enrichment import (
     parse_surface_descriptions,
     surface_inputs,
 )
+from services.EmuVistaSim.world.map_objects import Dormitory, Surface
+from services.EmuVistaSim.world.world_map import WorldMap
 
-DEFAULT_CENTER = (30.306, 120.08075)
 DEFAULT_RADIUS = 700
-SAMPLE = HERE / "data/zijingang.json"
-DEFAULT_ENV = ROOT / "experiments/E40_emuvistasim/.env"
+DEFAULT_ENV = HERE / ".env"
 MAX_REPAIRS = 2
 
 
@@ -156,7 +154,7 @@ def setup_entrances(world: WorldMap, buildings) -> None:
         xs, ys = zip(*outline)
         left, right, bottom, top = min(xs), max(xs), min(ys), max(ys)
 
-        def score(point):
+        def score(point, shape=shape):
             road_distance = min((r.distance_to(point, round_caps=True) for r in world.roads), default=0)
             return shape.distance_to(point) + road_distance
 
@@ -205,32 +203,26 @@ def setup_dormitories(world: WorldMap):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--center", nargs=2, type=float, metavar=("LAT", "LON"), help="WGS84 纬度 经度")
+    parser.add_argument("--center", required=True, nargs=2, type=float, metavar=("LAT", "LON"), help="WGS84 纬度 经度")
     parser.add_argument("--radius", type=int, default=DEFAULT_RADIUS, help="半径，单位米，默认 %(default)s")
     parser.add_argument("--name", help="地图名称")
-    parser.add_argument("--input", type=Path, help="本地 Overpass JSON（out geom），与 --center 一起使用")
+    parser.add_argument("--input", required=True, type=Path, help="本地 Overpass JSON（out geom）")
     parser.add_argument("--output", "--map", type=Path, default=HERE / "map.json")
     parser.add_argument("--region", help="给模型的区域背景，自定义数据默认使用 --name")
     parser.add_argument("--batch-size", type=int, default=8, help="每批建筑或地表的数量，默认 %(default)s")
-    parser.add_argument("--env-file", type=Path, help="默认读取 experiments/E40_emuvistasim/.env，同名环境变量优先")
+    parser.add_argument("--env-file", type=Path, help="默认读取脚本目录的 .env，同名环境变量优先")
     args = parser.parse_args()
     args.output = args.output.expanduser().resolve()
-    if args.center and not args.input:
-        parser.error("指定中心时请用 --input 提供本地 Overpass JSON，查询示例见 data/zijingang.overpassql。")
-    if not args.center and args.input:
-        parser.error("自定义输入请指定 --center LAT LON。")
-    if not args.input and args.radius > DEFAULT_RADIUS:
-        parser.error("样例半径仅 700 米，请用 --input 和 --center 提供覆盖更大范围的数据。")
     if args.batch_size < 1:
         parser.error("--batch-size 必须为正整数。")
-    source = (args.input or SAMPLE).expanduser().resolve()
-    if args.output in (source, SAMPLE.resolve()):
-        parser.error("地图输出路径不能指向输入文件或随附的样例数据。")
+    source = args.input.expanduser().resolve()
+    if args.output == source:
+        parser.error("地图输出路径不能指向输入文件。")
     if args.output.is_dir():
         parser.error("--output 请指定地图文件路径。")
-    center = tuple(args.center) if args.center else DEFAULT_CENTER
-    name = args.name or (f"街区 {center[0]}, {center[1]}" if args.center else "浙江大学紫金港校区")
-    region = args.region or ("中国浙江省杭州市浙江大学紫金港校区" if source == SAMPLE.resolve() else args.name or "")
+    center = tuple(args.center)
+    name = args.name or f"街区 {center[0]}, {center[1]}"
+    region = args.region or args.name or ""
     try:
         area = osm.LocalMap(*center, args.radius)
         data = osm.read_overpass(source)

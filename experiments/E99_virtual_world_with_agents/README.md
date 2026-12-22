@@ -9,6 +9,12 @@ assigned purchases or required transactions. Carol runs a digital shop; the othe
 residents decide whether to buy. E99 uses the official DeepSeek Harness SDK Profile by default.
 Pass `--framework langchain` to use LangChain instead.
 
+With EmuVistaSim enabled, compilation uses this directory's `map.json` if present.
+Otherwise it mounts H40's [example map](../../examples/H40_build_map_from_realworld/map.example.json)
+with one street, a spawn point and a supermarket selling bottled water.
+For a campus with dorms, [prepare the Yuquan map](#prepare-the-yuquan-map) before compiling.
+Switching maps requires recompilation because the deployment mounts the selected file by path.
+
 ```sh
 # Install dependencies before the first run:
 python3 -m pip install -r ../../requirements.txt
@@ -48,15 +54,39 @@ services on a compact network, compile with the following command.
 python3 virtual_world_with_agents.py --topology compact --services emuvistasim
 ```
 
+## Prepare the Yuquan map
+
+From [Overpass Turbo](https://overpass-turbo.eu/), run the
+[Yuquan query](../../examples/H40_build_map_from_realworld/data/yuquan.overpassql)
+and export the raw OSM JSON to `examples/H40_build_map_from_realworld/data/yuquan.json`
+relative to the repository root. See the [H40 tutorial](../../examples/H40_build_map_from_realworld/)
+for the export format and model settings.
+
+After installing dependencies and configuring E99's `.env`, run these commands
+from the E99 directory. The first builds a base map and uses the model for missing
+attributes. The second applies the example housing plan, supermarket and spawn point.
+
+```sh
+H40=../../examples/H40_build_map_from_realworld
+python3 "$H40/build_map.py" --input "$H40/data/yuquan.json" --center 30.26655 120.11692 \
+    --radius 700 --name 浙江大学玉泉校区 --env-file .env --output "$H40/map_yuquan.json"
+python3 "$H40/customize.example.py" --base-map "$H40/map_yuquan.json" --output map.json
+```
+
+Git ignores the downloaded data and both generated maps. To change assignments, reuse the base map and pass
+`--annotations housing.json` to the second command using the structure of
+[`HOUSING`](../../examples/H40_build_map_from_realworld/customize.example.py).
+Recompile E99 to update the residents' initial knowledge.
+
 ## Physical world and Play
 
 Monitor works with every selection. Play requires `emuvistasim`. Without it,
 E99 skips the map, game tools, supermarket, player account and Play files.
 
 When enabled, EmuVistaSim uses the same five residents and their wallets.
-Each learns their dorm assignment and receives the game Skill or LangChain
-tool. The supermarket and browser player have accounts of their own.
-E99 reads its own map, model settings and player key.
+Each receives the game Skill or LangChain tool and learns their dorm assignment
+if the map includes one. The supermarket and browser player have accounts of their own.
+E99 reads its own model settings and player key.
 
 With `--state`, use a fresh state directory when upgrading from a deployment
 without the supermarket and player accounts. To explore without model calls, start with
@@ -74,8 +104,9 @@ Start Monitor separately when needed.
 | `python3 start.py` | <http://127.0.0.1:8088/> | Walk, talk, shop and view the live map |
 | `python3 monitor.py` | <http://127.0.0.1:8090/> | Inspect residents and filter tool calls by `game.command` |
 
-Play connects through `output/sim/api.sock`. Try `look`, `move 32舍`,
-`enter 求是生活超市`, `balance` and `inventory`. The default player `玩家`
+Play connects through `output/sim/api.sock`. Try `look`, `enter 求是生活超市`,
+`balance` and `inventory`. On the Yuquan map, try `move 32舍` to visit the dorm.
+The default player `玩家`
 starts with USD 100 in simulated funds. A guest using `--name` has no wallet.
 Keep `.runtime/play-*.key` for the player's identity and keep `output/play`
 private. Use `python3 start.py --stop-play` to stop background Play without stopping

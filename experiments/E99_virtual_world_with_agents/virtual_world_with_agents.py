@@ -4,9 +4,9 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 from uuid import UUID
 
 from dotenv import dotenv_values
@@ -14,7 +14,9 @@ from dotenv import dotenv_values
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from seedemu.core import Action, Binding, Filter
-from examples.H99_virtual_world import add_world_arguments, createworld, createcompiler
+
+from examples.H40_build_map_from_realworld.map_paths import default_map
+from examples.H99_virtual_world import add_world_arguments, createcompiler, createworld
 from services.AgentService import AgentService, ToolPackage
 from services.AgentService.AgentServer import ROOT as AGENT_ROOT
 from services.AgentService.AgentService import SERVER_TYPES
@@ -178,8 +180,12 @@ def main():
         parser.error('state must be outside output')
     if args.social_strategy and args.services is not None and 'social' not in args.services:
         parser.error('--social-strategy requires the social system')
+    map_path = None
+    if args.services is None or 'emuvistasim' in args.services:
+        map_path = default_map(HERE)
+        print(f'EmuVistaSim map: {map_path}', flush=True)
     emu, systems = createworld(args.state, topology=args.topology, services=args.services,
-                               extra_asns=(AGENT_ASN,), map_path=HERE / 'map.json')
+                               extra_asns=(AGENT_ASN,), map_path=map_path)
     if 'social' in systems:
         systems['social'].setRecommendationStrategy(args.social_strategy or 'for_you')
     people = createpeople(systems)
