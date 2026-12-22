@@ -1,10 +1,11 @@
-from copy import copy
+from copy import copy, deepcopy
 from dataclasses import dataclass, field, replace
 from math import isfinite
 from typing import TYPE_CHECKING
 
 from .identifiers import assign_ids, available_id, bind_items, name_id
 from .item import Item
+from .items.cash_register import CashRegister, Listing
 from .transform import Transform, Vector3
 
 if TYPE_CHECKING:
@@ -31,7 +32,27 @@ class Room:
     def from_dict(cls, record: dict) -> "Room":
         fields = record.copy()
         kind = fields.pop("kind", cls.kind)
-        fields["items"] = [Item.from_dict(item) for item in fields.get("items", ())]
+        records = fields.get("items", ())
+        items = [Item.from_dict(item) for item in records if item.get("price_minor") is None]
+        # Older maps stored products alongside fixtures. Import only their catalog data.
+        if len(items) != len(records):
+            register = next((item for item in items if isinstance(item, CashRegister)), None)
+            if register is None:
+                raise ValueError("旧地图的商品需要同一房间内的收银台。")
+            offers = set()
+            for row in records:
+                if row.get("price_minor") is None:
+                    continue
+                code = row.get("code") or row["id"].rsplit(".", 1)[-1]
+                listing = Listing(row["name"], row["price_minor"], row.get("stock"), row.get("type"),
+                                  row.get("description"), row.get("asset_path"))
+                register.catalog[code] = listing
+                offers.add(listing.offer(code))
+            for fixture in items:
+                if fixture.description:
+                    parts = fixture.description.split("、")
+                    fixture.description = "、".join(part for part in parts if part not in offers) or None
+        fields["items"] = items
         if kind == cls.kind:
             return cls(**fields)
         if cls is Room and kind == "spatial":
@@ -92,9 +113,6 @@ class Room:
 
     def remove_item(self, item_id: str) -> Item:
         item = self.get_item(item_id)
-        for child in list(self.items):
-            if child._display_id == item.local_code:
-                self.remove_item(child.id)
         self.items.remove(item)
         item._room = None
         return item
@@ -106,8 +124,8 @@ class Room:
             obj._item_ids = None
             if placed and not item._auto_base:
                 obj.code = item.local_code
-            if item._display_id:
-                obj.transform = self.get_item(item._display_id).transform
+            if isinstance(item, CashRegister):
+                obj.catalog = deepcopy(item.catalog)
             copies.append(obj)
         return copies
 

@@ -26,3 +26,5 @@ database, and object-storage nodes.
 [H25_social_network_service](H25_social_network_service/) runs Mastodon's development version with five initial users.
 
 [H30_cloud_drive_service](H30_cloud_drive_service/) demonstrates Cloud Drive and file sharing over HTTPS.
+
+[H40_build_map_from_realworld](H40_build_map_from_realworld/) runs EmuVistaSim on AS171 of the compact H00 topology with a neighborhood generated from OpenStreetMap data. It shares the browser Play client with [E40](../experiments/E40_emuvistasim/) and runs without agents, shops or payments.

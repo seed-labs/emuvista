@@ -1,7 +1,27 @@
 """Deterministic IDs for map objects. No process-wide counters or location keys."""
 
 import re
+from collections import Counter
 from unicodedata import normalize
+
+
+def display_names(objects):
+    """Return usable command names in list order without shadowing existing names."""
+    names = [" ".join(obj.name.split()) for obj in objects]
+    counts = Counter(names)
+    used = set(names)
+    numbers = Counter()
+    for name in names:
+        if counts[name] == 1:
+            yield name
+            continue
+        while True:
+            numbers[name] += 1
+            label = f"{name}{numbers[name]}"
+            if label not in used:
+                used.add(label)
+                yield label
+                break
 
 
 def name_id(name: str, fallback: str) -> str:

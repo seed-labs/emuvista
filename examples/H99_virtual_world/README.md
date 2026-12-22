@@ -30,6 +30,10 @@ Available systems are `email`, `payment`, `south-bank`, `north-bank`, `shop`,
 adds email. Selecting the marketplace or domains also adds payment. Optional
 connections, such as bank-card payments, are enabled when their systems are
 selected. An empty `--services` starts the network and DNS without applications.
+Experiments supplying a map, such as [E99](../../experiments/E99_virtual_world_with_agents/README.md#select-services),
+also offer `emuvistasim`. Selecting it adds `shop` and its dependency `payment`.
+Standalone H99 has no map and offers only the digital services listed above.
+
 Build the Stock API image only for deployments that include `stock`, and the
 Mastodon image only for those that include `social` (see [Social network](#social-network)).
 Before changing topology or applications, run `docker compose down` from the
@@ -87,7 +91,7 @@ Inside the town, DNS resolves these HTTP addresses:
 | Social network | http://social.com |
 
 `world.json` contains one entry per application (`email`, `payment`,
-`south-bank`, `north-bank`, `shop`, `domains`, `stock`, `cloud`, `chat`, `social`). Common fields have the same meaning:
+`south-bank`, `north-bank`, `shop`, `emuvistasim`, `domains`, `stock`, `cloud`, `chat`, `social`). Common fields have the same meaning:
 
 | Field | Meaning |
 | --- | --- |
@@ -96,7 +100,7 @@ Inside the town, DNS resolves these HTTP addresses:
 | `address` | Last byte of the first container address in `net0`, default 10, for systems that share an AS |
 | `port` | Host browser port |
 | `configuration` | Application configuration and institutional accounts |
-| `connections` | Partner instance names, grouped by `email`, `bank` or `payment` |
+| `connections` | Partner instance names, grouped by `email`, `bank`, `payment` or `shop` |
 
 Bank-specific deployment fields include `name` and `staffPort`. Bank initialization
 contains its sender mailbox. Connections do not require intermediary accounts or prefunded wallets.

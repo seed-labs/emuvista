@@ -27,6 +27,8 @@ class ItemAsset:
             "asset_path": self.asset_path,
             "description": self.description,
         }
+        if not self.seats and self.type in ("chair", "bench"):
+            fields.pop("seats")  # Use the model's default capacity unless overridden.
         fields.update(overrides)
         return Item.create(**fields)
 

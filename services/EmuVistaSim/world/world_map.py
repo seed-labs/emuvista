@@ -14,6 +14,7 @@ if __package__:
         Road,
         RoadSurface,
         SpatialRoom,
+        Surface,
         Vector3,
     )
     from .map_objects.models.identifiers import assign_ids, bind_items
@@ -29,6 +30,7 @@ else:
         Road,
         RoadSurface,
         SpatialRoom,
+        Surface,
         Vector3,
     )
     from map_objects.models.identifiers import assign_ids, bind_items
@@ -65,6 +67,11 @@ class WorldMap:
     # The UE level already contains the meshes for these buildings.
     level_buildings: list[Building] = field(default_factory=list)
     walk_speed: float = DEFAULT_WALK_SPEED
+    default_ground: str | None = None
+    ground_surfaces: list[Surface] | None = None
+    round_road_caps: bool | None = None
+    # Named premises can overlap roads, terrain and buildings without creating meshes or obstacles.
+    sites: list[Surface] | None = None
 
     @classmethod
     def generate(cls, name: str, assets: list[BuildingAsset], *, item_assets: tuple[ItemAsset, ...] = (),
@@ -111,8 +118,19 @@ class WorldMap:
                      if isinstance(room, SpatialRoom) and room.contains(point)), None)
 
     def __post_init__(self):
+        if self.round_road_caps is not None and not isinstance(self.round_road_caps, bool):
+            raise ValueError("round_road_caps 应为布尔值。")
+        if self.round_road_caps and (self.road_surfaces is not None or
+                                     any(r.start[2] != 0 or r.end[2] != 0 for r in self.roads)):
+            raise ValueError("圆头道路仅适用于 Z 为 0 且未单独指定 road_surfaces 的地图。")
         if type(self.walk_speed) not in (int, float) or not isfinite(self.walk_speed) or self.walk_speed <= 0:
             raise ValueError("walk_speed 必须是正的有限数值（米/秒）。")
+        if self.default_ground is not None and (not isinstance(self.default_ground, str) or not self.default_ground.strip()):
+            raise ValueError("default_ground 应为非空的地表类型。")
+        if self.ground_surfaces and len({s.id for s in self.ground_surfaces}) != len(self.ground_surfaces):
+            raise ValueError("地表 ID 重复。")
+        if self.sites and len({s.id for s in self.sites}) != len(self.sites):
+            raise ValueError("场所 ID 重复。")
         self._navigation: Navigation | None = None
         # Session state. Only seat capacities belong in the saved map.
         self._seating: list[tuple[Player, Item]] = []
@@ -159,6 +177,16 @@ class WorldMap:
     def building(self, building_id: str) -> Building | None:
         return next((b for b in self.all_buildings if b.id == building_id), None)
 
+    @staticmethod
+    def command_name(obj, peers):
+        """Prefer names, falling back to IDs for ambiguous command arguments."""
+        if any(p is not obj and obj.name in (p.name, p.id) for p in peers):
+            return obj.id
+        return obj.name
+
+    def entry_names(self, building, room):
+        return self.command_name(building, self.all_buildings), self.command_name(room, building.rooms)
+
     @classmethod
     def load(cls, path: Path) -> "WorldMap":
         return cls.from_dict(json.loads(path.read_text(encoding="utf-8")))
@@ -168,6 +196,11 @@ class WorldMap:
         return cls(
             name=data["name"], unit=data.get("unit", "m"),
             walk_speed=data.get("walk_speed", DEFAULT_WALK_SPEED),
+            default_ground=data.get("default_ground"),
+            round_road_caps=data.get("round_road_caps"),
+            ground_surfaces=([Surface.from_dict(record) for record in data["ground_surfaces"]]
+                             if "ground_surfaces" in data else None),
+            sites=([Surface.from_dict(record) for record in data["sites"]] if "sites" in data else None),
             roads=[Road.from_dict(record) for record in data.get("roads", [])],
             road_surfaces=([RoadSurface.from_dict(record) for record in data["road_surfaces"]]
                            if "road_surfaces" in data else None),
@@ -186,7 +219,7 @@ class WorldMap:
             if dist(position, building.transform.base_center) <= 1e-9:
                 return building, None
         for road in self.roads:
-            if road.distance_to(position) <= 1e-9:
+            if road.distance_to(position, round_caps=self.round_road_caps) <= 1e-9:
                 return road, None
         return None, None
 
@@ -194,16 +227,20 @@ class WorldMap:
         return self.locate(position)[0]
 
     def nearby(self, position: Vector3, radius: float) -> list[tuple[float, str, str]]:
-        return [(distance, kind, obj.name) for distance, kind, obj in self.nearby_objects(position, radius)]
+        return [(distance, kind, obj.label if isinstance(obj, Surface) else obj.name)
+                for distance, kind, obj in self.nearby_objects(position, radius)]
 
-    def nearby_objects(self, position: Vector3, radius: float) -> list[tuple[float, str, Road | Building | Item]]:
+    def nearby_objects(self, position: Vector3, radius: float) -> list[tuple[float, str, Road | Building | Item | Surface]]:
         matches = []
-        for kind, objects in (("道路", self.roads), ("建筑", self.all_buildings), ("物品", self.items)):
+        for kind, objects in (("道路", self.roads), ("建筑", self.all_buildings), ("物品", self.items),
+                              ("地表", self.ground_surfaces or []), ("场所", self.sites or [])):
             for obj in objects:
                 if isinstance(obj, Road):
+                    distance = obj.distance_to(position, round_caps=self.round_road_caps)
+                elif isinstance(obj, Surface):
                     distance = obj.distance_to(position)
-                elif isinstance(obj, Building) and obj.rooms:
-                    distance = min(dist(position, obj.doorway), dist(position, obj.transform.base_center))
+                elif isinstance(obj, Building):
+                    distance = dist(position, obj.doorway)
                 else:
                     distance = dist(position, obj.transform.base_center)
                 if distance <= radius or isclose(distance, radius, rel_tol=0, abs_tol=1e-9):

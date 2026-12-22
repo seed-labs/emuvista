@@ -100,8 +100,11 @@ def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.
     return people
 
 
-def initialize_accounts(people, systems):
+def initialize_accounts(people, systems, *, runtime=HERE / '.runtime', experiment='E99'):
     """Declare personal accounts in each system's initialization metadata."""
+    physical_world = systems.get('emuvistasim')
+    if physical_world:
+        people = physical_world.add_residents(people, runtime, experiment)
     for person in people:
         accounts = person['accounts']
         if 'email' in accounts:
@@ -134,6 +137,8 @@ def initialize_accounts(people, systems):
                 **customer, 'id': person['id'],
                 'email': person['email'], 'emailPassword': accounts['email']['password'],
             })
+    if physical_world:
+        physical_world.connect()
 
 
 def import_persona(node, directory):
@@ -183,7 +188,7 @@ def main():
     if args.social_strategy and args.services is not None and 'social' not in args.services:
         parser.error('--social-strategy requires the social system')
     emu, systems = createworld(args.state, topology=args.topology, services=args.services,
-                               extra_asns=(AGENT_ASN,))
+                               extra_asns=(AGENT_ASN,), map_path=HERE / 'map.json')
     if 'social' in systems:
         systems['social'].setRecommendationStrategy(args.social_strategy or 'for_you')
     people = createpeople(systems)
@@ -201,6 +206,8 @@ def main():
             person['instructions'] = (person.get('instructions', '') + '\n\n' + instructions).strip()
         agent = agents.createagent(person, framework=args.framework)
         node = network.createHost(agent.vnode).joinNetwork('net0', address=prefix + str(79 + index))
+        if 'emuvistasim' in systems:
+            systems['emuvistasim'].register(person, node)
         if args.state:
             node.setLabel('org.emuvista.agent.state-root', str(args.state.resolve()))
         if args.personas:
@@ -209,6 +216,9 @@ def main():
     emu.addLayer(agents)
     emu.render()
     emu.compile(createcompiler(emu, systems), str(args.output.resolve()), override=True)
+    if 'emuvistasim' in systems:
+        (args.output / 'sim').mkdir(mode=0o700)
+        systems['emuvistasim'].install_play(args.output)
 
 
 if __name__ == '__main__':

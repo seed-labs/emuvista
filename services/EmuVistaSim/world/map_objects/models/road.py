@@ -35,7 +35,7 @@ class Road:
     def midpoint(self) -> Vector3:
         return tuple((a + b) / 2 for a, b in zip(self.start, self.end))
 
-    def distance_to(self, point: Vector3) -> float:
+    def distance_to(self, point: Vector3, *, round_caps: bool | None = None) -> float:
         """Distance to the finite road surface, including width and slope."""
         dx, dy, dz = (b - a for a, b in zip(self.start, self.end))
         horizontal = hypot(dx, dy)
@@ -44,6 +44,10 @@ class Road:
         x, y, z = (p - a for p, a in zip(point, self.start))
         along = (x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz)
         along = min(1, max(0, along))
+        if round_caps:
+            # A flat round-ended strip covers points within half a road width of the segment.
+            offset = hypot(x - along * dx, y - along * dy)
+            return hypot(max(0, offset - self.width / 2), z)
         across = (-x * dy + y * dx) / horizontal
         across = min(self.width / 2, max(-self.width / 2, across))
         nearest = (along * dx - across * dy / horizontal, along * dy + across * dx / horizontal, along * dz)

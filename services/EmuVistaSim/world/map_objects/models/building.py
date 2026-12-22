@@ -76,6 +76,7 @@ class Building(HasRooms):
     rooms: tuple[Room, ...] = ()
     entrance: Vector3 | None = None
     owner: str = "public"
+    building_profile: dict | None = None
 
     @classmethod
     def from_dict(cls, record: dict) -> "Building":

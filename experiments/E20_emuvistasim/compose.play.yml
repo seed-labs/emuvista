@@ -1,5 +1,0 @@
-# Keep the browser on 8088 and the game command API local to the host.
-services:
-  hnode_171_emuvistasim:
-    ports:
-      - "127.0.0.1:8092:8088"

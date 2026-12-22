@@ -157,6 +157,14 @@
       ]
     }
   },
+  "emuvistasim": {
+    "asn": 171,
+    "connections": {
+      "shop": [
+        "shop"
+      ]
+    }
+  },
   "stock": {
     "hostname": "stock.com",
     "asn": 162,

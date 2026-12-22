@@ -3,6 +3,8 @@ import json
 import os
 import runpy
 import secrets
+from contextlib import contextmanager
+from dataclasses import asdict
 from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address
@@ -45,8 +47,8 @@ class ResponseHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def respond_json(self, data):
-        self.respond(json.dumps(data, ensure_ascii=False, allow_nan=False).encode(), "application/json")
+    def respond_json(self, data, status=200):
+        self.respond(json.dumps(data, ensure_ascii=False, allow_nan=False).encode(), "application/json", status)
 
 
 def load_game(path: Path, actions: Path | None = None):
@@ -84,14 +86,73 @@ def load_game(path: Path, actions: Path | None = None):
     return world, player
 
 
+def scene_map(world: WorldMap):
+    """Freeze the loaded scene before players can take items or change the world."""
+    data = asdict(world, dict_factory=lambda pairs: {k: v for k, v in pairs if v is not None})
+    data.pop("player", None)
+    return data
+
+
+def play_location(world, player):
+    """Keep display labels independent of the arguments needed to enter a specific room."""
+    if room := player.current_room(world):
+        building = world.building(player.location_id)
+        return {"location_name": f"{building.name} / {room.name}",
+                "enter_command": "enter " + " ".join(world.entry_names(building, room))}
+    nearest = min(world.all_buildings, key=lambda b: dist(player.position, b.doorway), default=None)
+    if nearest:
+        distance = dist(player.position, nearest.doorway)
+        if distance == 0 and (nearest.entrance is not None or nearest.rooms):
+            return {"location_name": f"{nearest.name}入口（室外）"}
+        if distance <= player.look_radius:
+            return {"location_name": f"{nearest.name}附近（室外）"}
+    return {"location_name": "室外"}
+
+
+GROUND_COLORS = {
+    "concrete": "#384347", "pavement": "#5c676a", "asphalt": "#424d53", "parking": "#505b60",
+    "grass": "#54845a", "wood": "#285a46", "scrub": "#38684b", "garden": "#457459",
+    "park": "#4e6860", "sand": "#958662", "water": "#316f98", "wetland": "#34777a",
+    "pitch": "#438375", "track": "#b65d4f", "acrylic": "#466b99", "artificial_turf": "#469359",
+}
+
+
+def polygon_path(surface):
+    return " ".join("M " + " ".join(f"{x},{y}" for x, y in ring) + " Z"
+                    for ring in [surface.footprint, *surface.holes])
+
+
 def render_players_map(world: WorldMap, markers, paths=()) -> str:
     svg = ET.Element("svg", {"xmlns": "http://www.w3.org/2000/svg", "class": "street-map",
                              "role": "img", "aria-label": "道路、建筑、物品与玩家位置的 XY 俯视图"})
     # World +Y points up on the map.
     layer = ET.SubElement(svg, "g", transform="scale(1 -1)")
-    roads = ET.SubElement(layer, "g", {"class": "roads"})
-    centers = ET.SubElement(layer, "g", {"class": "centerlines", "pointer-events": "none"})
     points = [position[:2] for _, position in markers]
+    if world.default_ground in GROUND_COLORS:
+        svg.set("style", f"background: {GROUND_COLORS[world.default_ground]}")
+    if world.ground_surfaces:
+        ground = ET.SubElement(layer, "g", {"class": "ground-surfaces", "fill-rule": "evenodd"})
+        for surface in world.ground_surfaces:
+            color = GROUND_COLORS.get(surface.material) or GROUND_COLORS.get(surface.type, "#586562")
+            shape = ET.SubElement(ground, "path", d=polygon_path(surface), fill=color)
+            title = surface.label
+            if surface.description:
+                title += f" · {surface.description}"
+            ET.SubElement(shape, "title").text = title
+            points.extend(surface.footprint)
+    if world.sites:
+        sites = ET.SubElement(layer, "g", {"class": "sites", "fill": "none", "stroke": "#f0d18c",
+                                         "stroke-width": "1.5", "stroke-dasharray": "6 4"})
+        for site in world.sites:
+            shape = ET.SubElement(sites, "path", d=polygon_path(site))
+            ET.SubElement(shape, "title").text = f"{site.label} · 用地约 {site.area:,.0f} m²"
+            # A campus can extend far beyond the imported streets. Keep the street view framed.
+            if not world.roads and not world.all_buildings:
+                points.extend(site.footprint)
+    roads = ET.SubElement(layer, "g", {"class": "roads"})
+    if world.round_road_caps:
+        roads.set("stroke-linecap", "round")
+    centers = ET.SubElement(layer, "g", {"class": "centerlines", "pointer-events": "none"})
     for road in world.roads:
         x1, y1, _ = road.start
         x2, y2, _ = road.end
@@ -152,6 +213,7 @@ def render_players_map(world: WorldMap, markers, paths=()) -> str:
 
 def bearer_identity(key: UUID) -> str:
     """Derive a public avatar ID without exposing the private Play credential."""
+    # Keep the original UUID namespace so existing players retain their wallet identities.
     return str(uuid5(NAMESPACE_URL, f"emuvista:e20:join:{key}"))
 
 
@@ -159,6 +221,7 @@ class AgentGame:
     def __init__(self, map_path, roster, *, payment=None, actions=None):
         self.world, self.default_spawn = load_game(map_path, actions)
         self.world.player = None
+        self.scene = scene_map(self.world)
         self.players = {}
         self.session = str(uuid4())
         self.appearances = {}
@@ -189,7 +252,7 @@ class AgentGame:
             if self.shop:
                 building = self.world.building(self.shop["building"])
                 self.shop_floor = building.get_room("sales_floor")
-                self.shop_items = {i.id: i for i in self.shop_floor.items if i.price_minor is not None}
+                self.shop_register = self.shop_floor.get_item("checkout")
                 self.shop_products = {}
                 self.delivered_orders = set()
             else:
@@ -217,7 +280,8 @@ class AgentGame:
                   if self.default_spawn.in_virtual_room(self.world) else self.default_spawn.position)
         if available(origin):
             return origin
-        for road in self.world.roads:
+        # A campus spawn may be far from the first road in the source data.
+        for road in sorted(self.world.roads, key=lambda road: road.id != self.default_spawn.location_id):
             length = dist(road.start, road.end)
             # Walk outwards from the midpoint along the actual 3-D centerline.
             for step in range(1, int(length / 4) + 1):
@@ -285,8 +349,10 @@ class AgentGame:
         if seat:
             state["seated_on"] = {"id": seat.id, "name": seat.name}
         if player.room_id is not None:
+            room = player.current_room(self.world)
+            building = self.world.building(player.location_id)
             state.update(building_id=player.location_id, room_id=player.room_id,
-                         room_kind=player.current_room(self.world).kind)
+                         building_name=building.name, room_name=room.name, room_kind=room.kind)
         return state
 
     def avatars(self, *, include_speech=False):
@@ -301,7 +367,7 @@ class AgentGame:
                 elif include_speech and (speech := player.bubble()):
                     entry["speech"] = speech
                 agents.append(entry)
-            return {"session": self.session, "ue_commands": False, "walk_commands": False, "agents": agents}
+            return {"session": self.session, "agents": agents}
 
     def execute_here(self, identity, command):
         player = self.players[identity]
@@ -329,7 +395,10 @@ class AgentGame:
                 player = self.players.get(identity)
                 if player:
                     player.advance(self.world, monotonic())
-                entering = action == "enter" and arguments[:1] == [self.shop["building"]]
+                entering = False
+                if action == "enter":
+                    destination = Player.resolve_entry(arguments, self.world)
+                    entering = not isinstance(destination, ActionResult) and destination[1] is self.shop_floor
                 if not entering and not (action in ("look", "inspect", "get") and player
                                          and player.current_room(self.world) is self.shop_floor):
                     return
@@ -343,23 +412,29 @@ class AgentGame:
         with self.lock:
             self.shop_products.clear()
             for product in products:
-                item = self.shop_items.get(product.get("item"))
-                if item is None or product["currency"] != "USD":
+                code = product.get("item")
+                listing = self.shop_register.catalog.get(code)
+                if listing is None or product["currency"] != "USD":
                     continue
-                self.shop_products[item.id] = product["id"]
-                previous = item.offer
-                item.price_minor = product["priceMinor"]
-                item.stock = product["stock"]
-                if previous != item.offer:
-                    for fixture in self.shop_floor.items:
-                        if fixture.price_minor is None and fixture.description:
-                            fixture.description = fixture.description.replace(previous, item.offer)
-            for item in self.shop_items.values():
-                if item.id not in self.shop_products:
-                    item.stock = 0
+                self.shop_products[code] = product["id"]
+                listing.price_minor = product["priceMinor"]
+                listing.stock = product["stock"]
+            for code, listing in self.shop_register.catalog.items():
+                if code not in self.shop_products:
+                    listing.stock = 0
 
     def buy(self, identity, code, budget_minor, checkout_walk_id=None):
         player = self.players[identity]
+        room = player.current_room(self.world)
+        register = next((item for item in room.items if isinstance(item, CashRegister)), None) if room else None
+        if register:
+            target = " ".join(code.split())
+            names = register.product_names()
+            if target in names:
+                code = names[target]
+            elif any(" ".join(entry.name.split()) == target for entry in register.catalog.values()):
+                return {"action_status": "denied", "result": "有多种同名商品，请按 look 列出的完整名称购买。",
+                        **self.player_state(player)}
         # Only resume the same product and walk. A cancelled or superseded
         # approach must never start another walk or issue a payment quote.
         if checkout_walk_id is not None and (
@@ -372,14 +447,12 @@ class AgentGame:
             return {"action_status": "denied", "result": "正在步行，请到达后再购买，或用 stop 原地停下。",
                     **self.player_state(player)}
         self.checkout_walks.pop(identity, None)
-        room = player.current_room(self.world)
         if self.shop and room is not self.shop_floor:
             return {"action_status": "denied", "result": "到店购买请先进入超市营业厅。网购请使用 Shop 工具。",
                     **self.player_state(player)}
-        register = next((item for item in room.items if isinstance(item, CashRegister)), None) if room else None
         if not register:
             return {"action_status": "denied", "result": "请先进入有收银台的商店。", **self.player_state(player)}
-        if not any(i.price_minor is not None and i.matches(code) for i in room.items):
+        if code not in register.catalog:
             return {"action_status": "denied", "result": "当前房间没有该商品。用 look 查看商品和价格。",
                     **self.player_state(player)}
         if checkout_walk_id is None and not player.can_reach(register, room):
@@ -397,7 +470,7 @@ class AgentGame:
         identity, order, items = payload["buyer"], payload["order"], payload["items"]
         if (identity not in self.wallets or type(order) is not int or order <= 0
                 or not isinstance(items, dict) or not items or payload["currency"] != "USD"
-                or any(code not in self.shop_items or type(qty) is not int or qty < 1
+                or any(code not in self.shop_register.catalog or type(qty) is not int or qty < 1
                        for code, qty in items.items())):
             raise ValueError
         with self.lock:
@@ -405,13 +478,13 @@ class AgentGame:
                 return
             player = self._ensure_player(identity)
             for code, qty in items.items():
-                item = self.shop_items[code]
                 key = identity, code
                 pending = self.pending.get(key)
                 if pending and pending.transfer_id == payload.get("requestId"):
                     del self.pending[key]
                 for index in range(qty):
-                    Purchase(item, f"shop_{order}_{code}_{index}").deliver(player, reduce_stock=False)
+                    unit = Purchase(self.shop_register, code, f"shop_{order}_{code}_{index}")
+                    unit.deliver(player, reduce_stock=False)
             self.delivered_orders.add(order)
 
     def confirm_purchase(self, identity, product, transfer_id):
@@ -450,7 +523,7 @@ class AgentGame:
     def snapshot(self):
         with self.lock:
             self.advance_walks()
-            agents = [{"id": identity, "name": p.name, **self.player_state(p),
+            agents = [{"id": identity, "name": p.name, **self.player_state(p), **play_location(self.world, p),
                        "inventory": [item.name for item in p.inventory]} for identity, p in self.players.items()]
             markers = [(p.name, p.position) for p in self.players.values()]
             paths = [p.remaining_path() for p in self.players.values() if p.walking]
@@ -458,26 +531,22 @@ class AgentGame:
                     "map": render_players_map(self.world, markers, paths)}
 
 
-def state_handler(game, *, speech_key=None):
-    class State(ResponseHandler):
-        def do_POST(self):
-            self.send_error(404)
-
+def sim_handler(game, *, speech_key=None):
+    class Sim(ResponseHandler):
         def do_GET(self):
-            if self.path == "/api/agents":
+            if self.path == "/health":
+                self.respond_json({"service": "EmuVistaSim", "session": game.session})
+            elif self.path == "/api/agents":
                 authorized = bool(speech_key) and secrets.compare_digest(
                     self.headers.get("Authorization", "").encode(), b"Bearer " + speech_key.encode())
                 self.respond_json(game.avatars(include_speech=authorized))
-            elif self.path == "/api/state":
+            elif self.path == "/api/map":
+                self.respond_json(game.scene)
+            elif self.path in ("/api/world", "/api/state"):
                 self.respond_json(game.snapshot())
             else:
                 self.send_error(404)
 
-    return State
-
-
-def command_handler(game):
-    class Commands(ResponseHandler):
         def do_POST(self):
             if self.path == "/join":
                 try:
@@ -559,7 +628,39 @@ def command_handler(game):
                 return
             self.respond_json(result)
 
-    return Commands
+    return Sim
+
+
+@contextmanager
+def play_socket(path, handler):
+    """Serve the same API to host Play without publishing a Docker TCP port."""
+    if path is None:
+        yield
+        return
+
+    from socketserver import ThreadingUnixStreamServer
+
+    class PlayServer(ThreadingUnixStreamServer):
+        daemon_threads = True
+
+        def get_request(self):
+            # Unix peers have no resident IP. They must authenticate with a bearer key.
+            connection, _ = super().get_request()
+            return connection, ("play", 0)
+
+    if path.is_socket():
+        path.unlink()
+    with PlayServer(str(path), handler) as server:
+        # The bind directory is private to the host user. Container root owns the socket.
+        path.chmod(0o666)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            server.shutdown()
+            thread.join()
+            path.unlink(missing_ok=True)
 
 
 def main():
@@ -568,25 +669,21 @@ def main():
     parser.add_argument("--actions", type=Path, default=os.getenv("EMUVISTA_ACTIONS"), help="Trusted Python file defining setup(world)")
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8088)
-    parser.add_argument("--agents", type=Path, required=True, help="多人模式的 Agent 名册，包含 id、name 和 address")
-    parser.add_argument("--state-port", "--observer-port", type=int, default=8090)
-    parser.add_argument("--speech-key-file", type=Path, default=os.getenv("E20_SPEECH_KEY_FILE"),
+    parser.add_argument("--agents", type=Path, help="可选的预设居民名册，省略时仅允许持有密钥的玩家加入")
+    parser.add_argument("--play-socket", type=Path, default=os.getenv("EMUVISTA_PLAY_SOCKET"),
+                        help="Optional private Unix socket for host Play")
+    parser.add_argument("--speech-key-file", type=Path, default=os.getenv("EMUVISTA_SPEECH_KEY_FILE") or os.getenv("E20_SPEECH_KEY_FILE"),
                         help="Optional read-only key for avatar speech bubbles")
     args = parser.parse_args()
     speech_key = args.speech_key_file.read_text().strip() if args.speech_key_file else None
-    payment_file = os.getenv("E20_PAYMENT_FILE")
+    payment_file = os.getenv("EMUVISTA_PAYMENT_FILE") or os.getenv("E20_PAYMENT_FILE")
     payment = json.loads(Path(payment_file).read_text()) if payment_file else None
-    game = AgentGame(args.map, json.loads(args.agents.read_text()), payment=payment, actions=args.actions)
-    with ThreadingHTTPServer((args.bind, args.port), command_handler(game)) as commands, \
-         ThreadingHTTPServer((args.bind, args.state_port), state_handler(game, speech_key=speech_key)) as state:
-        thread = Thread(target=commands.serve_forever, daemon=True)
-        thread.start()
-        try:
-            print(f"游戏状态接口：http://{args.bind}:{state.server_port}/api/state", flush=True)
-            state.serve_forever()
-        finally:
-            commands.shutdown()
-            thread.join()
+    roster = json.loads(args.agents.read_text()) if args.agents else []
+    game = AgentGame(args.map, roster, payment=payment, actions=args.actions)
+    handler = sim_handler(game, speech_key=speech_key)
+    with ThreadingHTTPServer((args.bind, args.port), handler) as server, play_socket(args.play_socket, handler):
+        print(f"EmuVistaSim：http://{args.bind}:{server.server_port}/api/world", flush=True)
+        server.serve_forever()
 
 
 if __name__ == "__main__":

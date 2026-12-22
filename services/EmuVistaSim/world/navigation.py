@@ -49,7 +49,7 @@ def obstacles(buildings, items):
             for room in rooms:
                 yield from room_obstacles(room)
         elif outline := building.outline_xy():
-            # E20 facades are rectangular. For other shapes use a conservative bounding box.
+            # E40 facades are rectangular. For other shapes use a conservative bounding box.
             xs, ys = zip(*outline)
             yield min(xs) - CLEARANCE, min(ys) - CLEARANCE, max(xs) + CLEARANCE, max(ys) + CLEARANCE
     for item in items:

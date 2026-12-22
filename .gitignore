@@ -219,6 +219,9 @@ __marimo__/
 
 output/
 
+/experiments/E40_emuvistasim/
+/experiments/E41_yuquan/
+
 .agentseed*
 
 /social_platforms.md

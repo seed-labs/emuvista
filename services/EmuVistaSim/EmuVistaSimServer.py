@@ -18,7 +18,9 @@ class EmuVistaSimServer(Server):
         self._actions = None
         self._entry = "server.py"
         self._residents = []
-        self._state_port = None
+        self._resident_hosts = []
+        self._host_port = None
+        self._play = False
         self._speech_key = None
         self._hostname = None
         self._payment = None
@@ -26,6 +28,11 @@ class EmuVistaSimServer(Server):
     def setResidents(self, residents):
         """Set the roster of residents identified by their emulator network address."""
         self._residents = [dict(resident) for resident in residents]
+        return self
+
+    def addResidentHost(self, resident, host):
+        """SEED assigns the host's interface address during rendering."""
+        self._resident_hosts.append((dict(resident), host))
         return self
 
     def setMap(self, path, *, mount=False):
@@ -55,10 +62,15 @@ class EmuVistaSimServer(Server):
                 return self
         raise ValueError(f'Missing server.py or example/play.py in {world}')
 
-    def enableHostAccess(self, port=8090):
+    def enableHostAccess(self, port=8088):
         if type(port) is not int or not 1 <= port <= 65535:
-            raise ValueError('State port must be between 1 and 65535')
-        self._state_port = port
+            raise ValueError('Host port must be between 1 and 65535')
+        self._host_port = port
+        return self
+
+    def enablePlay(self):
+        """Connect host Play through a private bind mount in the deployment."""
+        self._play = True
         return self
 
     def enableSpeechOverlay(self):
@@ -105,7 +117,9 @@ class EmuVistaSimServer(Server):
 
     def install(self, node):
         node.addSoftware('python3')
-        node.setFile('/etc/game-agents.json', json.dumps(self._residents))
+        residents = [{**person, 'address': str(host.getInterfaces()[0].getAddress())}
+                     for person, host in self._resident_hosts]
+        node.setFile('/etc/game-agents.json', json.dumps(residents + self._residents))
         if self._world_dir is None:
             world = HERE / 'world'
             if self._map is None:
@@ -123,17 +137,20 @@ class EmuVistaSimServer(Server):
         else:
             node.addSharedFolder('/opt/world', str(self._world_dir), read_only=True,
                                  bind={'create_host_path': False})
-        if self._state_port is not None:
-            node.addPortForwarding(f'127.0.0.1:{self._state_port}', 8090)
+        if self._host_port is not None:
+            node.addPortForwarding(f'127.0.0.1:{self._host_port}', 8088)
         env = ''
+        if self._play:
+            node.addSharedFolder('/run/emuvistasim', './sim', bind={'create_host_path': False})
+            env += 'EMUVISTA_PLAY_SOCKET=/run/emuvistasim/api.sock '
         if self._payment:
             node.setFile('/etc/game-payment.json', json.dumps(self._payment))
             node.addBuildCommandAtEnd('chmod 600 /etc/game-payment.json')
-            env += 'E20_PAYMENT_FILE=/etc/game-payment.json '
+            env += 'EMUVISTA_PAYMENT_FILE=/etc/game-payment.json '
         if self._speech_key is not None:
-            node.setFile('/etc/e20-speech.key', self._speech_key)
-            node.addBuildCommandAtEnd('chmod 600 /etc/e20-speech.key')
-            env += 'E20_SPEECH_KEY_FILE=/etc/e20-speech.key '
+            node.setFile('/etc/game-speech.key', self._speech_key)
+            node.addBuildCommandAtEnd('chmod 600 /etc/game-speech.key')
+            env += 'EMUVISTA_SPEECH_KEY_FILE=/etc/game-speech.key '
         if self._actions:
             if self._world_dir is not None:
                 raise ValueError('setActions() requires the built-in server')
@@ -141,4 +158,4 @@ class EmuVistaSimServer(Server):
             env += 'EMUVISTA_ACTIONS=/opt/world/experiment_actions.py '
         node.appendStartCommand(env + f'python3 -B -u /opt/world/{self._entry} --bind 0.0.0.0 '
                                 '--agents /etc/game-agents.json > /var/log/emuvistasim.log 2>&1', fork=True)
-        node.addDockerCommand('HEALTHCHECK CMD curl -fsS http://127.0.0.1:8090/api/state >/dev/null || exit 1')
+        node.addDockerCommand('HEALTHCHECK CMD curl -fsS http://127.0.0.1:8088/health >/dev/null || exit 1')
