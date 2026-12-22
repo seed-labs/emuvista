@@ -1,0 +1,12 @@
+<script>
+/* Use the native Company button. A second visit (including sign-out or a
+   failed login) must leave the native form available and never start a loop. */
+document.addEventListener('DOMContentLoaded', () => {
+    if (new URLSearchParams(location.search).has('direct') || location.hash) return;
+    const company = document.querySelector('a.btn-login-option[href^="http://sso.alipay.com/realms/company/"]')
+        || document.querySelector('.social_login_form .login-social-button');
+    if (!company || sessionStorage.getItem('company-sign-in')) return;
+    sessionStorage.setItem('company-sign-in', 'started');
+    company.click();
+}, {once: true});
+</script>

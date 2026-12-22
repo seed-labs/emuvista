@@ -2,7 +2,6 @@
 """Run five autonomous residents inside the shared H99 virtual world."""
 
 import argparse
-import base64
 import json
 import os
 from pathlib import Path
@@ -54,11 +53,6 @@ def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.
     people = json.loads(Path(path).read_text())['people']
     for person in people:
         person['email'] = person['accounts']['email']['email']
-    if 'chat' in systems:
-        chat_usernames = {person['id']: base64.b32encode(UUID(person['id']).bytes).decode().rstrip('=').lower()
-                          for person in people}
-        chat_contacts = [{'name': person['name'], 'email': person['email'],
-                          'username': chat_usernames[person['id']]} for person in people]
     if 'social' in systems:
         social_accounts = social_usernames(people)
         social_contacts = [{'name': person['name'], 'account': '@' + social_accounts[person['id']]}
@@ -76,14 +70,13 @@ def createpeople(systems, path=HERE / 'people.json', market_path=HERE / 'market.
         if 'email' in systems:
             person['knowledge']['emails'] = [other['email'] for other in people]
         if 'cloud' in systems:
-            enabled['cloud'] = {'cloud': {'username': person['id'], 'password': 'CloudDemoPass123!'}}
-            person['knowledge']['cloudUsernames'] = {other['name']: other['id'] for other in people}
+            enabled['cloud'] = {'cloud': accounts['cloud']}
         if 'stock' in systems:
             enabled['stock'] = {'password': 'StockDemoPass123!'}
+        known_chat_users = person.pop('knownChatUsernames', [])
         if 'chat' in systems:
-            enabled['chat'] = {'username': chat_usernames[person['id']],
-                               'password': 'ChatDemoPass123!', 'name': person['name']}
-            person['knowledge']['chatContacts'] = chat_contacts
+            enabled['chat'] = {**accounts['chat'], 'name': person['name']}
+            person['knowledge']['knownChatUsernames'] = known_chat_users
         if 'social' in systems:
             enabled['social'] = {'username': social_accounts[person['id']]}
             person['knowledge']['socialContacts'] = social_contacts
@@ -120,9 +113,9 @@ def initialize_accounts(people, systems, *, runtime=HERE / '.runtime', experimen
             })
         if 'shop' in accounts:
             shop = {'id': person['id'], 'name': person['name'], 'email': person['email'],
-                    'password': accounts['shop']['password'],
-                    'wallet': systems['payment'].getInitialAccountId(wallet['group'], person['email'])}
+                    'password': accounts['shop']['password']}
             if person['possessions'].get('shop'):
+                shop['wallet'] = systems['payment'].getInitialAccountId(wallet['group'], person['email'])
                 shop['store'] = person['possessions']['shop']
                 person['possessions']['shop'] = {'name': shop['store']['name']}
             systems['shop'].addUser(shop)
@@ -156,8 +149,6 @@ def prepare_tools(systems, framework, personas=None):
     world = ToolPackage('world', HERE / 'tools/world')
     tools = [world]
     if framework == 'langchain':
-        if 'payment' not in systems or not {'south-bank', 'north-bank'}.intersection(systems):
-            world.manifest = [tool for tool in world.manifest if tool['name'] != 'world.link_card']
         tools.extend([
             ToolPackage('network', ROOT / 'services/AgentService/tools/network'),
             ToolPackage('life', HERE / 'tools/life'),
@@ -196,6 +187,8 @@ def main():
     model_settings = {**dotenv_values(HERE / '.env', interpolate=False), **os.environ}
     agents = AgentService(tools=prepare_tools(systems, args.framework, args.personas),
                           model_settings=model_settings)
+    if 'shop' in systems:
+        systems['shop'].connectClock(agents.clock)
     network = emu.getLayer('Base').getAutonomousSystem(AGENT_ASN)
     prefix = f'10.{AGENT_ASN}.0.'
     emu.addBinding(Binding(agents.clock.vnode, action=Action.NEW,

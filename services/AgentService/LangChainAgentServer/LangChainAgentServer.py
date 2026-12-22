@@ -7,7 +7,7 @@ import shlex
 from seedemu.core import Scope, ScopeTier
 
 from ..AgentServer import AgentServer
-from ..AgentTemplates import CONFIG, DATA, LOG, MODEL_API_KEY_OPTION, ROOT, PersonaTemplates
+from ..AgentTemplates import CONFIG, DATA, LOG, MODEL_API_KEY_OPTION, ROOT
 
 
 class LangChainAgentServer(AgentServer):
@@ -17,11 +17,11 @@ class LangChainAgentServer(AgentServer):
     def install(self, node):
         node.setOption(MODEL_API_KEY_OPTION, Scope(ScopeTier.Global))
         config = self._configuration()
+        self._installSoul(node, config)
         self._installToolPackages(node, config)
         directory = Path(__file__).parent
         for path in (directory / 'runtime').glob('*.py'):
             node.importFile(str(path), ROOT + '/emuvista_agent/' + path.name)
-        node.importFile(PersonaTemplates.__file__, ROOT + '/emuvista_agent/resident.py')
 
         environment = {'PYTHONPATH': ROOT, 'PYTHONDONTWRITEBYTECODE': '1',
                        'VIRTUAL_ENV': ROOT + '/venv',
@@ -38,6 +38,7 @@ class LangChainAgentServer(AgentServer):
         command = [ROOT + '/venv/bin/python', '-u', entrypoint]
         config['framework'] = {
             'name': 'langchain',
+            'log_path': LOG,
             'entrypoint': entrypoint,
             'state_directory': DATA,
             'checkpoint': DATA + '/langgraph.sqlite',
@@ -66,12 +67,6 @@ class LangChainAgentServer(AgentServer):
 
     def _installToolPackages(self, node, config):
         """Stage installed service tools and their client libraries."""
-        node.addSoftware('python3 python3-venv ca-certificates')
-        node.addBuildCommand('python3 -m venv ' + ROOT + '/venv')
-        node.addBuildCommand('install -d -m 700 ' + DATA)
-        for path in (Path(__file__).parents[1] / 'tools/clients').glob('*.py'):
-            node.importFile(str(path.resolve()), ROOT + '/emuvista_agent/' + path.name)
-
         # Copy service tools and resolve their Python dependencies together.
         requirements = ['jsonschema>=4.23,<5', *self._python_requirements]
         for name in config['packages']:

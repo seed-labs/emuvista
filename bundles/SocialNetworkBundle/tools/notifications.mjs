@@ -47,7 +47,8 @@ function deliver(data, source, notify, reportError) {
     const message = MESSAGES[notification?.type];
     const handle = notification?.account?.acct;
     if (!message || !handle) return;
-    void notify({source, type: notification.type, text: message('@' + handle), event_id: String(notification.id)})
+    void notify({source, type: notification.type, text: message('@' + handle), person: '@' + handle,
+        event_id: String(notification.id)})
         .catch(reportError);
 }
 

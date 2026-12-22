@@ -324,26 +324,26 @@ h2 {
   background:currentColor;
   border-radius:50%
 }
-.status.running,.status.calling_tool {
+.status.running,.status.act {
   background:#e7f4ec;
   color:#25805b
 }
-.status.waiting,.status.starting,.status.paused,.status.resting,.status.recovering {
+.status.starting,.status.container_paused,.status.resting,.status.recovering,.status.wait {
   background:#faf2e3;
   color:#a57b2a
 }
-.status.completed,.status.success {
+.status.completed,.status.success,.status.deciding,.status.ready {
   background:#eaf2f8;
   color:#527e9f
 }
-.status.failed,.status.error,.status.denied,.status.interrupted {
+.status.failed,.status.error,.status.denied,.status.decision_failed {
   background:#faeae7;
   color:#b85c50
 }
 .agent>.status {
   margin-top:15px
 }
-.current-tool {
+.latest-tool {
   font:10px var(--mono);
   line-height:1.8;
   overflow-wrap:anywhere;
@@ -745,7 +745,7 @@ footer {
   .filters,.panel-heading {
     padding:15px
   }
-  .current-tool {
+  .latest-tool {
     font-size:9px
   }
   .status {
@@ -820,6 +820,11 @@ footer {
 .business-error { color:#a95c4a; font-size:11px; overflow-wrap:anywhere }
 .business-empty { color:var(--muted); font-size:12px; line-height:1.7 }
 .stock-activity { margin-bottom:24px }
+.soul-activity { margin-bottom:24px }
+.soul-activity .table-scroll { max-height:290px }
+.soul-activity tbody tr { cursor:default }
+.soul-inputs,.soul-goal { white-space:normal; min-width:120px; overflow-wrap:anywhere; line-height:1.6 }
+.soul-goal { min-width:190px; font-size:11px }
 .resource-activity { margin-bottom:24px }
 .resource-activity .table-scroll { max-height:260px }
 .resource-totals { display:flex; flex-wrap:wrap; gap:12px 32px; padding:12px 18px }

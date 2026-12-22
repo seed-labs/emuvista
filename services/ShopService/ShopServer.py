@@ -23,6 +23,7 @@ class ShopServer(Server):
         self._payment = None
         self._emails = []
         self._mail = None
+        self._clock = None
         self._secrets = {'database': secrets.token_urlsafe(32), 'merchant': secrets.token_urlsafe(32),
                          'wordpress': secrets.token_urlsafe(32)}
 
@@ -61,6 +62,10 @@ class ShopServer(Server):
         self._emails.append((email, username))
         return self
 
+    def connectClock(self, clock):
+        self._clock = clock
+        return self
+
     def getURL(self):
         return 'http://' + self._hostname
 
@@ -72,7 +77,8 @@ class ShopServer(Server):
                 'returnOrigins': origins, 'notifyURL': self.getURL() + '/wp-json/emuvista/v1/payment-notification'}
 
     def getAgentTools(self):
-        return {'name': 'shop', 'source': Path(__file__).parent / 'tools',
+        return {'name': 'shop', 'source': Path(__file__).parent / 'app',
+                'notifications': {'entrypoint': 'notifications.mjs'},
                 'configuration': {self._name: {'name': 'Town Marketplace', 'url': self.getURL()}}}
 
     def configure(self, node):
@@ -97,12 +103,17 @@ class ShopServer(Server):
         settings = {**self._configuration, 'url': self.getURL(), 'mail': self._mail,
                     'browserOrigins': self.getPaymentRegistration()['returnOrigins'],
                     'databasePassword': self._secrets['database'], 'wordpressKey': self._secrets['wordpress']}
+        if self._clock:
+            settings['clock'] = self._clock.getURL()
         if self._payment:
             payment, group = self._payment
+            group_name, numbers = payment.getMerchantWallets(group)
             settings['payment'] = {**payment.getMerchantConnection(), 'merchant': self._name,
-                                   'secret': self._secrets['merchant'], 'group': group,
+                                   'secret': self._secrets['merchant'], 'group': group, 'groupName': group_name,
                                    'currency': self._configuration['currency']}
             settings['payment']['apiURL'] += '/' + group
+            settings['users'] = [{**user, 'walletNumber': numbers[user['wallet']]} if user.get('wallet') else user
+                                 for user in settings['users']]
         node.setFile('/shop-config/config.json', json.dumps(settings, indent=2) + '\n')
         node.setLabel('org.emuvista.state-path', str(state))
         node.setLabel('org.emuvista.state-persistent', 'true' if self._state else 'false')

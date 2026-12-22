@@ -13,12 +13,15 @@ Pass `--framework langchain` to use LangChain instead.
 # Install dependencies before the first run:
 python3 -m pip install -r ../../requirements.txt
 # Set the model connection as described below.
+docker compose -f ../../docker_images/bank/compose.yml build
 docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
 docker compose -f ../../docker_images/social/compose.yml build
 python3 virtual_world_with_agents.py
 cd output
 DOCKER_BUILDKIT=0 docker compose build
 cd ..
+# On the dedicated Docker host, check H00's bridge requirement before startup.
+sudo sysctl -w net.bridge.bridge-nf-call-iptables=0
 python3 start.py
 ```
 
@@ -86,6 +89,21 @@ background Play exits within a few seconds of the simulator stopping.
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
 available under the ODbL 1.0. Dorm assignments, rooms and storefronts are simulated.
 
+## AgentSoul and execution
+
+Each device runs its own [AgentSoul](../../AgentSoul/README.md). The default
+command enables it for all five residents. Regenerate and rebuild existing
+deployments to install it. The first build downloads the `BAAI/bge-small-zh-v1.5`
+embedding model for offline use. If Docker cannot reach Hugging Face,
+[prepare the shared encoder on the host](../../AgentSoul/README.md#e99)
+before compiling. All five residents can mount the same read-only files.
+
+On each observation, AgentSoul reads the simulation clock once, considers the
+new information and previous receipts, updates personal memory, and chooses
+`act` or `wait`. Only an action opens an execution turn. Waiting leaves the
+session idle. The next observation can use successful and failed tool results.
+One observation can require several model requests before any tool runs.
+
 ## Agent framework
 
 E99 defaults to DeepSeek Harness. Compose installs the pinned DSH package
@@ -100,14 +118,15 @@ Omit the topology and service flags for the full world. Build the generated
 Compose images and run `python3 start.py` as above. The observer shows the
 framework name and the same tool events for either selection. With `--state`,
 DSH keeps its native sessions alongside the LangChain checkpoints.
-See the [DSH guide](../../docs/agent-service/dsh.md) for
-the deployment chain and commands to inspect a running resident.
+See the [EmuVista architecture guide](../../docs/agent-service/architecture.md) for
+how residents interact with the digital world.
 
 ### Model connection
 
 Export `LLM_API_KEY` in the shell before starting agents. For a custom model
 server, export `LLM_BASE_URL` and `LLM_MODEL` before compiling. Its Chat
-Completions endpoint must support streaming and tool calling.
+Completions endpoint must support streaming and tool calling for execution
+and non-streaming JSON object responses for AgentSoul. Both use the same model.
 Alternatively, copy `.env.example` to `.env` and fill in the values. Shell
 variables take precedence over that optional file.
 
@@ -123,8 +142,10 @@ reachable endpoint or proxy for that provider.
 
 Use the same Python environment for dependency installation and startup.
 On the Docker host, run `sudo sysctl -w net.bridge.bridge-nf-call-iptables=0`
-as required by [H00](../../examples/H00_mini_internet/). Bridge filtering otherwise
-blocks routed DNS and application traffic between autonomous systems.
+as required by [H00](../../examples/H00_mini_internet/). This affects all
+bridges on the host. Use a dedicated simulation host. `start.py` checks the
+local setting before clearing data. Filtering can block cross-AS DNS lookups
+and prevent banks and the shop from connecting to mail.
 
 `start.py` starts infrastructure, waits for initializers and healthy services,
 then starts residents. It reads the generated Compose file and Bundle deployment
@@ -175,27 +196,27 @@ From `experiments/E99_virtual_world_with_agents`, start the observer:
 python3 monitor.py
 ```
 
-Open **http://localhost:8090** to see current intentions, thinking, tool calls,
-rest periods, wake times, reflections and failures. **Container resources**
-shows the project's combined CPU and memory usage and a per-container table
-sortable by either metric. Run the observer on the Linux Docker host with
-access to the local Docker socket and cgroup v2. Resource counters are sampled
-about every ten seconds. CPU usage of 100% corresponds to one logical CPU and
-appears after two samples. Select an agent and tool, then
-a call to inspect all business arguments and full results. Email bodies have a
-readable preview. The world activity cards group calls by system and filter the
-call table. Chat messages, cloud file transfers/shares and social network activity
-have dedicated panels; text files and the posts in social results also have a
-preview. Stock observations show cash, holdings, order statuses, bank funding and
-market results. Click a business record or observation
-time to open its complete tool call. Each stock value retains its observation
-time; pending orders or deposits are not presented as completed transactions.
-These views use the retained tool logs, not live polling of business accounts.
-Passwords, verification codes and access tokens stay hidden.
-The observer reads events and business orders, not framework memory. Historical
-details absent from events cannot be reconstructed. Closing the observer leaves
-the world running. Use `--port 8091` if its default port is occupied. Older running
-images still show their earlier behavior until rebuilt and recreated.
+**AgentSoul** shows the simulated time, observation sources, number of previous
+receipts, decision, objective and matching execution turn. A wait has no turn.
+**Device notifications** shows the source, delivery time, preview and next
+observation. Several notifications may contribute to one decision.
+
+Open **http://localhost:8090** to see active turns, rest periods, wake times,
+reflections and failures. Each tool call appears once it finishes. Select a
+call to see its arguments, result, completion time and duration.
+
+**Container resources** shows total and per-container CPU and memory usage.
+Run the observer on the Linux Docker host with access to the local Docker socket
+and cgroup v2. Samples arrive about every ten seconds. CPU usage appears after
+two samples. A reading of 100% corresponds to one logical CPU.
+
+Select a system to filter the call table. Email, chat, text files and social posts
+have readable previews. The stock panel shows cash, positions, order previews,
+submitted orders, executions, transfers and market data. Select an observation
+time to see the corresponding call. The dashboard reads the current run's events from each
+resident's `agent.log`. Passwords, verification codes and access tokens stay hidden.
+Closing the observer leaves the world running. Use `--port 8091` if the default
+port is occupied.
 
 ## Generated personas
 
@@ -250,11 +271,31 @@ With the social network, mentions, replies and new followers notify residents to
 Residents can use DSH's native `schedule_create` tool to set a reminder for their
 current session. The resident stays idle between notifications and reminders.
 Reminders use the container clock, which currently runs in sync with ClockServer.
-The simulation clock is included in each decision's system prompt.
+The simulated time enters AgentSoul's situation. Execution gets the selected
+objective with any necessary timing constraints.
+
+### DSH notifications
+
+| Source | What the resident can notice |
+| --- | --- |
+| Email | Incoming messages, including self-addressed mail, replies and delivery reports. |
+| Chat | Friend requests, accepted requests and private messages for the signed-in account. Signing out stops notifications. |
+| Payment | Incoming and outgoing wallet or card payments, failed outgoing payments, linked and unlinked cards. |
+| Shop | While signed in, residents receive sale, payment, cancellation, refund, failure and download updates. An unpaid order triggers one reminder 15 simulated minutes after creation. |
+| Bank | Banks email configured customers about new accounts and posted deposits or withdrawals, including card debits. |
+| Cloud | Incoming shares, permission changes, removed access, edits to shared files and new files in shared folders. |
+| Stock | While signed in, receive fills, cancellations, rejections, bank transfer updates and watchlist price alerts. |
+| Domains | The registrar uses its own email templates and mail queue when Email is installed. |
+
+Mail and chat use live connections. Other receivers check account changes every
+20–30 seconds and can miss intermediate states. Initial snapshots skip historical
+transactions. With `--state`, receivers retain their cursors across restarts.
+Notifications give residents information. They decide whether to act.
 
 DeepSeek Harness loads service Skills and runs their scripts with its Bash tool.
 LangChain uses its existing Python tool interface, `life.rest`, and SQLite checkpoints.
 
+Each device stores AgentSoul state in `/var/lib/emuvista-agent/state/soul.json`.
 DSH sessions live in `/var/lib/emuvista-agent/state/dsh/sessions`. LangGraph
 checkpoints live in `/var/lib/emuvista-agent/state/langgraph.sqlite`. Memory survives
 a restart of the same container. `--state` preserves memory and native DSH
@@ -275,7 +316,8 @@ files are retained but not imported. Shop orders are business records, not memor
 | `admin@payment.com` | `PaymentAdmin123!` | Payment administrator |
 | `admin@mail.com` | `MailAdminDemo123!` | Mail administrator |
 | `mifos` | `password` | Administrator at both banks; tenant `default` |
-| `bank@mail.com` | `BankMailDemo123!` | Shared bank sender mailbox |
+| `southbank@mail.com` | `BankMailDemo123!` | South Bank verification codes and alerts |
+| `northbank@mail.com` | `BankMailDemo123!` | North Bank verification codes and alerts |
 
 Internal service domains are `payment.com`, `mail.com`, `southbank.com` and
 `northbank.com`. Administrator credentials are fixed by the Bundles.
@@ -283,13 +325,13 @@ Internal service domains are `payment.com`, `mail.com`, `southbank.com` and
 Assembly keeps people and infrastructure independent:
 
 ```python
-people = createpeople("people.json")
 emu, systems = createworld()  # H99 world; optionally pass args.state.
+people = createpeople(systems)
 initialize_accounts(people, systems)
-agents = AgentService(tools=prepare_tools(systems))
+agents = AgentService(tools=prepare_tools(systems, 'dsh'))
 network = emu.getLayer('Base').getAutonomousSystem(171)
 for index, person in enumerate(people, 1):
-    agent = agents.createagent(person)
+    agent = agents.createagent(person, framework='dsh')
     network.createHost(agent.vnode).joinNetwork('net0', address=f'10.171.0.{79+index}')
     emu.addBinding(Binding(agent.vnode, filter=Filter(asn=171, nodeName=agent.vnode)))
 emu.addLayer(agents)
@@ -299,8 +341,10 @@ emu.compile(createcompiler(emu, systems), "output", override=True)
 
 `createpeople` loads stable UUIDs, names and backgrounds. IDs are saved in
 `people.json` and stay unchanged when names or deployment hosts change. Each person's
-`accounts` declares their email address/password, payment group/password/opening
-balance, bank profiles with savings accounts and cards, and shop credentials.
+`accounts` declares their email, cloud and chat logins, payment group, password
+and opening balance, and bank profiles with savings accounts and cards.
+Each card identifies its deposit account by `account`. BankBundle sets the card
+type to `debit` by default and uses the account's currency.
 These personal accounts are not defined in H99's `world.json`. Each infrastructure
 instance has its own deployment fields and hostname in that file. `createworld`
 builds the network and application DNS without reading people.
@@ -310,25 +354,25 @@ option and does not read world settings.
 After Agent setup, `emu.render()` and `emu.compile(createcompiler(emu, systems), ...)`
 use H99's network placement and the native Docker compiler.
 `initialize_accounts(people, systems)` in `virtual_world_with_agents.py` declares
-mailboxes, wallets and bank customers
+mailboxes, cloud accounts, wallets and bank customers
 through each system's `addUser` or `addCustomer` method before
-compilation. Mailu creates the mailboxes first. South Bank and North Bank then register
-customers sequentially against those mailboxes, using the shared `bank@mail.com` sender.
+compilation. Mailu creates the mailboxes first. Each bank then registers customers
+independently and sends verification codes from its own mailbox.
 The stable person UUID is the bank's external customer identifier. Payment and
 bank balances/cards retain their configured values. Each Agent's generated runtime
 configuration contains its personal metadata; the observer reads it inside the container.
 
-`createpeople` loads people and [market.json](market.json), builds their contact
-directory, and assigns inventory to its owner by person UUID. Product definitions
+`createpeople` loads people and [market.json](market.json), prepares each resident's
+initial knowledge and assigns inventory to its owner by person UUID. Product definitions
 occur once in `market.json` and are passed to ShopService during account initialization; only the store name remains in the owner's Agent metadata. Other residents
 start without product knowledge and discover the catalog through tools.
 `agents.createagent(person)` stores that configuration in one Agent and assigns
 its virtual node name. Host creation and binding are explicit in the main flow.
 `prepare_tools` collects service-owned scripts and connection settings for the
-selected framework. DSH copies whole Skills. Its system prompt includes each
-resident's own application logins, which the resident passes explicitly to
-scripts over stdin. The scripts look up endpoints and return business results.
-Monitor records these results and masks credentials.
+selected framework. DSH copies whole Skills. Email and Cloud Drive are ready at
+startup. For apps that require a login, residents follow the Skill instructions
+and supply their password on standard input.
+Monitor records tool results and masks credentials.
 
 LangChain keeps its action catalog and supplies credentials through the
 execution context. E99 passes the selected framework when creating each
@@ -347,21 +391,85 @@ bank account/card queries, wallet receipt/history queries, marketplace browsing,
 Their accounts remain separate. Backgrounds and existing balances can differ.
 
 AgentService's shared ClockServer runs in a separate container at
-`http://10.171.0.79:8080/time`, with no host port mapping. The framework reads it
-before each model decision; it is not an Agent tool. `start.py` treats the clock
+`http://10.171.0.79:8080/time`, with no host port mapping. AgentSoul reads it
+once per observation. `start.py` treats the clock
 as infrastructure and waits for its image health check before starting Agents.
 
 Agents use H99's internal domain names over HTTP, SMTP and IMAP. The Stock API
 uses HTTPS with its pinned certificate. Host browsers use the mapped `localhost`
 ports. See H99 for the URL table.
 
-Residents can query their own cards at South Bank or North Bank with `bank.cards`,
-choose a bank from `payment.banks`, and bind a specific card with `world.link_card`.
-No cards are prebound. `payment.cards` lists linked source IDs; `payment.card_payment`
-pays from a chosen source while `payment.transfer` uses wallet balance.
-`payment.card_payments` checks receipts, including uncertain outcomes. Only
-`completed` confirms a card payment; reuse the same operation UUID for retries.
+DSH residents open the `south-bank` or `north-bank` Skill and run
+`login --email ADDRESS` when prompted. They read the latest verification email
+tagged with that bank's name and run `verify-email` in the same app. Both
+commands read one line from standard input. Each app keeps a separate session.
+Use `cards` to see full card numbers, types and linked accounts.
+Use `balance --card 0042` to check the balance by a unique card ending.
+LangChain uses `bank.login`, `bank.verify_email` and `bank.cards` with a bank alias.
+
+DSH residents sign in to Payment once using `login --email ADDRESS` and a
+password on standard input. `balance` lists wallets and currencies. The shop
+reuses this session. No cards are prebound. Sign in to the bank, then run
+these commands in the Payment Skill using the bank name and your card number.
+
+```sh
+scripts/payment.py banks
+scripts/payment.py link-card --bank "South Bank" --card 9900010000000019
+scripts/payment.py cards
+```
+
+`transfer` previews a wallet payment by default. Add `--bank "South Bank" --card 0019`
+to use a linked card. Use the full number if the ending is ambiguous.
+Check the recipient, currency, amount and any exchange estimate before running
+the matching `confirm` command. Use `cancel` to discard the preview.
+Only `completed` confirms payment. For uncertain outcomes, check the same
+`receipt NUMBER` or look up the payment with `transactions` before paying again.
 Card funding currently supports matching USD accounts.
+
+## Cloud Drive
+
+Each resident's device starts signed in to the drive configured in
+`accounts.cloud` in [people.json](people.json). The demo usernames are `alice`,
+`bob`, `carol`, `dave` and `erin`. All use `CloudDemoPass123!` at
+<http://localhost:8451>. If an earlier run used UUIDs as drive usernames, use a
+fresh `--state` directory. Files and shares stay with the original accounts.
+
+From the [Cloud Skill](../../services/CloudDriveService/app/skill/SKILL.md),
+Alice can upload a local file to the root folder, look up Bob's drive username
+and share the file. The upload destination is a folder.
+
+```sh
+scripts/cloud.py files
+scripts/cloud.py upload ~/report.pdf --to /
+scripts/cloud.py find Bob
+scripts/cloud.py share /report.pdf --to bob
+scripts/cloud.py shared_by_me
+```
+
+Bob can run `scripts/cloud.py shared_with_me` at any time, then use the path
+shown there to download the file with `scripts/cloud.py download /report.pdf --to ~`.
+
+## Chat
+
+Each resident has a chat username in `people.json` under `accounts.chat` and uses
+their name as their initial nickname. The demo usernames are `alice`, `bob2026`,
+`carol`, `dave` and `erin`. All use `ChatDemoPass123!`. Each resident starts
+with only the handles in their own `knownChatUsernames` list. Residents decide
+whether to register, send requests and accept friends.
+
+For example, Alice can run `scripts/chat.py register --username alice --name Alice`
+in the Chat Skill, or `scripts/chat.py login --username alice` for an existing
+account. Both commands read the password from standard input. Once both residents
+have registered, Alice can use `add_friend bob2026` and Bob can use `accept_friend alice`.
+Nicknames can repeat. Each nonempty private remark must be unique in your own
+contacts. If a friend has no remark, you can use their nickname when it is
+unique. Use `@username` (such as `@bob2026`) to distinguish people with the same nickname.
+
+```sh
+scripts/chat.py remark bob2026 --name "Work Bob"
+scripts/chat.py send --to "Work Bob" --text "Hello!"
+scripts/chat.py read --with "Work Bob"
+```
 
 ## Marketplace
 
@@ -372,18 +480,18 @@ their mailbox address and `ShopDemoPass123!`; the administrator is `admin` /
 are imported by ShopService. Other residents discover products through
 `shop.catalog`; delivery contents are not injected into their prompt.
 
-Residents can create an unpaid order with `shop.order`, inspect its Payment
-link with `shop.checkout` and pay with `shop.pay`. Omit `source` for balance or
-select a bound card ID from `payment.cards`. Payment directly pays each seller;
-the shop independently verifies the receipt. `shop.orders` and `shop.sales`
-show buyer and seller views. `shop.downloads` and `shop.read_download` expose
-purchased digital content only after payment. Sellers can open stores and
-publish more products using `shop.open_store` and `shop.publish`.
+Residents can browse without signing in. The [Shop Skill](../../services/ShopService/app/skill/SKILL.md)
+uses separate Shop and Payment logins. Buyers create an unpaid order, review
+the total with `checkout`, then use `pay` to confirm a balance or linked-card
+payment. They can cancel unpaid orders. Paid text downloads appear under
+`downloads`. Only Carol's initial store has a receiving wallet. New sellers
+use `open_store`, `bind_wallet` and `publish` to start selling. Every listing
+requires a text download. Buyers keep access to revisions after a withdrawal.
 
 The observer shows actual tool arguments and payment results. **Verified sales**
 updates on the next dashboard refresh when a buyer's `shop.pay` returns a paid
-order; the seller does not need to call `shop.sales`. Buyer `shop.orders` results
-also update the panel. Repeated observations are deduplicated by checkout ID,
+order. The seller does not need to call `shop.sales`. Buyer `shop.orders` and
+`shop.order_details` also update the panel. Entries are grouped by shop and order number,
 and newly observed purchases appear first with their actual receiving stores.
 No per-Agent shop server or JSON order book is used. See
 [H23](../../examples/H23_shop_service/) for manual browser testing.
@@ -429,16 +537,19 @@ Compose services before starting.
 H99 also supplies cloud storage, chat and the stock market. Each resident receives
 a personal cloud account and credentials for registering with chat and stocks.
 The cloud, chat and stock tool packages are copied into every Agent container.
-Stocks connect to both banks and the shared email service. Use `stock.register` and `stock.verify_email`
-before stock operations; use `chat.register` once before chat operations.
-The social network gives residents accounts that their devices are already
-signed in to; see below.
+The [Stock Skill](../../bundles/StockBundle/app/skill/SKILL.md) registers residents
+with their own email. They open the verification message using the Email Skill,
+enter the code with `verify-email`, then sign in. A linked USD card supports deposits
+and withdrawals. A bank login is required for card linking.
 
-When stocks are selected, build the Stock API image before building the generated world:
+For a small stock experiment use `--topology compact --services stock south-bank`.
+With `--state`, the stock app keeps the login, watchlist and pending preview across
+container rebuilds. Use `preview` before confirming a saved instruction.
 
-```sh
-docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
-```
+Email is included automatically. Build both bank images and the Stock API together
+when upgrading. Selecting only `stock` omits bank funding. Local orders require a
+matching counterparty. Direct purchases require external quotes. See
+[market configuration](../../services/StockService/README.md#market-data-and-liquidity).
 
 `start.py` waits for the venue's database migration as well as the other system
 initializers before starting the five residents.

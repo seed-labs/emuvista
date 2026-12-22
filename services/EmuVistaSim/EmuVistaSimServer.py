@@ -97,9 +97,7 @@ class EmuVistaSimServer(Server):
 
     def connectPayment(self, payment, wallets, group='SEED'):
         """Resolve public wallet IDs to the recipient emails used by payment.transfer."""
-        providers = payment.getAgentTools()['configuration']
-        directory = next(iter(providers.values()))['wallets'][group]
-        emails = {account: email for email, account in directory.items()}
+        emails = payment.getInitialAccountEmails(group)
         self._payment = {
             'wallets': wallets, 'emails': {account: emails[account] for account in wallets.values()},
             'purchase_token': secrets.token_urlsafe(32),
@@ -111,7 +109,7 @@ class EmuVistaSimServer(Server):
         if not self._payment or not building or not delivery_key:
             raise ValueError('Shop needs connectPayment(), a building ID and a delivery key')
         self._payment['shop'] = {
-            'building': building, 'key': delivery_key, 'catalog': shop.getURL() + '/wp-json/emuvista/v1/catalog',
+            'building': building, 'key': delivery_key, 'catalog': shop.getURL() + '/wp-json/emuvista/v1/catalog?limit=100',
         }
         return self
 

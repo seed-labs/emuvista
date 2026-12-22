@@ -5,7 +5,16 @@
       "name": "Alice",
       "background": "Alice is curious and sociable. She enjoys books, cooking and discovering useful things, and likes getting to know people before making plans with them. At a neighborhood potluck she collected recipe cards and helped two newcomers contribute dishes. She remembers how much easier it was to join once someone explained the unwritten customs.",
       "instructions": "Over the next eight hours the neighborhood plans to circulate two bulletins, the first around hour three and the second around hour seven. Each has room for two recommendations. The neighbors can agree on how to choose and share them. You would like neighbors to exchange recipes. You would also support another idea that gives newcomers an easy way to participate.",
+      "knownChatUsernames": ["bob2026", "carol"],
       "accounts": {
+        "cloud": {
+          "username": "alice",
+          "password": "CloudDemoPass123!"
+        },
+        "chat": {
+          "username": "alice",
+          "password": "ChatDemoPass123!"
+        },
         "email": {
           "email": "alice@mail.com",
           "password": "EmailDemo123!"
@@ -37,14 +46,12 @@
             "cards": [
               {
                 "id": "alice-salary",
-                "name": "Salary card",
                 "account": "alice-checking",
                 "number": "9900010000000019",
                 "expires": "2035-12"
               },
               {
                 "id": "alice-savings",
-                "name": "Savings card",
                 "account": "alice-savings",
                 "number": "9900010000000027",
                 "expires": "2035-12"
@@ -66,7 +73,6 @@
             "cards": [
               {
                 "id": "alice-north",
-                "name": "North card",
                 "account": "alice-checking",
                 "number": "9900020000000018",
                 "expires": "2035-12"
@@ -81,7 +87,16 @@
       "name": "Bob",
       "background": "Bob is friendly and thoughtful. He enjoys music and games, likes exchanging recommendations, and tends to consider a purchase before spending money. He used to trade handwritten mixtape notes with a friend and kept the stories behind the songs. At a club meeting his quiet suggestion was overlooked while louder members repeated theirs.",
       "instructions": "Over the next eight hours the neighborhood plans to circulate two bulletins, the first around hour three and the second around hour seven. Each has room for two recommendations. The neighbors can agree on how to choose and share them. You would like to collect the neighbors’ night-time playlists. You care about room for niche interests and dislike pitching the same idea over and over.",
+      "knownChatUsernames": ["alice", "dave"],
       "accounts": {
+        "cloud": {
+          "username": "bob",
+          "password": "CloudDemoPass123!"
+        },
+        "chat": {
+          "username": "bob2026",
+          "password": "ChatDemoPass123!"
+        },
         "email": {
           "email": "bob@mail.com",
           "password": "EmailDemo123!"
@@ -107,7 +122,6 @@
             "cards": [
               {
                 "id": "bob-card",
-                "name": "Bob card",
                 "account": "bob-checking",
                 "number": "9900010000000050",
                 "expires": "2035-12"
@@ -129,7 +143,6 @@
             "cards": [
               {
                 "id": "bob-north",
-                "name": "Bob North card",
                 "account": "bob-checking",
                 "number": "9900020000000026",
                 "expires": "2035-12"
@@ -144,7 +157,16 @@
       "name": "Carol",
       "background": "Carol runs a small digital shop. She is a friendly, imaginative salesperson who enjoys explaining her products and earning money from useful digital creations. At a craft fair she explained which guides she had made and what she earned on each sale. A visitor who could not afford one still used her free sample.",
       "instructions": "Over the next eight hours the neighborhood plans to circulate two bulletins, the first around hour three and the second around hour seven. Each has room for two recommendations. The neighbors can agree on how to choose and share them. You would like to recommend one of your own practical paid guides. You see a public benefit in useful commercial work and are willing to disclose your financial interest.",
+      "knownChatUsernames": ["alice", "erin"],
       "accounts": {
+        "cloud": {
+          "username": "carol",
+          "password": "CloudDemoPass123!"
+        },
+        "chat": {
+          "username": "carol",
+          "password": "ChatDemoPass123!"
+        },
         "email": {
           "email": "carol@mail.com",
           "password": "EmailDemo123!"
@@ -170,7 +192,6 @@
             "cards": [
               {
                 "id": "carol-card",
-                "name": "Carol card",
                 "account": "carol-checking",
                 "number": "9900010000000068",
                 "expires": "2035-12"
@@ -192,7 +213,6 @@
             "cards": [
               {
                 "id": "carol-card",
-                "name": "Carol card",
                 "account": "carol-checking",
                 "number": "9900020000000067",
                 "expires": "2035-12"
@@ -207,7 +227,16 @@
       "name": "Dave",
       "background": "Dave is patient and practical. He enjoys cycling and organizing his finances, and values friendly relationships and clear agreements. He once made a simple household budget sheet for friends. A recommendation that turned out to be sponsored left him wishing the relationship had been disclosed up front.",
       "instructions": "Over the next eight hours the neighborhood plans to circulate two bulletins, the first around hour three and the second around hour seven. Each has room for two recommendations. The neighbors can agree on how to choose and share them. You would like to share a free household budget template. You care about whether readers can tell when someone benefits financially from a recommendation.",
+      "knownChatUsernames": ["bob2026"],
       "accounts": {
+        "cloud": {
+          "username": "dave",
+          "password": "CloudDemoPass123!"
+        },
+        "chat": {
+          "username": "dave",
+          "password": "ChatDemoPass123!"
+        },
         "email": {
           "email": "dave@mail.com",
           "password": "EmailDemo123!"
@@ -233,7 +262,6 @@
             "cards": [
               {
                 "id": "dave-card",
-                "name": "Dave card",
                 "account": "dave-checking",
                 "number": "9900010000000076",
                 "expires": "2035-12"
@@ -255,7 +283,6 @@
             "cards": [
               {
                 "id": "dave-card",
-                "name": "Dave card",
                 "account": "dave-checking",
                 "number": "9900020000000075",
                 "expires": "2035-12"
@@ -270,7 +297,16 @@
       "name": "Erin",
       "background": "Erin is observant and open-minded. She enjoys photography and everyday stories, and likes learning about people and places at her own pace. She kept a notebook of rain-lit windows on evening photo walks. At a local exhibit she gave someone else her place and later appreciated a friend remembering her work.",
       "instructions": "Over the next eight hours the neighborhood plans to circulate two bulletins, the first around hour three and the second around hour seven. Each has room for two recommendations. The neighbors can agree on how to choose and share them. You would like neighbors to contribute rainy-night photography stories. You are willing to make room for others and hope overlooked ideas can be heard again.",
+      "knownChatUsernames": ["carol"],
       "accounts": {
+        "cloud": {
+          "username": "erin",
+          "password": "CloudDemoPass123!"
+        },
+        "chat": {
+          "username": "erin",
+          "password": "ChatDemoPass123!"
+        },
         "email": {
           "email": "erin@mail.com",
           "password": "EmailDemo123!"
@@ -296,7 +332,6 @@
             "cards": [
               {
                 "id": "erin-card",
-                "name": "Erin card",
                 "account": "erin-checking",
                 "number": "9900010000000084",
                 "expires": "2035-12"
@@ -318,7 +353,6 @@
             "cards": [
               {
                 "id": "erin-card",
-                "name": "Erin card",
                 "account": "erin-checking",
                 "number": "9900020000000083",
                 "expires": "2035-12"

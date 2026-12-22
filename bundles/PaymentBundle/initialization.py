@@ -133,6 +133,10 @@ def _identifier(kind: str, key: str, code: str) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"emuvista:h20:{code}:{kind}:{key}"))
 
 
+def _account_number(code: str, index: int) -> str:
+    return f'{code}{index:04d}'
+
+
 def _treasury_email(code, admin_email):
     return 'treasury.' + code.lower() + '@' + admin_email.split('@', 1)[1]
 
@@ -151,7 +155,7 @@ def build_bundle(users: list[dict], admin_email: str, group: dict) -> bytes:
     rate = Fraction(Decimal(money['rate']))
     identifier = lambda kind, key: _identifier(kind, key, code)
     total = sum((Decimal(user["balance"]) for user in users), Decimal(0))
-    treasury = code + "0000"
+    treasury = _account_number(code, 0)
     community = [{"id": identifier("community", code), "code": code,
                   "name": group_name, "status": "active", "description": "Payment simulation community",
                   "access": "public", "adminUsers": admin_email,
@@ -193,7 +197,7 @@ def build_bundle(users: list[dict], admin_email: str, group: dict) -> bytes:
 
     account(treasury, "Community treasury", admin_email, -total, total, "public")
     for index, user in enumerate(users, 1):
-        member_code = code + f"{index:04d}"
+        member_code = _account_number(code, index)
         identities.append({"email": user["email"], "name": user["name"], "status": "active",
                            "passwordHash": bcrypt.hashpw(user["password"].encode(), bcrypt.gensalt(rounds=10)).decode(),
                            "language": "en", "createdAt": timestamp, "updatedAt": timestamp})

@@ -213,7 +213,8 @@ def configure_single_sign_on(configuration):
         'redirect_url': '/api/method/frappe.integrations.oauth2_logins.custom/company',
         'client_id': identity['client_id'], 'client_secret': identity['client_secret'],
         'auth_url_data': json.dumps({'response_type': 'code', 'scope': 'openid profile email'}),
-        'user_id_property': 'employee_id', 'sign_ups': 'Deny', 'icon': 'fa fa-building',
+        'user_id_property': 'employee_id', 'sign_ups': 'Deny',
+        'icon': '/assets/frappe/images/frappe-favicon.svg',
     }
     provider = create('Social Login Key', values, 'company')
     provider.update(values)

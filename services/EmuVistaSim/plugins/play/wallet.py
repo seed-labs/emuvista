@@ -27,8 +27,7 @@ def install_play_client(output, player, payment):
     clients.mkdir()
     for path in (ROOT / 'services/AgentService/tools/clients').glob('*.py'):
         shutil.copyfile(path, clients / path.name)
-    shutil.copyfile(ROOT / 'bundles/PaymentBundle/tools/client.py', directory / 'payment_client.py')
-    shutil.copyfile(ROOT / 'services/ShopService/tools/skills/shop/scripts/shop.py', directory / 'shop_client.py')
+    shutil.copyfile(ROOT / 'services/ShopService/app/tools/client.py', directory / 'shop_client.py')
     shutil.copyfile(ROOT / 'services/EmuVistaSim/tools/game/checkout.py', directory / 'checkout.py')
 
 
@@ -64,7 +63,6 @@ class PlayWallet:
             sys.path.pop(0)
 
     def __init__(self, account, ports):
-        import payment_client
         import shop_client
         from checkout import shop_purchase
         from emuvista_agent.http import request
@@ -75,23 +73,33 @@ class PlayWallet:
         email = accounts["email"]["email"]
         wallet = accounts["payment"]
         payment = f"http://127.0.0.1:{ports.get('payment', 8443)}"
-        self.login = partial(payment_client.login, {
-            "email": email, "password": wallet["password"], "account": account["wallet"],
-            "group": wallet["group"], "authURL": payment + "/auth",
-            "accountingURL": payment + "/accounting/" + wallet["group"],
-        })
+        self.wallet = {"account": account["wallet"], "group": wallet["group"],
+                       "accountingURL": payment + "/accounting/" + wallet["group"]}
+        self.auth_url = payment + "/auth"
+        self.credentials = {"grant_type": "password", "client_id": "komunitin-app",
+                            "username": email, "password": wallet["password"],
+                            "scope": "email accounting:read accounting:write"}
         self.request = request
-        self.shop = shop_client
-        self.purchase = shop_purchase
         self.online_quotes = {}
-        self.store = partial(shop_client.shop_request, {"url": f"http://127.0.0.1:{ports.get('shop', 8449)}"},
-                             {"email": email, "password": accounts["shop"]["password"]})
+        provider = {"url": f"http://127.0.0.1:{ports.get('shop', 8449)}"}
+        if hasattr(shop_client, 'Shop'):
+            from checkout import signed_in_shop
+
+            shop = signed_in_shop(shop_client.Shop(provider, self.identity), email, accounts["shop"]["password"])
+            self.store = shop.call
+            self.checkout = lambda quote, session: shop_purchase(quote, self.name, shop, session)
+        else:
+            # Running deployments keep their own copy of the previous Shop and checkout clients.
+            self.store = partial(shop_client.shop_request, provider, {"email": email, **accounts["shop"]})
+            self.checkout = lambda quote, session: shop_purchase(
+                quote, self.name, lambda args: shop_client.order(args, self.store),
+                lambda args: shop_client.pay(args, self.store, lambda: session))
 
     def execute(self, player, command, *, checkout_walk_id=None):
         if player.identity != self.identity:
             raise RuntimeError("游戏角色与钱包不匹配。")
         if command.lower() == "orders":
-            orders = self.shop.orders({}, self.store)["orders"]
+            orders = self.store('/orders?limit=100')["orders"]
             delivered = {order["id"] for order in orders if order.get("delivered")}
             self.online_quotes = {code: quote for code, quote in self.online_quotes.items()
                                   if quote.get("order") not in delivered}
@@ -101,7 +109,9 @@ class PlayWallet:
                 items = "、".join(f"{i['title']} ×{i['quantity']}" for i in order["items"])
                 lines.append(f"#{order['id']} {items} USD {order['amountMinor'] / 100:.2f}（{status}）")
             return {"result": "\n".join(lines) or "暂无订单。"}
-        session = self.login()
+        token = self.request({"url": self.auth_url}, "/token", method="POST", form=True,
+                             body=self.credentials)["access_token"]
+        session = self.wallet, {"Authorization": "Bearer " + token}
         config, headers = session
         account = self.request({"url": config["accountingURL"]}, "/accounts/" + config["account"], headers=headers)
         balance = account["data"]["attributes"]["balance"]
@@ -120,15 +130,11 @@ class PlayWallet:
             return quote
         return self.checkout(quote, session)
 
-    def checkout(self, quote, session):
-        return self.purchase(quote, self.name, lambda args: self.shop.order(args, self.store),
-                             lambda args: self.shop.pay(args, self.store, lambda: session))
-
     def buy_online(self, code, balance, session):
         """Play-only shortcut. Keep the same Shop request ID if checkout is uncertain."""
         quote = self.online_quotes.get(code)
         if quote is None:
-            products = self.shop.catalog({}, self.store)["products"]
+            products = self.store('/catalog?limit=100')["products"]
             product = next((p for p in products if p.get("item") == code and p["currency"] == "USD"), None)
             if product is None or product["stock"] == 0:
                 return {"result": "找不到该商品或已售罄。"}

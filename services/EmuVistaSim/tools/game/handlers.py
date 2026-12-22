@@ -1,8 +1,10 @@
 """Send game commands and pay for purchases through the resident's Payment tools."""
 
+from decimal import Decimal
+
 from emuvista_agent.http import ServiceHTTPError, request
 
-from .client import public_result, quote, send_command
+from .client import buy_from_shop, public_result, quote, send_command
 
 
 def command(arguments, context):
@@ -19,20 +21,21 @@ def command(arguments, context):
 
 def buy(context, game, text):
     if game.get('shop'):
-        required = {'payment.balance', 'payment.banks', 'shop.order', 'shop.pay'}
+        required = {'payment.balance', 'shop.order', 'shop.checkout', 'shop.pay', 'shop.orders'}
     else:
         required = {'payment.balance', 'payment.transfer', 'payment.receipt'}
     if not required.issubset(context.tools.allowed) or not (game.get('shop') or game.get('purchase_token')):
         return {'action_status': 'denied', 'result': '当前居民未启用钱包购物。'}
-    balance = context.tools.invoke('payment.balance', {}, source='buy')
-    result = quote(game, text, balance)
-    if isinstance(result, dict) and result.get('action_status') == 'payment_required':
-        if game.get('shop'):
-            from .checkout import shop_purchase
+    if game.get('shop'):
+        from packages.payment import client as payment_client
+        from packages.shop.client import Shop
 
-            return shop_purchase(result, context.name,
-                                 lambda args: context.tools.invoke('shop.order', args, source='buy'),
-                                 lambda args: context.tools.invoke('shop.pay', args, source='buy'))
+        return buy_from_shop(context.config, game, text, payment_client, Shop)
+    balances = context.tools.invoke('payment.balance', {'currency': 'USD'}, source='buy')['wallets']
+    if len(balances) != 1:
+        return {'action_status': 'denied', 'result': '需要唯一的美元钱包。'}
+    result = quote(game, text, {'balanceMinor': int(Decimal(balances[0]['balance']) * 100)})
+    if isinstance(result, dict) and result.get('action_status') == 'payment_required':
         return pay(context, game, result)
     return result
 

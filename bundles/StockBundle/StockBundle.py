@@ -16,9 +16,15 @@ from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
 
 
-ROLES = ("api", "stock-db", "quantreplay", "quantreplay-db", "quantreplay-liquibase")
-DEFAULT_IMAGES = {"api": "emuvista/stock-api:0.1.0", "stock-db": "postgres:16-alpine"}
-QUANTREPLAY_ROLES = ("quantreplay", "quantreplay-db", "quantreplay-liquibase")
+# Upgrade these AMD64 images together. H24 configures sim.listing.random_orders_enabled
+# after Liquibase runs, before starting the XETRA FIX session.
+QUANTREPLAY_IMAGES = {
+    "quantreplay": "ghcr.io/quod-financial/deploy_marketsim@sha256:e77cbd4bcc34e9247898441db9e97b17168630db92915e453ed639adc1fbca61",
+    "quantreplay-db": "ghcr.io/quod-financial/postgres_marketsim@sha256:776e4761f9bd05c0ac6c3c47300e4c6b295dd9f8bc79eba506c4630fd78cc39e",
+    "quantreplay-liquibase": "ghcr.io/quod-financial/liquibase@sha256:552181dadbdb66600fb0cdb981abc3f1f188f028c206d8acbf9a5b3049db7f09",
+}
+DEFAULT_IMAGES = {"api": "emuvista/stock-api:0.1.0", "stock-db": "postgres:16-alpine", **QUANTREPLAY_IMAGES}
+ROLES = tuple(DEFAULT_IMAGES)
 ROUTED_ROLES = ("api", "stock-db")
 
 
@@ -130,7 +136,7 @@ class StockBundle(ContainerBundle):
         if len(client_id) > 80:
             raise ValueError("generated Bank API client ID is too long")
         callback = f"http://{self._hostname or self._address_for_tools()}:8447/bank-callback"
-        bank.registerAPIClient(client_id, [callback])
+        bank.registerAPIClient(client_id, [callback], allow_payouts=True)
         self._banks[alias] = (bank, client_id, callback)
         return self
 
@@ -178,7 +184,8 @@ class StockBundle(ContainerBundle):
         cert_file, _ = self._ensure_tls_material()
         return {
             "name": "stock",
-            "source": Path(__file__).parent / "tools",
+            "source": Path(__file__).parent / "app",
+            'notifications': {'entrypoint': 'notifications.mjs'},
             "configuration": {
                 self._name: {
                     "name": "Stock Market",
@@ -268,12 +275,6 @@ class StockBundle(ContainerBundle):
             self.setEmailServer(connection['host'], username=connection['username'],
                                 password=connection['password'], port=connection['port'],
                                 sender=connection['username'], starttls=False)
-        missing_images = [role for role in QUANTREPLAY_ROLES if role not in self._images]
-        if missing_images:
-            raise ValueError(
-                "set pinned QuantReplay images before configuring StockBundle: "
-                + ", ".join(missing_images)
-            )
         networks = {
             obj.getFullName(): (scope, obj)
             for (scope, kind, _), obj in self._emulator.getRegistry().getAll().items()
@@ -487,6 +488,8 @@ class StockBundle(ContainerBundle):
             json.dumps(self._market_symbols, separators=(",", ":"))
             if self._market_symbols else "${STOCK_MARKET_SYMBOLS:-}"
         )
+        if "listings" in self._configuration:
+            api_env["STOCK_LISTINGS"] = json.dumps(self._configuration["listings"], separators=(",", ":"))
         set_service(
             "api",
             self._images["api"],

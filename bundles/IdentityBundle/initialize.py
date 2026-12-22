@@ -38,6 +38,42 @@ def profile(person):
                            'manager': [person.get('reportsTo', '')]}}
 
 
+def configure_staff(configuration, token):
+    request('PUT', '/admin/realms/company', {
+        'loginTheme': 'staff', 'ssoSessionIdleTimeout': 1800, 'ssoSessionMaxLifespan': 28800,
+    }, token)
+    for name, title in configuration['staff_apps'].items():
+        client = configuration['clients'][name]
+        realm = '/admin/realms/' + name
+        try:
+            request('GET', realm, token=token)
+        except HTTPError as exc:
+            if exc.code != 404:
+                raise
+            request('POST', '/admin/realms', {
+                'realm': name, 'displayName': title + ' · 仿真系统账号', 'enabled': True,
+                'sslRequired': 'none', 'registrationAllowed': False, 'loginTheme': 'staff',
+                'ssoSessionIdleTimeout': 1800, 'ssoSessionMaxLifespan': 28800,
+            }, token)
+        request('PUT', realm, {'loginTheme': 'staff'}, token)
+        clients = request('GET', realm + '/clients?' + urlencode({'clientId': name}), token=token)
+        spec = {'clientId': name, 'enabled': True, 'protocol': 'openid-connect',
+                'standardFlowEnabled': True, 'directAccessGrantsEnabled': False,
+                'publicClient': False, 'secret': client['local_secret'], 'redirectUris': client['redirects']}
+        if clients:
+            request('PUT', realm + '/clients/' + clients[0]['id'], spec, token)
+        else:
+            request('POST', realm + '/clients', spec, token)
+        for person in configuration['employees']:
+            users = request('GET', realm + '/users?' + urlencode({
+                'username': person['id'].lower(), 'exact': 'true'}), token=token)
+            if not users:
+                request('POST', realm + '/users', {
+                    **profile(person), 'credentials': [{'type': 'password', 'temporary': False,
+                        'value': configuration['local_accounts'][name][person['id']]}],
+                }, token)
+
+
 def main():
     configuration = json.loads(Path('/identity-config/identity.json').read_text())
     token = admin_token()
@@ -116,6 +152,8 @@ def main():
                 # mapper emits repeated names rejected by strict SAML clients.
                 if scope['name'] == 'role_list':
                     request('DELETE', scopes_url + '/' + scope['id'], token=token)
+    if configuration.get('staff_apps'):
+        configure_staff(configuration, token)
     print('Company identity provider and application clients are ready.', flush=True)
 
 

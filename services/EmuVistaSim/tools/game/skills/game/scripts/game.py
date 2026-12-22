@@ -1,12 +1,8 @@
 #!/opt/emuvista-agent/venv/bin/python -I
 """Run a game command using the resident's own device and marketplace accounts."""
 
-from functools import partial
-from pathlib import Path
-import sys
-
 from emuvista_agent.observation import Observation, command_arguments, device_settings
-from emuvista_tools_game.client import public_result, quote, send_command
+from emuvista_tools_game.client import buy_from_shop, public_result, send_command
 
 
 def buy(settings, game, text):
@@ -14,29 +10,10 @@ def buy(settings, game, text):
     if not game.get('shop') or not {'payment', 'shop'}.issubset(providers):
         return {'action_status': 'denied', 'result': '当前居民未启用商城购物。'}
 
-    # DSH installs service scripts under sibling skill directories.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from payment.scripts.payment import balance
-    from shop.scripts import shop
-    from emuvista_tools_payment.client import login, wallet
-    from emuvista_tools_game.checkout import shop_purchase
+    from emuvista_tools_payment import client as payment_client
+    from emuvista_tools_shop.client import Shop
 
-    person = settings['persona']
-    accounts = person['accounts']
-    email = accounts['email']['email']
-    payment = accounts['payment']
-    payments = providers['payment']
-    provider = payments[payment.get('instance') or next(iter(payments))]
-    session = login(wallet(provider, {**payment, 'email': email}))
-    result = quote(game, text, balance({}, *session))
-    if result.get('action_status') != 'payment_required':
-        return result
-    stores = providers['shop']
-    account = accounts['shop']
-    store = stores[account.get('instance') or next(iter(stores))]
-    request = partial(shop.shop_request, store, {**account, 'email': email})
-    return shop_purchase(result, person['name'], lambda args: shop.order(args, request),
-                         lambda args: shop.pay(args, request, lambda: session))
+    return buy_from_shop(settings, game, text, payment_client, Shop)
 
 
 def main():

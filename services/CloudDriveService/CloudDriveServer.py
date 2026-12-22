@@ -282,6 +282,12 @@ class ObjectStorageServer(Server):
         )
         node.addSoftware("nodejs npm iptables")
         node.addBuildCommand(f"npm install --global s3rver@{self._version}")
+        # S3rver 3.7.1 leaves %3A encoded in CopySource. Nextcloud stores keys as urn:oid:<id>.
+        if self._version == "3.7.1":
+            node.addBuildCommand(
+                "sed -i 's/let copySource = decodeURI(/let copySource = decodeURIComponent(/' "
+                "/usr/local/lib/node_modules/s3rver/lib/controllers/object.js"
+            )
         node.setFile(
             "/opt/seedvista/cloud-drive/s3-credentials.js",
             OBJECT_STORAGE_CREDENTIALS_TEMPLATE,

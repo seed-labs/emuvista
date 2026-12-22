@@ -1,0 +1,4 @@
+services:
+  wallet-ui:
+    image: emuvista/ant-wallet-ui:1.0
+    build: ./web

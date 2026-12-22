@@ -1,10 +1,11 @@
-"""Bank Open Banking links, card balance queries, and idempotent deposits."""
+"""Linked cards and reconciled transfers between bank and trading accounts."""
 
 from __future__ import annotations
 
 import base64
 import hashlib
 import json
+import logging
 import re
 import secrets
 import urllib.error
@@ -18,6 +19,9 @@ from cryptography.fernet import Fernet
 
 from .db import connection
 from .settings import settings
+
+
+logger = logging.getLogger(__name__)
 
 
 class BankRequestError(RuntimeError):
@@ -93,6 +97,8 @@ def begin_link(account: dict, bank_alias: str, card_id: str, card_number: str) -
                     method="POST", body={"cardNumber": card_number, "walletOwnerEmail": account["email"]})
     if str(consent.get("cardId")) != str(card_id):
         raise ValueError("Bank card does not match the selected card")
+    if consent.get("currency") != "USD":
+        raise ValueError("This trading account accepts USD cards only")
     redirect_uri = provider["redirectURIs"][0]
     state = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(32)
@@ -144,26 +150,33 @@ def complete_link(account: dict, state: str, code: str) -> dict:
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=max(1, int(tokens.get("expires_in", 0))))
     try:
         with connection() as conn:
-            conn.execute(
+            linked = conn.execute(
                 """INSERT INTO stock_bank_links
-                     (id, account_id, bank_alias, card_id, card_name, masked_card,
+                     (id, account_id, bank_alias, card_id, card_type, masked_card,
                       currency, encrypted_tokens, expires_at)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (account_id, bank_alias, card_id) DO UPDATE
+                     SET active = TRUE, encrypted_tokens = EXCLUDED.encrypted_tokens,
+                         expires_at = EXCLUDED.expires_at
+                     WHERE NOT stock_bank_links.active
+                   RETURNING id""",
                 (link_id, account["id"], attempt["bank_alias"], attempt["card_id"],
-                 card["name"], card["maskedCard"], card["currency"], encrypted, expires_at),
-            )
+                 card["type"], card["maskedCard"], card["currency"], encrypted, expires_at),
+            ).fetchone()
+            if not linked:
+                raise ValueError("This card is already linked. Choose it from your linked cards.")
     except Exception:
         try:
             _bank(provider, "/openbanking/cards/current/revoke", access_token, method="POST", body={})
         except BankRequestError:
             pass
         raise
-    return {"id": str(link_id), "bank": attempt["bank_alias"], "name": card["name"],
-            "masked_card": card["maskedCard"], "currency": card["currency"],
-            "balance_minor": card["balanceMinor"]}
+    return {"id": str(linked["id"]), "bank": attempt["bank_alias"], "type": card["type"],
+            "masked_card": card["maskedCard"], "currency": card["currency"], "available": True}
 
 
-def _link_access(link: dict) -> tuple[dict, str]:
+def _link_access(conn, link: dict) -> tuple[dict, str]:
+    # Callers lock this link while rotating its single-use refresh token.
     provider = _provider(link["bank_alias"])
     tokens = json.loads(_fernet().decrypt(link["encrypted_tokens"].encode()))
     if link["expires_at"] <= datetime.now(timezone.utc) + timedelta(seconds=30):
@@ -175,38 +188,35 @@ def _link_access(link: dict) -> tuple[dict, str]:
             tokens["refresh_token"] = old_tokens["refresh_token"]
         encrypted = _fernet().encrypt(json.dumps(tokens).encode()).decode()
         expires_at = datetime.now(timezone.utc) + timedelta(seconds=max(1, int(tokens.get("expires_in", 0))))
-        with connection() as conn:
-            conn.execute(
-                "UPDATE stock_bank_links SET encrypted_tokens = %s, expires_at = %s WHERE id = %s AND active",
-                (encrypted, expires_at, link["id"]),
-            )
+        conn.execute(
+            "UPDATE stock_bank_links SET encrypted_tokens = %s, expires_at = %s WHERE id = %s AND active",
+            (encrypted, expires_at, link["id"]),
+        )
     return provider, tokens["access_token"]
 
 
 def list_links(account: dict) -> list[dict]:
     with connection() as conn:
         links = conn.execute(
-            """SELECT id, bank_alias, card_id, card_name, masked_card, currency,
+            """SELECT id, bank_alias, card_id, card_type, masked_card, currency,
                       encrypted_tokens, expires_at, active
-               FROM stock_bank_links WHERE account_id = %s AND active ORDER BY created_at""",
+               FROM stock_bank_links WHERE account_id = %s AND active ORDER BY created_at FOR UPDATE""",
             (account["id"],),
         ).fetchall()
-    result = []
-    for link in links:
-        item = {"id": str(link["id"]), "bank": link["bank_alias"], "card_id": link["card_id"],
-                "name": link["card_name"], "masked_card": link["masked_card"],
-                "currency": link["currency"].strip(), "balance_minor": None, "available": False}
-        try:
-            provider, access = _link_access(link)
-            card = _bank(provider, "/openbanking/cards/current", access)
-            if (str(card.get("cardId")) == link["card_id"]
-                    and card.get("currency") == link["currency"].strip()):
-                item["balance_minor"] = card.get("balanceMinor")
-                item["available"] = True
-        except BankRequestError:
-            pass
-        result.append(item)
-    return result
+        result = []
+        for link in links:
+            item = {"id": str(link["id"]), "bank": link["bank_alias"], "card_id": link["card_id"],
+                    "type": link["card_type"], "masked_card": link["masked_card"],
+                    "currency": link["currency"].strip(), "available": False}
+            try:
+                provider, access = _link_access(conn, link)
+                card = _bank(provider, "/openbanking/cards/current", access)
+                item["available"] = (str(card.get("cardId")) == link["card_id"]
+                                     and card.get("currency") == item["currency"])
+            except BankRequestError:
+                pass
+            result.append(item)
+        return result
 
 
 def unlink(account: dict, link_id: uuid.UUID) -> None:
@@ -224,196 +234,213 @@ def unlink(account: dict, link_id: uuid.UUID) -> None:
             (link_id,),
         ).fetchone()
         if pending:
-            raise ValueError("A pending bank deposit must be reconciled before unlinking this card")
-    provider, access = _link_access(link)
-    _bank(provider, "/openbanking/cards/current/revoke", access, method="POST", body={})
-    with connection() as conn:
+            raise ValueError("Wait for outstanding bank transfers to settle before unlinking this card")
+        provider, access = _link_access(conn, link)
+        _bank(provider, "/openbanking/cards/current/revoke", access, method="POST", body={})
         conn.execute(
             "UPDATE stock_bank_links SET active = FALSE, encrypted_tokens = '' WHERE id = %s",
             (link_id,),
         )
 
 
-def _deposit_row(account_id: uuid.UUID, deposit_id: uuid.UUID, link_id: uuid.UUID,
-                 amount: Decimal) -> dict:
+def _post(conn, transfer: dict, kind: str, balance: Decimal, reserved: Decimal) -> None:
+    """Write the cash change and its ledger entry in the same transaction."""
+    changed = conn.execute(
+        """UPDATE stock_cash_accounts
+           SET balance = balance + %s, reserved = reserved + %s, updated_at = now()
+           WHERE account_id = %s AND currency = %s AND balance + %s >= reserved + %s
+           RETURNING account_id""",
+        (balance, reserved, transfer["account_id"], transfer["currency"], balance, reserved),
+    ).fetchone()
+    if not changed:
+        raise ValueError("Insufficient available USD. Check available cash and open buy orders.")
+    entry_id = transfer["id"] if kind in ("DEPOSIT", "WITHDRAWAL") else uuid.uuid4()
+    conn.execute(
+        """INSERT INTO stock_cash_ledger
+             (entry_id, account_id, entry_type, balance_delta, reserved_delta, external_reference)
+           VALUES (%s, %s, %s, %s, %s, %s)""",
+        (entry_id, transfer["account_id"], kind, balance, reserved, f"bank-{kind.lower()}:{transfer['id']}"),
+    )
+
+
+def _submit(account: dict, request_id: uuid.UUID, link_id: uuid.UUID, amount: Decimal, direction: str) -> dict:
+    if not amount.is_finite() or not 0 < amount <= 1_000_000 or amount != amount.quantize(Decimal("0.01")):
+        raise ValueError("Enter a positive USD amount up to 1000000 with at most two decimals.")
+    # Persist the intent and any hold before asking the bank to move money.
     with connection() as conn:
-        conn.execute("SELECT account_id FROM stock_cash_accounts WHERE account_id = %s FOR UPDATE", (account_id,))
-        row = conn.execute("SELECT * FROM stock_cash_deposits WHERE id = %s FOR UPDATE", (deposit_id,)).fetchone()
-        if row:
-            if (row["account_id"] != account_id or row["bank_link_id"] != link_id
-                    or row["amount"] != amount):
-                raise ValueError("Deposit ID was already used for another request")
-            return row
         link = conn.execute(
-            """SELECT id, currency FROM stock_bank_links
-               WHERE id = %s AND account_id = %s AND active""",
-            (link_id, account_id),
+            "SELECT active, currency FROM stock_bank_links WHERE id = %s AND account_id = %s FOR UPDATE",
+            (link_id, account["id"]),
         ).fetchone()
-        if link is None:
+        if not link:
             raise ValueError("Linked bank card not found")
-        conn.execute("INSERT INTO stock_cash_accounts (account_id) VALUES (%s) ON CONFLICT DO NOTHING", (account_id,))
-        row = conn.execute(
-            """INSERT INTO stock_cash_deposits
-                 (id, account_id, bank_link_id, amount, currency, status)
-               VALUES (%s, %s, %s, %s, %s, 'REQUESTED') RETURNING *""",
-            (deposit_id, account_id, link_id, amount, link["currency"]),
+        transfer = conn.execute(
+            """INSERT INTO stock_cash_deposits (id, account_id, bank_link_id, amount, currency, direction, status)
+               VALUES (%s, %s, %s, %s, %s, %s, 'REQUESTED') ON CONFLICT (id) DO NOTHING RETURNING *""",
+            (request_id, account["id"], link_id, amount, link["currency"], direction),
         ).fetchone()
-        return row
-
-
-def _confirm_deposit(account_id: uuid.UUID, deposit_id: uuid.UUID, bank_transaction_id: int) -> dict:
-    external_reference = "bank-deposit:" + str(deposit_id)
-    with connection() as conn:
-        deposit = conn.execute(
-            "SELECT * FROM stock_cash_deposits WHERE id = %s AND account_id = %s FOR UPDATE",
-            (deposit_id, account_id),
-        ).fetchone()
-        if deposit is None:
-            raise ValueError("Deposit not found")
-        entry = conn.execute(
-            """INSERT INTO stock_cash_ledger
-                 (entry_id, account_id, entry_type, balance_delta, external_reference)
-               VALUES (%s, %s, 'DEPOSIT', %s, %s)
-               ON CONFLICT DO NOTHING RETURNING entry_id""",
-            (deposit_id, account_id, deposit["amount"], external_reference),
-        ).fetchone()
-        if entry:
-            conn.execute(
-                """INSERT INTO stock_cash_accounts (account_id, balance) VALUES (%s, %s)
-                   ON CONFLICT (account_id) DO UPDATE SET
-                     balance = stock_cash_accounts.balance + EXCLUDED.balance,
-                     updated_at = now()""",
-                (account_id, deposit["amount"]),
-            )
-        conn.execute(
-            """UPDATE stock_cash_deposits SET status = 'COMPLETED', bank_transaction_id = %s,
-                 updated_at = now() WHERE id = %s""",
-            (bank_transaction_id, deposit_id),
-        )
-        cash = conn.execute(
-            "SELECT balance, reserved FROM stock_cash_accounts WHERE account_id = %s",
-            (account_id,),
-        ).fetchone()
-    return {"id": str(deposit_id), "status": "COMPLETED", "amount": deposit["amount"],
-            "currency": deposit["currency"].strip(), "balance": cash["balance"],
-            "available": cash["balance"] - cash["reserved"]}
-
-
-def _reconcile_deposit(account: dict, deposit_id: uuid.UUID) -> dict:
-    with connection() as conn:
-        deposit = conn.execute(
-            """SELECT * FROM stock_cash_deposits
-               WHERE id = %s AND account_id = %s FOR UPDATE""",
-            (deposit_id, account["id"]),
-        ).fetchone()
-        if deposit is None:
-            raise ValueError("Deposit not found")
-        if deposit["status"] == "COMPLETED":
-            cash = conn.execute(
-                "SELECT balance, reserved FROM stock_cash_accounts WHERE account_id = %s",
-                (account["id"],),
+        if transfer is None:
+            existing = conn.execute(
+                """SELECT 1 FROM stock_cash_deposits
+                   WHERE id = %s AND account_id = %s AND bank_link_id = %s AND amount = %s AND direction = %s""",
+                (request_id, account["id"], link_id, amount, direction),
             ).fetchone()
-            return {"id": str(deposit_id), "status": "COMPLETED", "amount": deposit["amount"],
-                    "currency": deposit["currency"].strip(), "balance": cash["balance"],
-                    "available": cash["balance"] - cash["reserved"]}
-        if deposit["status"] == "DECLINED":
-            return {"id": str(deposit_id), "status": "DECLINED", "amount": deposit["amount"],
-                    "currency": deposit["currency"].strip()}
-        if deposit["status"] == "NEEDS_REVIEW":
-            return {"id": str(deposit_id), "status": "NEEDS_REVIEW", "amount": deposit["amount"],
-                    "currency": deposit["currency"].strip()}
+            if not existing:
+                raise ValueError("This request number was already used for a different transfer.")
+        else:
+            if not link["active"] or link["currency"] != "USD":
+                raise ValueError("Choose an active linked USD card.")
+            if conn.execute("SELECT 1 FROM stock_cash_ledger WHERE entry_id = %s", (request_id,)).fetchone():
+                raise ValueError("This request number was already used for a different transaction.")
+            conn.execute("INSERT INTO stock_cash_accounts (account_id) VALUES (%s) ON CONFLICT DO NOTHING",
+                         (account["id"],))
+            if direction == "WITHDRAWAL":
+                _post(conn, transfer, "RESERVE", Decimal(0), amount)
+    if transfer:
+        _reconcile(request_id)
+    return _status(account, request_id, direction)
+
+
+def _bank_result(conn, transfer: dict, link: dict) -> tuple[str, int | None]:
+    provider = _provider(link["bank_alias"])
+    payout = transfer["direction"] == "WITHDRAWAL"
+    request_id = str(transfer["id"])
+    expected = {
+        "cardId": link["card_id"], "amount": format(transfer["amount"], ".2f"),
+        "currency": transfer["currency"].strip(), "payeeId": "stock:" + str(transfer["account_id"]),
+        "payeeName": "Stock Service",
+        "description": "Cash withdrawal from Stock Service" if payout else "Cash deposit to Stock Service",
+    }
+    client_token = _token(provider, {"grant_type": "client_credentials", "scope": "openbanking:payments"})["access_token"]
+    # Look up the original receipt first, including after a timeout or process restart.
+    try:
+        receipt = _bank(provider, "/openbanking/payments/" + request_id, client_token)
+    except BankRequestError as error:
+        # A missing payment is reported as HTTP 409 by the bank consumer.
+        try:
+            missing = error.status == 409 and json.loads(str(error)).get("code") == (
+                "error.msg.consumer.openbanking.payment.invalid"
+            )
+        except (AttributeError, ValueError):
+            missing = False
+        if transfer["status"] == "NEEDS_REVIEW" or not (missing or error.status == 404):
+            raise
+        headers = {"Idempotency-Key": request_id}
+        path = "/openbanking/payments"
+        if payout:
+            path += "/payouts"
+            headers["X-Payout-Client-Token"] = client_token
+        try:
+            _, access = _link_access(conn, link)
+            receipt = _bank(provider, path, access, method="POST", body=expected, extra_headers=headers)
+        except BankRequestError as refused:
+            if refused.status in (400, 401, 403, 404, 405, 422):
+                return "DECLINED", None
+            raise
+
+    redirect = urllib.parse.urlsplit(provider["redirectURIs"][0])
+    try:
+        matches = (
+            receipt["id"] == request_id
+            and receipt["clientId"] == provider["clientId"]
+            and receipt["platform"] == redirect.scheme + "://" + redirect.netloc
+            and receipt["payout"] is payout
+            and Decimal(str(receipt["amount"])) == transfer["amount"]
+            and all(receipt[key] == expected[key]
+                    for key in ("cardId", "payeeId", "payeeName", "description", "currency"))
+        )
+    except (KeyError, TypeError, ArithmeticError):
+        matches = False
+    if not matches or receipt.get("status") == "needs_review":
+        return "NEEDS_REVIEW", None
+    if receipt.get("status") == "declined":
+        return "DECLINED", None
+    if receipt.get("status") == "completed":
+        transaction_id = receipt.get("transactionId")
+        if type(transaction_id) is int and transaction_id > 0:
+            return "COMPLETED", transaction_id
+        return "NEEDS_REVIEW", None
+    return "PENDING", None
+
+
+def _reconcile(request_id: uuid.UUID) -> None:
+    # Only one worker settles this transfer. An ambiguous bank result keeps the hold.
+    with connection() as conn:
+        transfer = conn.execute(
+            """SELECT * FROM stock_cash_deposits
+               WHERE id = %s AND status IN ('REQUESTED', 'PENDING', 'NEEDS_REVIEW')
+               FOR UPDATE SKIP LOCKED""",
+            (request_id,),
+        ).fetchone()
+        if not transfer:
+            return
         link = conn.execute(
             """SELECT * FROM stock_bank_links
-               WHERE id = %s AND account_id = %s AND active""",
-            (deposit["bank_link_id"], account["id"]),
+               WHERE id = %s AND account_id = %s AND active FOR UPDATE""",
+            (transfer["bank_link_id"], transfer["account_id"]),
         ).fetchone()
-    if link is None:
-        raise ValueError("The linked card was removed before this deposit was reconciled")
-    provider, access = _link_access(link)
-    request_id = str(deposit_id)
-    expected = {
-        "cardId": link["card_id"], "amount": format(deposit["amount"], ".2f"),
-        "currency": deposit["currency"].strip(), "payeeId": "stock:" + str(account["id"]),
-        "payeeName": "Stock Service", "description": "Cash deposit to Stock Service",
-    }
-    redirect = urllib.parse.urlsplit(provider["redirectURIs"][0])
-    expected_platform = redirect.scheme + "://" + redirect.netloc
-    try:
-        payment = _bank(provider, "/openbanking/payments/" + request_id,
-                        _token(provider, {"grant_type": "client_credentials",
-                                          "scope": "openbanking:payments"})["access_token"])
-    except BankRequestError as error:
-        # The Bank consumer reports an unknown payment ID as HTTP 409 with
-        # this specific error code (rather than HTTP 404). Treat only that
-        # response as "not created yet" so the idempotent POST can start it.
-        try:
-            missing_payment = (
-                error.status == 409
-                and json.loads(str(error)).get("code")
-                == "error.msg.consumer.openbanking.payment.invalid"
-            )
-        except (TypeError, ValueError):
-            missing_payment = False
-        if error.status != 404 and not missing_payment:
-            return {"id": request_id, "status": "PENDING", "amount": deposit["amount"],
-                    "currency": deposit["currency"].strip()}
-        try:
-            payment = _bank(provider, "/openbanking/payments", access, method="POST", body=expected,
-                            extra_headers={"Idempotency-Key": request_id})
-        except BankRequestError:
-            with connection() as conn:
-                conn.execute(
-                    "UPDATE stock_cash_deposits SET status = 'PENDING', updated_at = now() WHERE id = %s",
-                    (deposit_id,),
-                )
-            return {"id": request_id, "status": "PENDING", "amount": deposit["amount"],
-                    "currency": deposit["currency"].strip()}
-    matches = (
-        str(payment.get("id")) == request_id
-        and str(payment.get("clientId")) == str(provider["clientId"])
-        and payment.get("platform") == expected_platform
-        and payment.get("payeeId") == expected["payeeId"]
-        and payment.get("payeeName") == expected["payeeName"]
-        and payment.get("description") == expected["description"]
-        and payment.get("currency") == expected["currency"]
-        and Decimal(str(payment.get("amount", "0"))) == deposit["amount"]
-    )
-    if not matches:
-        with connection() as conn:
-            conn.execute(
-                "UPDATE stock_cash_deposits SET status = 'NEEDS_REVIEW', updated_at = now() WHERE id = %s",
-                (deposit_id,),
-            )
-        return {"id": request_id, "status": "NEEDS_REVIEW", "amount": deposit["amount"],
-                "currency": deposit["currency"].strip()}
-    if payment.get("status") == "declined":
-        with connection() as conn:
-            conn.execute("UPDATE stock_cash_deposits SET status = 'DECLINED', updated_at = now() WHERE id = %s",
-                         (deposit_id,))
-        return {"id": request_id, "status": "DECLINED", "amount": deposit["amount"],
-                "currency": deposit["currency"].strip()}
-    transaction_id = payment.get("transactionId")
-    if payment.get("status") != "completed" or not isinstance(transaction_id, int):
-        with connection() as conn:
-            conn.execute("UPDATE stock_cash_deposits SET status = 'PENDING', updated_at = now() WHERE id = %s",
-                         (deposit_id,))
-        return {"id": request_id, "status": "PENDING", "amount": deposit["amount"],
-                "currency": deposit["currency"].strip()}
-    with connection() as conn:
+        status, transaction_id = "NEEDS_REVIEW", None
+        if link:
+            try:
+                status, transaction_id = _bank_result(conn, transfer, link)
+            except BankRequestError:
+                if transfer["status"] != "NEEDS_REVIEW":
+                    status = "PENDING"
+
+        amount = transfer["amount"]
+        if status == "COMPLETED":
+            if transfer["direction"] == "DEPOSIT":
+                _post(conn, transfer, "DEPOSIT", amount, Decimal(0))
+            else:
+                _post(conn, transfer, "WITHDRAWAL", -amount, -amount)
+        elif status == "DECLINED" and transfer["direction"] == "WITHDRAWAL":
+            _post(conn, transfer, "RELEASE", Decimal(0), -amount)
         conn.execute(
-            "UPDATE stock_cash_deposits SET status = 'PENDING', bank_transaction_id = %s, updated_at = now() WHERE id = %s",
-            (transaction_id, deposit_id),
+            """UPDATE stock_cash_deposits SET status = %s, bank_transaction_id = %s, updated_at = now()
+               WHERE id = %s""",
+            (status, transaction_id, request_id),
         )
-    return _confirm_deposit(account["id"], deposit_id, transaction_id)
+
+
+def reconcile_pending() -> None:
+    """Retry unfinished transfers in the background, independently of status reads."""
+    with connection() as conn:
+        pending = conn.execute(
+            """SELECT id FROM stock_cash_deposits WHERE status IN ('REQUESTED', 'PENDING', 'NEEDS_REVIEW')
+               ORDER BY updated_at LIMIT 20"""
+        ).fetchall()
+    for row in pending:
+        try:
+            _reconcile(row["id"])
+        except Exception:
+            logger.exception("Could not reconcile bank transfer %s", row["id"])
+
+
+def _status(account: dict, request_id: uuid.UUID, direction: str) -> dict:
+    with connection() as conn:
+        row = conn.execute(
+            """SELECT t.id, t.number, t.status, t.amount, t.currency, t.direction,
+                      c.balance, c.balance - c.reserved AS available
+               FROM stock_cash_deposits t JOIN stock_cash_accounts c USING (account_id)
+               WHERE t.id = %s AND t.account_id = %s AND t.direction = %s""",
+            (request_id, account["id"], direction),
+        ).fetchone()
+    if not row:
+        raise ValueError(f"{direction.title()} not found")
+    return {**row, "id": str(row["id"])}
 
 
 def deposit(account: dict, deposit_id: uuid.UUID, link_id: uuid.UUID, amount: Decimal) -> dict:
-    amount = amount.quantize(Decimal("0.01"))
-    row = _deposit_row(account["id"], deposit_id, link_id, amount)
-    if row["status"] == "COMPLETED":
-        return _reconcile_deposit(account, deposit_id)
-    return _reconcile_deposit(account, deposit_id)
+    return _submit(account, deposit_id, link_id, amount, "DEPOSIT")
 
 
 def deposit_status(account: dict, deposit_id: uuid.UUID) -> dict:
-    return _reconcile_deposit(account, deposit_id)
+    return _status(account, deposit_id, "DEPOSIT")
+
+
+def withdraw(account: dict, withdrawal_id: uuid.UUID, link_id: uuid.UUID, amount: Decimal) -> dict:
+    return _submit(account, withdrawal_id, link_id, amount, "WITHDRAWAL")
+
+
+def withdrawal_status(account: dict, withdrawal_id: uuid.UUID) -> dict:
+    return _status(account, withdrawal_id, "WITHDRAWAL")

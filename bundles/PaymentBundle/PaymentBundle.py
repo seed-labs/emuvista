@@ -17,8 +17,8 @@ from seedemu.containerBundle.ContainerBundle import PreparedContainer
 from bundles import urls
 from bundles.container import prepare_image
 
-from .initialization import _identifier, load_configuration, prepare_bundle
-from .templates import BACKEND_START, BROWSER_LINKS, DATABASE_START, INITIALIZE, nginx_config
+from .initialization import _account_number, _identifier, load_configuration, prepare_bundle
+from .templates import BACKEND_START, BROWSER_LINKS, DATABASE_START, INITIALIZE, STELLAR_HEALTH, nginx_config
 
 
 DEFAULT_IMAGES = {
@@ -46,12 +46,10 @@ class PaymentBundle(ContainerBundle):
 
     def getAgentTools(self):
         """Export tools and this instance's private routing configuration."""
-        wallets = {group['code']: {user['email']: self.getInitialAccountId(group['code'], user['email'])
-                                   for user in group['users']}
-                   for group in (self._initial_configuration or {}).get('groups', [])}
         return {'name': 'payment', 'source': Path(__file__).parent / 'tools',
+                'notifications': {'entrypoint': 'notifications.mjs'},
                 'configuration': {self._name: {'name': self._name.replace('-', ' ').title(),
-                                               'url': self.getURL(), 'wallets': wallets}}}
+                                               'url': self.getURL()}}}
 
     def __init__(self, emulator=None, images=None, name='payment', resolver=None):
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,31}', name):
@@ -231,6 +229,21 @@ class PaymentBundle(ContainerBundle):
                         return _identifier('account', user['email'], group)
         raise ValueError('wallet is not defined in the initial payment configuration')
 
+    def getInitialAccountEmails(self, group):
+        """Resolve simulator recipients at compile time without exposing a directory to agents."""
+        return {_identifier('account', user['email'], group): user['email']
+                for community in (self._initial_configuration or {}).get('groups', [])
+                if community['code'] == group for user in community['users']}
+
+    def getMerchantWallets(self, group):
+        """Return the wallet display name and public numbers for preconfigured recipients."""
+        for community in (self._initial_configuration or {}).get('groups', []):
+            if community['code'] == group:
+                numbers = {_identifier('account', user['email'], group): _account_number(group, index)
+                           for index, user in enumerate(community['users'], 1)}
+                return community['name'], numbers
+        return group, {}
+
     def configureApplication(self, role, *, environment=None, files=None,
                              dependencies=()):
         """Configure an application without depending on another bundle's type.
@@ -365,6 +378,7 @@ class PaymentBundle(ContainerBundle):
         state = self._state_path or Path(tempfile.mkdtemp(prefix='seedemu-payment-'))
         state.mkdir(parents=True, exist_ok=True, mode=0o700)
         for name, content in [('database.sh', DATABASE_START), ('backend.sh', BACKEND_START),
+                              ('stellar-health.sh', STELLAR_HEALTH),
                               ('initialize.mjs', INITIALIZE), ('browser-links.mjs', BROWSER_LINKS),
                               ('nginx.conf', nginx_config(self._addresses, self._host_port, self.getURL(), self._host_url_mappings))]:
             (config / name).write_text(content)
@@ -433,7 +447,8 @@ class PaymentBundle(ContainerBundle):
         volume(value, 'redis', '/data')
         value = create('stellar', images['stellar'], ['/start', '--local', '--enable', 'core,horizon'],
                        {'STELLAR_MODE': 'persistent', 'POSTGRES_PASSWORD': key['stellar']},
-                       healthcheck={'test': ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8000/'], 'interval': '3s', 'timeout': '5s', 'retries': 180})
+                       healthcheck={'test': ['CMD', 'bash', '/payment-config/stellar-health.sh'],
+                                    'start_period': '3m', 'interval': '3s', 'timeout': '8s', 'retries': 180})
         volume(value, 'stellar', '/opt/stellar')
         value = create('files', images['files'], ['node', '/s3/node_modules/s3rver/bin/s3rver.js', '-d', '/data', '-a', '0.0.0.0', '-p', '9090', '--configure-bucket', 'komunitin'],
                        healthcheck=health(9090, '/komunitin'))
