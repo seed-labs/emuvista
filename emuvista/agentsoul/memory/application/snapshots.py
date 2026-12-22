@@ -84,6 +84,10 @@ def build_snapshot(store, cursor, captured_at, aliases):
 def load_snapshot(path):
     """返回 (记忆库, 已整理到的版本, 别名表)。恢复检索索引由 Memory.restore() 完成。"""
     data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    return parse_snapshot(data)
+
+
+def parse_snapshot(data):
     aliases = data.get("aliases", {})
     for alias, name in aliases.items():
         check_person(alias)

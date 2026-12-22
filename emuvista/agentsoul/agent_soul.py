@@ -51,7 +51,7 @@ from .observation import Observation
 
 
 class AgentSoul:
-    """每位居民初始化一次，后续只通过 update 交付新信息和取回决策参考。"""
+    """每位居民初始化一次，空闲时推进状态，决策前交付新信息。"""
 
     def __init__(self, llm: LLM, *, start_time=None, aliases=None, snapshot_dir=None,
                  memory_seconds=Cognition.DEFAULT_MEMORY_SECONDS, embed=None, rerank=None, memory_path=None,
@@ -74,6 +74,10 @@ class AgentSoul:
             llm=llm, observation=observation, memory=memory,
             character_state=character_state, start_time=start_time, memory_seconds=memory_seconds,
         )
+
+    def advance(self, time):
+        """时钟推送只更新情绪和需求，不进行观察、联想或记忆整理。"""
+        return self._cognition.advance(time)
 
     def update(self, time, result, *, trace=None) -> str:
         """交付本轮时间和新增信息，返回可直接提供给宿主的决策参考。

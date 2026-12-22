@@ -93,6 +93,22 @@ class Cognition:
         self._time = now
         self._scheduler.last_check = now
 
+    def advance(self, time):
+        """忽略迟到的时钟推送。与 update 串行，共用人物状态的时间基准。"""
+        now = parse_time(time)
+        with self._lock:
+            if self._unfinished is not None:
+                raise RuntimeError("上一轮尚未完成")
+            if self._time is None:
+                self._start_clock(now)
+            if now <= self._time:
+                return self.character_state.snapshot()
+            state = self.character_state.update({
+                "current_time": now.isoformat(), "by_counterpart": {}, "previous_events": {},
+            })
+            self._time = now
+            return state
+
     def _prepare_round(self, now, stamp, result) -> _PendingRound:
         """观察和写回只执行一次。即使重试时才要求 trace，也能回看本轮输入。"""
         log = {}

@@ -311,15 +311,18 @@ class Memory:
             self.upsert_events(events_to_save)
             return events_to_save
 
+    def snapshot(self):
+        with self._lock:
+            return snapshots.build_snapshot(self._store, self._cursor, datetime.now(timezone.utc), self._aliases)
+
     def save(self, path):
         """保存预留编号和整理进度。恢复时重建向量，倒排表在首次查询时重建。"""
-        with self._lock:
-            snapshot = snapshots.build_snapshot(self._store, self._cursor, datetime.now(timezone.utc), self._aliases)
-        save_json(path, snapshot)
+        save_json(path, self.snapshot())
 
     def restore(self, path):
         """在新实例中恢复快照。旧版快照没有编号游标，按最大事件编号续写。"""
-        store, cursor, aliases = snapshots.load_snapshot(path)
+        store, cursor, aliases = (snapshots.parse_snapshot(path) if isinstance(path, dict)
+                                  else snapshots.load_snapshot(path))
         with self._cycle_lock, self._lock:
             if self._store.units or any(self._store.counters.values()):
                 raise ValueError("只能向空记忆库加载快照")
