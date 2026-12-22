@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 from seedemu.compiler import Docker, Platform
 from seedemu.containerBundle import InternetMap
-from bundles.SocialNetworkBundle import SocialNetworkBundle
+from emuvista.bundles.SocialNetworkBundle import SocialNetworkBundle
 from examples.H00_mini_internet import DNS_RESOLVER, build_emulator, host_zone
 
 ASN = 162

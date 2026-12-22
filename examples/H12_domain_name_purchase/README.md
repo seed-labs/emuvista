@@ -117,13 +117,13 @@ Select fakePayment on a FOSSBilling invoice to confirm a simulated payment and v
 result inside the invoice page. Refresh the invoice afterward to check payment status.
 The checkout `/pay` endpoint accepts signed POST requests only; opening it in the address
 bar returns 404. DNS Hosting is purchased and managed through the client portal, with no
-separate management website. The [agent tools](../../services/DomainService/FossBillingRegistrarService/tools/README.md)
+separate management website. The [agent tools](../../emuvista/services/DomainService/FossBillingRegistrarService/tools/README.md)
 use the same customer API.
 
 Configure host ports with `setPortForwarding(host_port)`; pass `None` to disable forwarding.
 FOSSBilling derives its local URL from the forwarded port, preserving localhost in links
 and redirects for localhost requests. FOSSBilling derives local checkout
-URLs from its own and the selected payment service's forwarded ports. See the [service documentation](../../services/DomainService/README.md).
+URLs from its own and the selected payment service's forwarded ports. See the [service documentation](../../emuvista/services/DomainService/README.md).
 
 ## DNS Hosting and Resolution
 

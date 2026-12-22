@@ -6,7 +6,7 @@ EmuVista 的设计目标是让具有不同身份、经历和偏好的居民在�
 flowchart TB
     User["实验设计者"] -->|定义居民与环境| Deploy["居民部署与配置"]
     Deploy -->|为每位居民部署独立设备| Residents
-    Soul["Soul · 居民设定<br/>身份、目标、记忆与行为偏好"] -->|分别注入| Residents
+    Soul["居民画像<br/>身份、背景与稳定偏好"] -->|分别注入| Residents
     LLM["大模型 · LLM"] <-->|推理请求与响应| Residents
 
     subgraph Residents["独立运行的 Agent 容器"]
@@ -38,37 +38,41 @@ flowchart TB
     style World fill:#faf7ff,stroke:#a78bce,color:#593785
 ```
 
-每位居民拥有独立的设备、会话和工具。居民借助大模型理解所处的环境，决定是否行动，并通过自己设备上的工具影响世界。
+每位居民拥有独立的设备、会话、工具和 AgentSoul 实例。居民画像提供相对稳定的个人特征。AgentSoul 随时间和经历更新记忆、情绪与需求。居民借助大模型决定是否行动，并通过自己设备上的工具影响世界。
 
 **数字世界（Emulation）** 在仿真网络中运行真实的业务系统。**物理世界（Simulation）** 描述空间、位置和移动。两个世界可以通过状态与事件相互影响。例如，居民进入一个模拟房间后，可以通过真实的聊天服务与房间里的其他居民交流。
 
 ## 居民如何与数字世界交互
 
-居民可以主动查询和操作服务，也可以通过通知感知变化。下图展开一台居民设备。绿色表示 AgentSoul 的观察与决策，蓝色表示执行框架及其交互的系统。
+居民可以因外界变化、自己安排的提醒或内在需求而开始思考。绿色表示AgentSoul 常驻插件，蓝色表示负责收件、决策和执行的宿主框架及其交互的系统。
 
 ```mermaid
 flowchart TB
     subgraph Resident["居民设备 · 独立运行环境"]
-        subgraph Soul["AgentSoul · 观察与决策"]
-            Profile["画像与个人记忆"] --> Choice["选择行动或等待"]
-            Situation["观察 · 理解当前局面"] --> Choice
-            Choice -->|等待| Idle["等待下一条线索"]
+        subgraph Framework["Agent 框架 · 决策与执行"]
+            Inbox["收件箱"] --> Input["准备本步输入"]
+            Input -->|每步更新一次认知| Soul["AgentSoul 常驻插件<br/>情景、记忆与人物状态"]
+            Soul -->|新的内在刺激| Inbox
+            Soul -->|最新决策参考| Session["居民会话"]
+            Input -->|原始消息| Session
+            Profile["Persona · 居民画像"] -->|背景与偏好| Soul
+            Profile -->|居民设定段| Assembly["系统提示词组装"]
+            Assembly -->|系统指令| Choice
+            Session --> Choice{"选择下一步"}
+            Choice -->|等待| Idle["等待下一次唤醒"]
+            Choice -->|行动| Run["调用工具"]
+            Run -->|工具结果| Session
+            Session -.->|下一步可用的新增回执| Input
+            Choice -->|设置提醒| Schedule["提醒调度"]
+            Schedule -->|到期提醒| Inbox
         end
-        subgraph Framework["Agent 框架 · 行动执行"]
-            Session["居民会话<br/>模型调用与执行历史"]
-            Run["选择工具并准备参数"]
-            Session <-->|调用与结果| Run
-            Session -->|设置提醒| Schedule["提醒调度"]
-        end
-        Receive["服务提供的通知接收端"] -->|服务通知| Situation
-        Schedule -->|到期提醒| Situation
-        Choice -->|行动决策作为本轮 prompt| Session
-        Session -->|执行回执供下次观察| Situation
+        Receive["服务提供的通知接收端"] -->|服务通知| Inbox
         Run <-->|参数与返回值| Script["本地工具"]
     end
-    Model["模型服务 · LLM"] <-->|决策请求与响应| Choice
-    Model <-->|执行请求与响应| Session
-    Clock["仿真时钟"] -->|当前仿真时间| Situation
+    Model["模型服务 · LLM"] <-->|决策请求与响应| Session
+    Model <-->|认知计算| Soul
+    Clock["ClockServer"] -->|定期推时，维护人物状态| Soul
+    Clock -->|每步主动查询的当前时间| Input
     Session -.->|会话日志| Monitor["实验观测"]
     Script -.->|工具日志| Monitor
 
@@ -83,8 +87,8 @@ flowchart TB
 
     classDef runtime fill:#eff6ff,stroke:#5184ba,color:#143e6c
     classDef soul fill:#ebf8f3,stroke:#408b78,color:#07594f
-    class Profile,Situation,Choice,Idle soul
-    class Session,Run,Schedule,Script,Receive,Model,Clock,Apps,State,Others,Monitor runtime
+    class Soul soul
+    class Inbox,Input,Profile,Assembly,Session,Choice,Idle,Run,Schedule,Script,Receive,Model,Clock,Apps,State,Others,Monitor runtime
 ```
 
 例如，Bob 付款后，商城更新订单。Bob 收到付款回执，Carol 则从自己店铺的销售记录中发现变化。两人经历的是同一笔交易，但收到的信息和形成的记忆可能不同。
@@ -122,49 +126,57 @@ Python 层为每个人和物品保留独立标识。以一把椅子为例，长�
 
 例如，居民决定“走到窗边的椅子旁”。Agent 框架只需通过工具提交一次目标。此后，Python 层根据经过的仿真时间持续计算居民的位置和速度，把变化同步给引擎，并在到达或受阻时将结果返回给居民。**一次行动可以跨越多个仿真步和渲染帧，无需模型逐帧做决定。**
 
-## AgentSoul 如何组织居民决策
+## AgentSoul 如何为居民决策提供参考
 
-服务通知、物理环境中的感知信息和到期提醒先进入观察模块。AgentSoul 每轮观察读取一次仿真时间，结合上次行动的结果和相关经历理解当前局面，再根据人物画像和对他人的印象决定是否行动。图中虚线表示可进一步考虑的情绪与需求。
+**人物状态**持续随仿真时间变化。ClockServer 定期推送时间，空闲时只推进状态，不调用模型。每次进入 `pre-step`，插件主动再查询一次时间，将它和新增事件一起交给 AgentSoul。人物状态从上次更新时间推进到本步输入时刻，本步认知也以该时刻为准。
+
+**Persona** 同时服务于系统提示词组装和认知层。系统指令向模型说明居民是谁，认知层依据同一份画像判断眼前的事情与自己有何关系。生活中积累的经历和印象则按需从记忆中取出。
 
 ```mermaid
 flowchart TB
-    Device["开机消息与服务通知<br/>邮件、聊天、支付等"] --> Inbox["收件 · 去重与识别联系人"]
-    Inbox -->|待处理消息| Observe["观察 · 理解当前局面"]
-    Senses["物理感知 · 周围的人与物品"] --> Observe
-    Reminder["居民给自己设的提醒到期"] --> Observe
-    Clock["仿真时钟"] -->|每轮观察读取一次| Observe
-    Feedback["上次行动与实际回执"] --> Observe
+    events["应用通知、环境感知"] --> inbox["宿主 · 收件箱"]
+    schedule["居民自设提醒"] -->|到期| inbox
+    inbox -->|唤醒或交给后续步骤| batch["宿主 · 准备本步输入"]
+    clock["ClockServer"] -->|定期推送仿真时间| state
+    clock -->|每步主动查询的当前时间| batch
 
-    Memory["情节记忆"] -->|相关经历| Observe
-    Observe -->|写回事件进展| Memory
-    Memory -->|定期整理| Impression["对相关人物的印象"]
-    Observe -->|当前情景| Decide{"AgentSoul 综合决策<br/>此刻要做什么？"}
-    Observe -.-> Dynamics["情绪与需求"]
-    Dynamics -.-> Decide
-    Impression --> Decide
-    Persona["人物画像<br/>背景、性格、价值偏好"] --> Decide
+    subgraph Soul["AgentSoul 常驻插件 · 每位居民一个实例"]
+        cognition["认知层 · 接续事件、识别进展、组织联想"]
+        cognition -->|本轮材料| observe["观察 · 身份、陈述与事件"]
+        observe -->|本轮事件| cognition
+        cognition -->|检索前情、维护经历| memory["记忆 · 经历、认识和证据"]
+        memory -->|相关记忆| cognition
+        cognition -->|补齐时间变化，评价新进展| state["人物状态 · 情绪与需求"]
+        state -->|越过阈值| drive["内在刺激 · 未缓解则间隔提醒"]
+        state -->|当前感受，无需跨阈值| cognition
+        persona["Persona · 身份、背景与稳定偏好"] -->|影响联想与评价| cognition
+        cognition --> text["决策参考<br/>时间、情景、相关记忆与人物状态"]
+        text -.->|到期后安排后台整理| memory
+    end
 
-    Decide -->|等待| Idle["保留当前情景<br/>不向会话发送 prompt"]
-    Decide -->|行动| Prompt["本轮执行 prompt<br/>目标、对象、必要上下文与约束"]
-    Prompt --> Session["Agent 框架中的居民会话"]
-    Session -->|执行行动| Tool["选择并调用工具"]
-    Session -->|给自己设提醒| Schedule["提醒调度"]
-    Tool --> Service["数字世界 · 邮箱、商城、银行等"]
-    Tool --> Physical["物理世界 · 移动、操作物品等"]
-    Service -->|业务结果或错误| Result["记录本次执行结果"]
-    Physical -->|行动结果| Result
-    Schedule -->|提醒创建结果| Result
-    Result -->|下次观察时读取| Feedback
+    drive -->|唤醒或排队| inbox
+    batch -->|每步交付时间与新增信息| cognition
+    batch -->|原始消息| input
+    text -->|刷新动态上下文| input["宿主 · 构建模型请求"]
+    persona -->|居民设定段| assembly["宿主 · 系统提示词组装"]
+    assembly -->|系统指令| input
+    history["会话历史与可用工具"] --> input
+    input --> decide{"居民此刻想做什么？"}
+    decide -->|采取行动| action["宿主执行工具"]
+    action -->|实际结果| history
+    history -.->|新增业务回执| batch
+    decide -->|安排计划| schedule
+    decide -->|暂不行动| idle["等待下一次唤醒"]
 
     classDef runtime fill:#eff6ff,stroke:#5184ba,color:#143e6c
     classDef soul fill:#ebf8f3,stroke:#408b78,color:#07594f
-    classDef future fill:#f7f3fc,stroke:#9368b5,color:#653684,stroke-dasharray:5 4
-    class Device,Senses,Reminder,Session,Clock,Schedule,Tool,Service,Physical runtime
-    class Inbox,Observe,Memory,Impression,Persona,Decide,Prompt,Idle,Result,Feedback soul
-    class Dynamics future
+    class events,schedule,inbox,clock,batch,input,assembly,history,decide,action,idle runtime
+    class cognition,observe,memory,state,drive,persona,text soul
 ```
 
-**AgentSoul 决定做什么，Agent 框架负责如何执行。** 如果 Carol 决定查看订单，AgentSoul 将意图和必要的上下文作为 prompt 交给她的会话。框架选择工具、执行操作，并将结果留给下一次观察。如果她决定等待，会话就保持空闲。
+需求首次越过阈值时触发唤醒。若持续未缓解，按仿真时间间隔再次提醒，同一需求最多保留一条待处理提醒。居民决定采取行动后仍以实际状态为准，回到正常范围后停止提醒，并忽略尚未处理的过期刺激。
+
+参见 [AgentSoul 与 DSH 融合设计](agentsoul-dsh-design.md)和[模块选型与相关工作](agentsoul-related-work.md)。
 
 ## 研究问题
 

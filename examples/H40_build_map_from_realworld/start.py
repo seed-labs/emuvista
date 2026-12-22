@@ -9,8 +9,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 
 from examples.H40_build_map_from_realworld.map_paths import default_map
-from services.EmuVistaSim.plugins.play.client import OnlinePlayer, game_handler
-from services.EmuVistaSim.plugins.play.launcher import launch, running_world
+from emuvista.services.EmuVistaSim.plugins.play.client import OnlinePlayer, game_handler
+from emuvista.services.EmuVistaSim.plugins.play.launcher import launch, running_world
 
 
 @contextmanager

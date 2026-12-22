@@ -11,8 +11,8 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 
 from examples.H40_build_map_from_realworld.map_paths import default_map
-from services.EmuVistaSim.plugins.play import deployment
-from services.EmuVistaSim.world.world_map import WorldMap
+from emuvista.services.EmuVistaSim.plugins.play import deployment
+from emuvista.services.EmuVistaSim.world.world_map import WorldMap
 
 DEFAULT_OUTPUT = HERE / "output"
 

@@ -106,9 +106,8 @@ its external customer identifier.
 The initial persona is sometimes described as the person's soul; it is distinct
 from the memories accumulated while running.
 
-AgentSoul receives descriptive fields, initial knowledge, a summary of assets
-and the names of available apps. Its decision input excludes the private account
-section. DSH execution can access simulated application logins as described below.
+The DSH plugin shares the resident’s name, background, interests and relationships
+with AgentSoul. Application accounts stay out of the cognitive profile. DSH execution can access simulated application logins as described below.
 Logs mask known credentials. Keep real credentials out of the people file.
 
 ### Preparing the initial context
@@ -151,8 +150,7 @@ preloaded product list from the customer's knowledge. Quotes and verified delive
 remain owner tools. AgentService itself does not know about shops or start them.
 
 The selected server renders the execution profile from identity, initial
-knowledge and asset descriptions. The session receives one chosen intention
-at a time. AgentSoul uses a separate model request to make the choice.
+knowledge and asset descriptions. DSH decides how to act using the current cognitive reference and its own session history.
 
 DSH includes the resident’s simulated application logins so the resident can pass them
 explicitly to scripts. LangChain supplies them in the tool execution context. Product
@@ -177,8 +175,8 @@ flowchart LR
     Time[ClockServer] --> Soul[AgentSoul]
     Initial --> Soul
     Results[Tool receipts] --> Soul
-    Soul -->|act| Conversation[Native session]
-    Soul -->|wait| Idle[No session input]
+    Soul -->|Dynamic context| Conversation[DSH session]
+    Soul -->|Unmet need| Inbox[DSH Inbox] --> Conversation
     Prompt --> Conversation
     Conversation --> Results
 ```
@@ -303,7 +301,7 @@ framework-specific files and startup configuration.
 flowchart TB
     Settings["Agent settings<br/>Persona, tools, framework"] --> Configure["AgentService configure<br/>Resolve host and validate settings"]
     Configure --> Install["Selected server's install"]
-    Install --> Shared["_installSoul<br/>Device-local observation and decisions"]
+    Install --> Shared["_installSoul<br/>Device-local cognition"]
     Shared --> Dependencies["Shared build instructions"]
     Shared --> Files["Framework application and native configuration"]
     Files --> Command["Node startup command"]
@@ -320,46 +318,18 @@ and ID are supplied during compilation. The model key arrives at startup.
 
 ## Runtime inside the simulated world
 
-```mermaid
-flowchart TB
-    subgraph Device["One resident container"]
-        App["Notifications and reminders"] --> Observe[AgentSoul.update]
-        History[Personal memory and impressions] <--> Observe
-        Observe --> Decide[Choose an intention]
-        Profile[Personal profile] --> Decide
-        Decide -->|wait| Idle[Idle]
-        Decide -->|act| Turn[DSH or LangChain session]
-        Turn <--> Tools[Service tools]
-        Tools -->|Receipts for next observation| Observe
-    end
-    ClockServer --> Observe
-    Tools <--> Services[Simulated services]
-    Services --> App
-    Decide -.-> Monitor
-    Turn -.-> Monitor
-    Tools -.-> Monitor
-```
+The [single-resident diagram](agentsoul-dsh-design.md) shows the two paths into
+each device’s long-lived AgentSoul instance. ClockServer pushes timestamps over
+`/ticks` to advance emotions and needs even while the resident is idle. An unmet
+need can wake an idle DSH session through its Inbox.
 
-Startup, notification delivery, observation, action and recovery happen inside
-the resident device. The dashboard only reads events.
+Apps and native Schedule reminders also reach the Inbox. Before each DSH step,
+the plugin combines newly claimed observations with action receipts from the
+Session, reads `/time`, and calls `soul.update`. The refreshed runtime context
+contains the cognitive reference. DSH chooses actions, executes tools and keeps
+the original session history. Monitor reads observation metadata.
 
-ClockServer is a native SEED Server owned by AgentService, alongside its AgentServers.
-The example binds `agents.clock.vnode` to a separate host. During configure/install,
-AgentService resolves its internal address, generates the HTTP server and health
-check, and gives each Agent a clock client. The clock container is infrastructure;
-`start.py` waits for it to become healthy before starting Agents.
-
-One batch of new observations takes one UTC clock reading. AgentSoul combines
-the batch with prior receipts, retrieves related episodes and updates its
-personal state. It asks for one structured choice. An action supplies a short
-objective to the native session. Waiting adds no message. A failed decision
-never dispatches an activity.
-
-DSH receives app notifications and native schedule events. The SDK session
-owns tool execution and history. A schedule firing must go through observation
-even when a previous session is restored. LangChain uses a LangGraph wake node,
-its existing timed waits and `life.rest`. Its conversation subgraph runs only
-when the decision is to act.
+LangChain retains its own decision step, LangGraph wake node and `life.rest`.
 
 ## Personal memory and framework state
 
@@ -455,7 +425,7 @@ Each generated Agent configuration contains its complete personal metadata.
 Every resident receives the same registered tools. Loan tools are not implemented;
 AgentSoul and the native session manage memory without explicit memory tools.
 
-`DshAgentServer` and `LangChainAgentServer` are implemented under `services/AgentService/`.
+`DshAgentServer` and `LangChainAgentServer` are implemented under `emuvista/services/AgentService/`.
 `AgentService.createagent` selects the server class. Both subclasses use
 `AgentServer` to install AgentSoul. Each stages its own tools and executor.
 LangChain uses native checkpointed graph state. The DSH node build installs the
@@ -466,15 +436,14 @@ to DeepSeek Harness and exposes the choice
 through `--framework`. The [EmuVista architecture guide](architecture.md)
 describes how residents make decisions and interact with the digital world.
 
-With `--state`, existing legacy JSON memory is retained but not imported into
-framework checkpoints; the new conversation starts without that old history.
+Choose a fresh state directory when moving from pre-V0.2 resident checkpoints.
 Application databases and mail remain governed by their existing saved-state settings.
 
-See [AgentService](../../services/AgentService/AgentService.py),
-[AgentServer](../../services/AgentService/AgentServer.py),
-[observation and feedback](../../services/AgentService/resident.py),
-[decision](../../AgentSoul/decision.py),
+See [AgentService](../../emuvista/services/AgentService/AgentService.py),
+[AgentServer](../../emuvista/services/AgentService/AgentServer.py),
+[observation and feedback](../../emuvista/services/AgentService/cognition.py),
+[DSH plugin](../../emuvista/services/AgentService/AgentTemplates/DshTemplates.py),
 [E99 assembly](../../experiments/E99_virtual_world_with_agents/virtual_world_with_agents.py),
-[LangChain deployment](../../services/AgentService/LangChainAgentServer/LangChainAgentServer.py),
-[generated framework application](../../services/AgentService/LangChainAgentServer/application.py)
+[LangChain deployment](../../emuvista/services/AgentService/LangChainAgentServer/LangChainAgentServer.py),
+[generated framework application](../../emuvista/services/AgentService/LangChainAgentServer/application.py)
 and [observer](../../experiments/E99_virtual_world_with_agents/monitor.py).

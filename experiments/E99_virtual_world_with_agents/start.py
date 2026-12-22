@@ -17,8 +17,8 @@ from dotenv import dotenv_values
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 
-from services.EmuVistaSim.plugins.play.background import READY_FD, announce_ready, manage
-from services.EmuVistaSim.plugins.play.deployment import SIM, project_name
+from emuvista.services.EmuVistaSim.plugins.play.background import READY_FD, announce_ready, manage
+from emuvista.services.EmuVistaSim.plugins.play.deployment import SIM, project_name
 
 AGENT_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.'
 
@@ -217,9 +217,9 @@ class Startup:
 
 
 def serve_play(output, port, name):
-    from services.EmuVistaSim.plugins.physical_world import online_play
-    from services.EmuVistaSim.plugins.play.client import SimConnection
-    from services.EmuVistaSim.plugins.play.compose import Compose
+    from emuvista.services.EmuVistaSim.plugins.physical_world import online_play
+    from emuvista.services.EmuVistaSim.plugins.play.client import SimConnection
+    from emuvista.services.EmuVistaSim.plugins.play.compose import Compose
 
     if not (output / 'sim').is_dir():
         raise RuntimeError('Play requires a world compiled with EmuVistaSim.')

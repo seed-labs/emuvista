@@ -12,14 +12,14 @@ from pathlib import Path
 import anyio
 import pytest
 
-from services.AgentService.tools.pki.execution import RuntimeCommandResult
-from services.AgentService.tools.pki.catalog import Catalog as ProductionRegistry
-from services.AgentService.tools.pki import register_pki_tools
-from services.AgentService.tools.pki.acme.inspection import ACMEInspectionTools
-from services.AgentService.tools.pki.ca_service.tools import CAServiceTools
-from services.AgentService.tools.pki.remote_tls.verification import TLSVerificationTools
-from services.AgentService.tools.pki.trust_verification.status import CertificateStatusTools
-from services.AgentService.tools.pki.catalog import Catalog
+from emuvista.services.AgentService.tools.pki.execution import RuntimeCommandResult
+from emuvista.services.AgentService.tools.pki.catalog import Catalog as ProductionRegistry
+from emuvista.services.AgentService.tools.pki import register_pki_tools
+from emuvista.services.AgentService.tools.pki.acme.inspection import ACMEInspectionTools
+from emuvista.services.AgentService.tools.pki.ca_service.tools import CAServiceTools
+from emuvista.services.AgentService.tools.pki.remote_tls.verification import TLSVerificationTools
+from emuvista.services.AgentService.tools.pki.trust_verification.status import CertificateStatusTools
+from emuvista.services.AgentService.tools.pki.catalog import Catalog
 
 
 class LocalProbeBackend:

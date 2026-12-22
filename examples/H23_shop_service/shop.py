@@ -13,10 +13,10 @@ from seedemu.compiler import Docker, Platform
 from seedemu.containerBundle import InternetMap
 from seedemu.core import Binding, Filter
 from examples.H00_mini_internet import DNS_RESOLVER, build_emulator, host_zone
-from bundles.EmailBundle import EmailBundle
-from bundles.PaymentBundle import PaymentBundle
-from bundles.BankBundle import BankBundle
-from services.ShopService import ShopService
+from emuvista.bundles.EmailBundle import EmailBundle
+from emuvista.bundles.PaymentBundle import PaymentBundle
+from emuvista.bundles.BankBundle import BankBundle
+from emuvista.services.ShopService import ShopService
 
 HERE = Path(__file__).resolve().parent
 

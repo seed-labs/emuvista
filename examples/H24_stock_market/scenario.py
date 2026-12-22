@@ -18,13 +18,13 @@ sys.path.insert(0, str(ROOT))
 from seedemu.compiler import Docker, Platform
 from seedemu.core import Emulator
 from seedemu.layers import Base
-from bundles.BankBundle import BankBundle
-from bundles.EmailBundle import EmailBundle
-from bundles.StockBundle import QUANTREPLAY_IMAGES, StockBundle
+from emuvista.bundles.BankBundle import BankBundle
+from emuvista.bundles.EmailBundle import EmailBundle
+from emuvista.bundles.StockBundle import QUANTREPLAY_IMAGES, StockBundle
 
 
 HERE = Path(__file__).resolve().parent
-WEB_DIR = ROOT / "services/StockService/stock_service/web"
+WEB_DIR = ROOT / "emuvista/services/StockService/stock_service/web"
 DEMO_STOCK_CASH = 10_000
 STOCK_BUNDLE_NAME = "h24-stock"
 DASHBOARD_IP = "10.250.0.80"

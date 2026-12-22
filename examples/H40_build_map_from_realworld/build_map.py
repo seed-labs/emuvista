@@ -14,8 +14,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 
-from services.EmuVistaSim.plugins import osm
-from services.EmuVistaSim.plugins.osm.enrichment import (
+from emuvista.services.EmuVistaSim.plugins import osm
+from emuvista.services.EmuVistaSim.plugins.osm.enrichment import (
     PROMPT,
     SURFACE_PROMPT,
     apply_profiles,
@@ -25,8 +25,8 @@ from services.EmuVistaSim.plugins.osm.enrichment import (
     parse_surface_descriptions,
     surface_inputs,
 )
-from services.EmuVistaSim.world.map_objects import Dormitory, Surface
-from services.EmuVistaSim.world.world_map import WorldMap
+from emuvista.services.EmuVistaSim.world.map_objects import Dormitory, Surface
+from emuvista.services.EmuVistaSim.world.world_map import WorldMap
 
 DEFAULT_RADIUS = 700
 DEFAULT_ENV = HERE / ".env"

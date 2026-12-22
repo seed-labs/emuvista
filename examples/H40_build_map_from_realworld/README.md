@@ -71,7 +71,7 @@ python3 customize.example.py --base-map map_yuquan.json \
 要调整示例，先用 `cp customize.example.py customize.py` 建立本地副本，在副本中修改下列设置，再把命令里的脚本名换成 `customize.py`。
 
 - `HOUSING` 指定 32 舍（`osm_way_252081317`）的房号、床号、私人物品和描述。也可把同结构的 JSON 用 `--annotations housing.json` 传给脚本。每位居民须分配一次。
-- `setup_supermarket` 为求是生活超市（`osm_way_529027115`）设置入口、收银台和商品。E99 的 [PhysicalWorld](../../services/EmuVistaSim/plugins/physical_world.py) 也通过此 ID 查找超市。
+- `setup_supermarket` 为求是生活超市（`osm_way_529027115`）设置入口、收银台和商品。E99 的 [PhysicalWorld](../../emuvista/services/EmuVistaSim/plugins/physical_world.py) 也通过此 ID 查找超市。
 - `setup_spawn` 将出生点设在智泉路的 `road_468226927_11` 路段。查询结果、中心坐标或建筑用途改变时，检查底图的 `roads`、`buildings` 和宿舍房间，再调整路段 ID、建筑 ID 和入口坐标。
 
 ## 网络拓扑
@@ -85,7 +85,7 @@ python3 customize.example.py --base-map map_yuquan.json \
 | 其他 `brdnode_*` 和 `hnode_*_dns_*` | H00 提供的路由和 DNS 基础设施。 |
 | `output/dummies/` | SEED 编译器生成的基础镜像构建文件。 |
 
-`start.py` 启动 8 个路由节点、6 个 DNS 节点和 1 个 Sim 节点。SEED 编译器自动附带的流量观察器不随启动器运行。宿主机上的 [Play 客户端](../../services/EmuVistaSim/plugins/play/) 通过 `output/sim/api.sock` 与容器通信。网页、地图、角色、世界状态和游戏指令共用宿主机的 `8088` 端口。
+`start.py` 启动 8 个路由节点、6 个 DNS 节点和 1 个 Sim 节点。SEED 编译器自动附带的流量观察器不随启动器运行。宿主机上的 [Play 客户端](../../emuvista/services/EmuVistaSim/plugins/play/) 通过 `output/sim/api.sock` 与容器通信。网页、地图、角色、世界状态和游戏指令共用宿主机的 `8088` 端口。
 
 ## 启动实验
 
@@ -212,7 +212,7 @@ python3 start.py --output .runtime/small-world
 
 ## 转换规则
 
-[EmuVistaSim 的 OSM 插件](../../services/EmuVistaSim/plugins/osm/) 负责读取本地数据、坐标投影、道路和建筑转换及出生点选择。H40 提供紫金港、玉泉的查询示例。其他示例可直接调用 [`osm.load_map()`](../../services/EmuVistaSim/README.md#openstreetmap-import)。
+[EmuVistaSim 的 OSM 插件](../../emuvista/services/EmuVistaSim/plugins/osm/) 负责读取本地数据、坐标投影、道路和建筑转换及出生点选择。H40 提供紫金港、玉泉的查询示例。其他示例可直接调用 [`osm.load_map()`](../../emuvista/services/EmuVistaSim/README.md#openstreetmap-import)。
 
 - 以查询中心为原点，按 WGS84 中心点的经纬度比例换算米制坐标。+X 向东，+Y 向北，Z 为 0。
   此近似适用于街区。道路按折点分段并裁到圆内，宽度优先使用米制 `width`，缺失时按道路等级估算。

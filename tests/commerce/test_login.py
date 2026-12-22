@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
 ROOT = Path(__file__).resolve().parents[2]
-with patch.object(sys, 'path', [str(ROOT / 'bundles/CommerceBundle'), *sys.path]):
+with patch.object(sys, 'path', [str(ROOT / 'emuvista/bundles/CommerceBundle'), *sys.path]):
     import server
     import integrations
 

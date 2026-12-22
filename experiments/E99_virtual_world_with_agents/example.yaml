@@ -16,7 +16,7 @@ build:
   - bank
   - shop
   commands:
-  - [docker, build, -t, 'emuvista/stock-api:0.1.0', services/StockService]
+  - [docker, build, -t, 'emuvista/stock-api:0.1.0', emuvista/services/StockService]
   # Mastodon's development image for the social network, from the same commit as H25's manifest.
   - [env,
      'MASTODON_SOURCE=https://github.com/mastodon/mastodon.git#b9e99ea202e04277a33fb323829947adc66f8af4',

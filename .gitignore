@@ -235,6 +235,8 @@ output/
 /物理世界调研.md
 /simworld相关模拟器调研.md
 /tool-service/tool_authoring.md
+/examples/H14_socialmedia/
+/emuvista/services/SocialMediaService/
 
 .runtime/
 *.bin

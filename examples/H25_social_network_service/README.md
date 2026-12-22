@@ -73,4 +73,4 @@ Without `--state`, recompilation creates fresh storage outside `output`. Stop th
 
 After changing the Mastodon checkout, rebuild the image, then run `DOCKER_BUILDKIT=0 docker compose build` and `docker compose up -d` in `output`. Pending migrations run when the initializer starts.
 
-See [the bundle API](../../bundles/SocialNetworkBundle/README.md).
+See [the bundle API](../../emuvista/bundles/SocialNetworkBundle/README.md).

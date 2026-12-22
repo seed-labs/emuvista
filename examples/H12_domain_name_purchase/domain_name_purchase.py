@@ -5,11 +5,9 @@ from pathlib import Path
 import sys
 
 HERE = Path(__file__).resolve().parent
-SERVICES = HERE.parents[1] / 'services'
-sys.path.insert(0, str(SERVICES))
 sys.path.insert(0, str(HERE.parents[1]))
 
-from DomainService import (
+from emuvista.services.DomainService import (
     DnsService, DnsServiceMerger, DomainDataService, FakePaymentService,
     FossBillingRegistrarService, NamingoRegistryService,
 )

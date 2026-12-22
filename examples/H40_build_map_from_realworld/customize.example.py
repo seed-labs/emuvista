@@ -13,15 +13,15 @@ sys.path.insert(0, str(HERE.parents[1]))
 E99 = HERE.parents[1] / "experiments/E99_virtual_world_with_agents"
 
 from examples.H40_build_map_from_realworld.build_map import setup_entrances
-from services.EmuVistaSim.world.map_objects import (
+from emuvista.services.EmuVistaSim.world.map_objects import (
     CashRegister,
     Dormitory,
     Item,
     Room,
     Supermarket,
 )
-from services.EmuVistaSim.world.map_objects.assets.catalog import read_object
-from services.EmuVistaSim.world.world_map import WorldMap
+from emuvista.services.EmuVistaSim.world.map_objects.assets.catalog import read_object
+from emuvista.services.EmuVistaSim.world.world_map import WorldMap
 
 # 底图已生成空寝室和家具。这里只调整 32 舍的三间寝室并分配床位。
 HOUSING = {
