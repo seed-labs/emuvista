@@ -9,6 +9,7 @@ from re import sub
 from typing import Dict
 
 from seedemu.core import Emulator, Node, Server, Service
+from emuvista.services.AgentService import AgentApp
 
 from .CloudDriveCredentials import CloudDriveCredentialManager
 from .CloudDriveServer import NextcloudServer, ObjectStorageServer, PostgreSQLServer
@@ -152,17 +153,21 @@ class CloudDriveService(Service):
     def getName(self) -> str:
         return "CloudDriveService"
 
-    def getAgentTools(self):
+    def initialize(self, residents):
+        """Declare local drive accounts and give each resident their own login."""
+        for person, settings in residents:
+            account = settings['accounts']['cloud']
+            drive = account.get('instance', 'cloud')
+            self._drives[drive].addUser({**account, 'name': person['name']})
+            person['accounts']['cloud'] = {drive: account}
+
+    def getAgentTools(self) -> AgentApp:
         """Export local cloud tools after the drive bindings are configured."""
-        return {
-            'name': 'cloud',
-            'source': Path(__file__).parent / 'app',
-            'notifications': {'entrypoint': 'notifications.mjs'},
-            'configuration': {
-                vnode: {'url': server.getURL()}
-                for vnode, server in self._drives.items()
-            },
-        }
+        return AgentApp(
+            'cloud', Path(__file__).parent / 'app',
+            notifications={'entrypoint': 'notifications.mjs'},
+            configuration={vnode: {'url': server.getURL()} for vnode, server in self._drives.items()},
+        )
 
     def _createServer(self) -> Server:
         raise AssertionError(

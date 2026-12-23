@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from seedemu.compiler import Docker, Platform
-from seedemu.core import Binding, Filter, Emulator
+from seedemu.core import Action, Binding, Filter, Emulator
 from seedemu.containerBundle import ContainerBundle, InternetMap
 from examples.H00_mini_internet import DNS_RESOLVER, TOPOLOGIES, build_emulator, host_zone
 from emuvista.bundles.BankBundle import BankBundle
@@ -19,6 +19,7 @@ from emuvista.bundles.PaymentBundle import PaymentBundle
 from emuvista.bundles.SocialNetworkBundle import SocialNetworkBundle
 from emuvista.bundles.StockBundle import StockBundle
 from emuvista.services.ChatService import ChatService
+from emuvista.services.ClockService import ClockService
 from emuvista.services.CloudDriveService import CloudDriveService
 from emuvista.services.ShopService import ShopService
 from emuvista.services.DomainService import DnsService, DnsServiceMerger, NamingoRegistryService, FossBillingRegistrarService
@@ -46,6 +47,21 @@ def add_world_arguments(parser):
     parser.add_argument('--topology', choices=TOPOLOGIES, default='full')
     parser.add_argument('--services', nargs='*', choices=tuple(_CONFIGURATION),
                         help='Application systems to install (default: all)')
+    parser.add_argument('--social-strategy', metavar='NAME',
+                        help='Override the social recommendation strategy in world.json')
+
+
+def parse_world_arguments(parser):
+    """Share deployment options between H99 and experiments built on it."""
+    parser.add_argument('--output', type=Path, default=Path('output'))
+    parser.add_argument('--state', type=Path, help='Preserve state in this directory')
+    add_world_arguments(parser)
+    args = parser.parse_args()
+    if args.state and args.state.resolve().is_relative_to(args.output.resolve()):
+        parser.error('state must be outside output')
+    if args.social_strategy and args.services is not None and 'social' not in args.services:
+        parser.error('--social-strategy requires the social system')
+    return args, dict(topology=args.topology, services=args.services, social_strategy=args.social_strategy)
 
 
 def _select_configuration(services):
@@ -134,7 +150,7 @@ def create_domains(emu, settings, state=None):
     return registrar
 
 
-def createworld(state=None, *, topology='full', services=None, extra_asns=()):
+def createworld(state=None, *, topology='full', services=None, extra_asns=(), social_strategy=None):
     """Return the native emulator and its installed application systems."""
     state = Path(state).resolve() if state else None
     configuration = _select_configuration(services)
@@ -148,6 +164,13 @@ def createworld(state=None, *, topology='full', services=None, extra_asns=()):
         dns_extension = Emulator()
         dns_extension.addLayer(DnsService())
         emu = emu.merge(dns_extension, [DnsServiceMerger()])
+
+    clock = ClockService()
+    clock.install('clock')
+    emu.addLayer(clock)
+    emu.addBinding(Binding('clock', action=Action.NEW,
+                           filter=Filter(asn=150, nodeName='clock', ip='10.150.0.55')))
+
     systems = {name: bundle(emu, name=name, resolver=DNS_RESOLVER)
                for name, bundle in BUNDLE_TYPES.items() if name in configuration}
     if 'domains' in configuration:
@@ -165,6 +188,8 @@ def createworld(state=None, *, topology='full', services=None, extra_asns=()):
         settings = configuration[name]
         system.setHostname(settings['hostname'])
         system.setInitialConfiguration(settings['configuration'])
+        if isinstance(system, SocialNetworkBundle):
+            system.setRecommendationStrategy(social_strategy or settings['recommendationStrategy'])
         zone = host_zone(emu, settings['hostname'])
         zone.addRecord(f'@ A 10.{settings["asn"]}.0.{settings.get("address", 10)}')
         if isinstance(system, BankBundle):
@@ -217,13 +242,8 @@ def createcompiler(emu, systems):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=Path('output'))
-    parser.add_argument('--state', type=Path)
-    add_world_arguments(parser)
-    args = parser.parse_args()
-    if args.state and (args.state.resolve() == args.output.resolve() or args.output.resolve() in args.state.resolve().parents):
-        parser.error('state must be outside output')
-    emu, systems = createworld(args.state, topology=args.topology, services=args.services)
+    args, world_options = parse_world_arguments(parser)
+    emu, systems = createworld(args.state, **world_options)
     emu.render()
     emu.compile(createcompiler(emu, systems), str(args.output.resolve()), override=True)
 

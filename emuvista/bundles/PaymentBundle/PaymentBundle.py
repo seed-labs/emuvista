@@ -14,6 +14,7 @@ from ipaddress import IPv4Address
 
 from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
+from emuvista.services.AgentService import AgentApp
 from emuvista.bundles import urls
 from emuvista.bundles.container import prepare_image
 
@@ -44,12 +45,13 @@ ROLES = ('gateway', 'app', 'auth', 'social', 'accounting', 'notifications-ts',
 class PaymentBundle(ContainerBundle):
     """Configure after render; every component owns an emulated IP address."""
 
-    def getAgentTools(self):
+    def getAgentTools(self) -> AgentApp:
         """Export tools and this instance's private routing configuration."""
-        return {'name': 'payment', 'source': Path(__file__).parent / 'tools',
-                'notifications': {'entrypoint': 'notifications.mjs'},
-                'configuration': {self._name: {'name': self._name.replace('-', ' ').title(),
-                                               'url': self.getURL()}}}
+        return AgentApp(
+            'payment', Path(__file__).parent / 'tools', skill='skills/payment', tools='.',
+            notifications={'entrypoint': 'notifications.mjs'},
+            configuration={self._name: {'name': self._name.replace('-', ' ').title(), 'url': self.getURL()}},
+        )
 
     def __init__(self, emulator=None, images=None, name='payment', resolver=None):
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,31}', name):
@@ -90,6 +92,18 @@ class PaymentBundle(ContainerBundle):
         self._initial_configuration = load_configuration(configuration, self._admin_email)
         self._initial_data = None
         return self
+
+    def initialize(self, residents):
+        """Declare opening balances in the residents' payment communities."""
+        for person, settings in residents:
+            accounts = settings['accounts']
+            wallet = accounts['payment']
+            email = accounts['email']['email']
+            self.addUser(wallet['group'], {
+                'name': person['name'], 'email': email,
+                'password': wallet['password'], 'balance': wallet['balance'],
+            })
+            person['accounts']['payment'] = {**wallet, 'email': email}
 
     def addUser(self, group, user):
         """Add one initial wallet to an existing community before compilation."""

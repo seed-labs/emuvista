@@ -5,6 +5,7 @@ from pathlib import Path
 
 from seedemu.core import Emulator, Node, Service
 from seedemu.core.enums import NetworkType
+from emuvista.services.AgentService import AgentApp
 
 from .ChatServer import ChatClient, ChatServer, DEFAULT_API_KEY, check_safe
 
@@ -38,14 +39,26 @@ class ChatService(Service):
         self._hostname = hostname.rstrip('.')
         return self
 
-    def getAgentTools(self):
-        return {'name': 'chat', 'source': Path(__file__).parent / 'app',
-                'notifications': {'entrypoint': 'notifications.mjs'},
-                'requirements': ['websocket-client==1.8.0'],
-                'configuration': {vnode: {'name': 'Town Chat',
+    def initialize(self, residents):
+        """Prepare chat logins and contacts for the resident's first sign-in."""
+        for person, settings in residents:
+            person['accounts']['chat'] = {**settings['accounts']['chat'], 'name': person['name']}
+            person['knowledge']['knownChatUsernames'] = settings['knownChatUsernames']
+
+    def getAgentTools(self) -> AgentApp:
+        return AgentApp(
+            'chat', Path(__file__).parent / 'app',
+            notifications={'entrypoint': 'notifications.mjs'},
+            requirements=('websocket-client==1.8.0',),
+            configuration={
+                vnode: {
+                    'name': 'Town Chat',
                     'url': f'http://{self._hostname or self._addresses[vnode]}:{self.__http_port}',
-                    'apiKey': DEFAULT_API_KEY}
-                    for vnode, target in self._pending_targets.items() if isinstance(target, ChatServer)}}
+                    'apiKey': DEFAULT_API_KEY,
+                }
+                for vnode, target in self._pending_targets.items() if isinstance(target, ChatServer)
+            },
+        )
 
     def setTinodePackage(self, path: str) -> 'ChatService':
         self.__tinode_pkg = path

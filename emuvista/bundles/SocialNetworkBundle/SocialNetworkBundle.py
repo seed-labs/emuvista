@@ -13,6 +13,7 @@ from pathlib import Path
 
 from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
+from emuvista.services.AgentService import AgentApp
 from emuvista.bundles import urls
 from emuvista.bundles.container import prepare_image
 
@@ -122,6 +123,21 @@ class SocialNetworkBundle(ContainerBundle):
         self._configuration = data
         return self
 
+    def initialize(self, residents):
+        """Register profiles together, then issue device tokens and share public handles."""
+        users = []
+        contacts = []
+        for person, settings in residents:
+            accounts = settings['accounts']
+            profile = accounts['social']
+            users.append({**profile, 'email': accounts['email']['email'], 'display_name': person['name']})
+            contacts.append({'name': person['name'], 'account': '@' + profile['username']})
+        self.setInitialConfiguration({**self._configuration, 'users': [*self._configuration['users'], *users]})
+        for person, settings in residents:
+            username = settings['accounts']['social']['username']
+            person['accounts']['social'] = {'username': username, 'token': self.getAccessToken(username)}
+            person['knowledge']['socialContacts'] = contacts
+
     def addUser(self, user):
         """Add one initial account before compilation."""
         if self._configuration is None:
@@ -167,13 +183,16 @@ class SocialNetworkBundle(ContainerBundle):
                 saved.write_text(json.dumps(self._tokens, indent=2) + '\n')
         return self._tokens[username]
 
-    def getAgentTools(self):
+    def getAgentTools(self) -> AgentApp:
         """Export the social Skill, its notification receiver and this instance's address."""
-        return {'name': 'social', 'source': Path(__file__).parent / 'tools',
-                'notifications': {'entrypoint': 'notifications.mjs'},
-                'configuration': {self._name: {
-                    'name': (self._configuration or {}).get('title') or 'Social network',
-                    'url': self.getURL()}}}
+        return AgentApp(
+            'social', Path(__file__).parent / 'tools', skill='skills/social', tools='.',
+            notifications={'entrypoint': 'notifications.mjs'},
+            configuration={self._name: {
+                'name': (self._configuration or {}).get('title') or 'Social network',
+                'url': self.getURL(),
+            }},
+        )
 
     def setRecommendationStrategy(self, name):
         """Rank /api/v1/timelines/recommended with this strategy when a request names none.

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
+from emuvista.services.AgentService import AgentApp
 
 
 ROLES = ("api", "stock-db", "quantreplay", "quantreplay-db", "quantreplay-liquibase")
@@ -107,6 +108,12 @@ class StockBundle(ContainerBundle):
             self.setImage(role, image)
         return self
 
+    def initialize(self, residents):
+        """Supply credentials for registration and email verification at runtime."""
+        for person, settings in residents:
+            accounts = settings['accounts']
+            person['accounts']['stock'] = {**accounts['stock'], 'email': accounts['email']['email']}
+
     def connectEmail(self, email, username=None):
         """Record the mailbox provider; resolve SMTP during configuration."""
         self._mail_source = (email, username)
@@ -174,21 +181,16 @@ class StockBundle(ContainerBundle):
         self._tls_material = (cert_file, key_file)
         return self._tls_material
 
-    def getAgentTools(self) -> dict:
+    def getAgentTools(self) -> AgentApp:
         cert_file, _ = self._ensure_tls_material()
-        return {
-            "name": "stock",
-            "source": Path(__file__).parent / "app",
-            'notifications': {'entrypoint': 'notifications.mjs'},
-            "configuration": {
-                self._name: {
-                    "name": "Stock Market",
-                    "url": self.getURL(),
-                    "sender": self._mailbox(),
-                    "certificate": cert_file.read_text(encoding="ascii"),
-                }
-            },
-        }
+        return AgentApp(
+            'stock', Path(__file__).parent / 'app',
+            notifications={'entrypoint': 'notifications.mjs'},
+            configuration={self._name: {
+                'name': 'Stock Market', 'url': self.getURL(),
+                'sender': self._mailbox(), 'certificate': cert_file.read_text(encoding='ascii'),
+            }},
+        )
 
     def setDefaultInternalNetwork(self, name: str, ip_addresses: list[str], default_route: str):
         self._default_network = {

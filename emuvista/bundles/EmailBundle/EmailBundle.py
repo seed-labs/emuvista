@@ -12,6 +12,7 @@ from pathlib import Path
 
 from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
+from emuvista.services.AgentService import AgentApp
 from emuvista.bundles import urls
 from emuvista.bundles.container import prepare_image
 
@@ -30,13 +31,19 @@ ROLES = ('front', 'admin', 'smtp', 'imap', 'redis', 'webmail', 'antispam', 'init
 class EmailBundle(ContainerBundle):
     """Mailu with native SMTP/IMAP, Roundcube and API-driven mailbox setup."""
 
-    def getAgentTools(self):
+    def getAgentTools(self) -> AgentApp:
         """Export mailbox tools, notification receiver, and provider settings."""
-        return {'name': 'email', 'source': Path(__file__).parent / 'app',
-                'notifications': {'entrypoint': 'notifications.mjs', 'background': True,
-                                  'npm_requirements': ('imapflow@2.12.2', 'mailparser@3.7.5')},
-                'configuration': {self._name: {'name': self._name.replace('-', ' ').title(),
-                                               'url': self.getURL(), 'hostname': self._hostname, 'domains': self.getDomains()}}}
+        return AgentApp(
+            'email', Path(__file__).parent / 'app',
+            notifications={
+                'entrypoint': 'notifications.mjs', 'background': True,
+                'npm_requirements': ('imapflow@2.12.2', 'mailparser@3.7.5'),
+            },
+            configuration={self._name: {
+                'name': self._name.replace('-', ' ').title(), 'url': self.getURL(),
+                'hostname': self._hostname, 'domains': self.getDomains(),
+            }},
+        )
 
     def __init__(self, emulator=None, images=None, name='email', resolver=None,
                  use_internal_addresses=False):
@@ -134,6 +141,16 @@ class EmailBundle(ContainerBundle):
             aliases.add(address)
         self._configuration = data
         return self
+
+    def initialize(self, residents):
+        """Declare resident mailboxes and share the initial address book."""
+        mailboxes = [settings['accounts']['email'] for _, settings in residents]
+        addresses = [mailbox['email'] for mailbox in mailboxes]
+        self.setInitialConfiguration({**self._configuration,
+                                      'users': [*self._configuration['users'], *mailboxes]})
+        for person, settings in residents:
+            person['accounts']['email'] = settings['accounts']['email']
+            person['knowledge']['emails'] = addresses
 
     def addUser(self, user):
         """Add one initial mailbox before compilation."""

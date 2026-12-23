@@ -96,6 +96,13 @@ class FossBillingRegistrarServer(Server):
                                if isinstance(configuration, (str, Path)) else configuration)
         return self
 
+    def initialize(self, residents):
+        """Residents register through the website, so there are no initial customer accounts."""
+
+    def getAgentTools(self):
+        """The registrar currently offers browser access only."""
+        return None
+
     def enableHostAccess(self, port=18080):
         return self.setPortForwarding(port)
 

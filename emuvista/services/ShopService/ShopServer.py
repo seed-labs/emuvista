@@ -5,6 +5,7 @@ import secrets
 import tempfile
 from pathlib import Path
 from seedemu.core import Server
+from emuvista.services.AgentService import AgentApp
 from emuvista.bundles import urls
 
 
@@ -36,6 +37,19 @@ class ShopServer(Server):
             configuration = json.loads(Path(configuration).read_text())
         self._configuration = {'currency': 'USD', 'users': [], **configuration}
         return self
+
+    def initialize(self, residents):
+        """Keep the catalog and delivery contents in the marketplace."""
+        for person, settings in residents:
+            accounts = settings['accounts']
+            login = {**accounts['shop'], 'email': accounts['email']['email']}
+            person['accounts']['shop'] = login
+            user = {'id': person['id'], 'name': person['name'], **login}
+            store = settings.get('possessions', {}).get('shop')
+            if store:
+                user['store'] = {**store, 'seller': login['email']}
+                person['possessions']['shop'] = {'name': store['name']}
+            self.addUser(user)
 
     def addUser(self, person):
         self._configuration['users'].append(person)
@@ -76,10 +90,12 @@ class ShopServer(Server):
         return {'id': self._name, 'name': self._name.title(), 'secret': self._secrets['merchant'],
                 'returnOrigins': origins, 'notifyURL': self.getURL() + '/wp-json/emuvista/v1/payment-notification'}
 
-    def getAgentTools(self):
-        return {'name': 'shop', 'source': Path(__file__).parent / 'app',
-                'notifications': {'entrypoint': 'notifications.mjs'},
-                'configuration': {self._name: {'name': 'Town Marketplace', 'url': self.getURL()}}}
+    def getAgentTools(self) -> AgentApp:
+        return AgentApp(
+            'shop', Path(__file__).parent / 'app',
+            notifications={'entrypoint': 'notifications.mjs'},
+            configuration={self._name: {'name': 'Town Marketplace', 'url': self.getURL()}},
+        )
 
     def configure(self, node):
         if self._resolver:
@@ -112,8 +128,14 @@ class ShopServer(Server):
                                    'secret': self._secrets['merchant'], 'group': group, 'groupName': group_name,
                                    'currency': self._configuration['currency']}
             settings['payment']['apiURL'] += '/' + group
-            settings['users'] = [{**user, 'walletNumber': numbers[user['wallet']]} if user.get('wallet') else user
-                                 for user in settings['users']]
+            # Resolve sellers only after Payment has received all its initial users.
+            settings['users'] = [dict(user) for user in self._configuration['users']]
+            for user in settings['users']:
+                seller = user.get('store', {}).get('seller')
+                if seller and not user.get('wallet'):
+                    user['wallet'] = payment.getInitialAccountId(group, seller)
+                if user.get('wallet'):
+                    user['walletNumber'] = numbers[user['wallet']]
         node.setFile('/shop-config/config.json', json.dumps(settings, indent=2) + '\n')
         node.setLabel('org.emuvista.state-path', str(state))
         node.setLabel('org.emuvista.state-persistent', 'true' if self._state else 'false')

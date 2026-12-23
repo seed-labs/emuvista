@@ -15,6 +15,7 @@ from pathlib import Path
 
 from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
+from emuvista.services.AgentService import AgentApp
 from emuvista.bundles import urls
 from emuvista.bundles.container import prepare_image
 
@@ -35,11 +36,14 @@ ROLES = ('gateway', 'core', 'core-db', 'bff', 'bff-db', 'frontend',
 class BankBundle(ContainerBundle):
     """Fineract banking with customer/staff access and external SMTP/IMAP."""
 
-    def getAgentTools(self):
+    def getAgentTools(self) -> AgentApp:
         """Export bank tools and this instance's private connection settings."""
-        return {'name': 'bank', 'source': Path(__file__).parent / 'app', 'per_instance': True,
-                'configuration': {self._name: {'name': self._display_name,
-                                               'url': self.getURL(), 'browserURL': self.getURL()}}}
+        return AgentApp(
+            'bank', Path(__file__).parent / 'app', per_instance=True,
+            configuration={self._name: {
+                'name': self._display_name, 'url': self.getURL(), 'browserURL': self.getURL(),
+            }},
+        )
 
     def __init__(self, emulator=None, images=None, name='bank', resolver=None):
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,31}', name):
@@ -218,6 +222,18 @@ class BankBundle(ContainerBundle):
                 loans.add(loan['id'])
         self._initial = data
         return self
+
+    def initialize(self, residents):
+        """Register only this bank's customers, keeping mailbox credentials out of their bank logins."""
+        for person, settings in residents:
+            accounts = settings['accounts']
+            customer = accounts.get('bank', {}).get(self._name)
+            if customer is None:
+                continue
+            mailbox = accounts['email']
+            customer = {**customer, 'email': mailbox['email']}
+            self.addCustomer({**customer, 'id': person['id'], 'emailPassword': mailbox['password']})
+            person['accounts'].setdefault('bank', {})[self._name] = customer
 
     def addCustomer(self, customer):
         """Add one initial customer and their accounts before compilation."""
