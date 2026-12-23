@@ -5,14 +5,14 @@ Agents run inside the simulated network and interact with world services through
 See the [EmuVista architecture](docs/agent-service/architecture.md) for how residents,
 agent frameworks, and the digital world interact.
 
+- [persona](emuvista/persona/) generates resident profiles, interviews and personal wikis.
 - [AgentSoul](emuvista/agentsoul/): resident cognition, memory, emotions and needs.
-- [services](emuvista/services/): native SEED service layers, including [AgentService](emuvista/services/AgentService/).
+- [services](emuvista/services/): native SEED service layers, including [ClockService](emuvista/services/ClockService/) and [AgentService](emuvista/services/AgentService/).
 - [bundles](emuvista/bundles/): external application containers on SEED networks.
 - [examples](examples/): single-system examples and the shared H99 world.
 - [experiments](experiments/): agents and tasks built on those worlds.
 - [docker_images](docker_images/): customized application image build inputs.
 - [docs](docs/): design and development notes.
-- [Resident soul workflow](workflows/park-style-interviews/): generate Park-style interviews and wikis for residents of any world.
 
 [H99](examples/H99_virtual_world/) combines email, payment, banks, a marketplace,
 domain registration with DNS hosting, cloud storage, chat and stocks.

@@ -55,9 +55,10 @@ session for personal actions. Sellers connect a receiving wallet through
 with `pay`. Both wallet operations use the resident's Payment login.
 Cancelling an unpaid order also closes its Payment checkout.
 The Skill asks before creating a duplicate order for a text download. Updates
-and withdrawals preserve access for past buyers. `connectClock(clock)` timestamps
-new orders in simulation time so DSH can remind a signed-in buyer after 15 minutes.
-Without a clock the shop uses WooCommerce's creation time.
+and withdrawals preserve access for past buyers. ShopService automatically connects to
+[ClockService](../ClockService/) when the layer is present. H99 timestamps new
+orders in simulation time so the E99 client can remind a signed-in buyer after
+15 minutes. Standalone H23 uses WooCommerce's creation time.
 
 Without `setSavePath`, rendering creates fresh storage outside `output`.
 `setSavePath(path)` preserves the website, MySQL data and credentials. State

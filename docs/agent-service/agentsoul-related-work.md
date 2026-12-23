@@ -49,7 +49,7 @@ flowchart TB
 
 | 模块 | 当前职责 |
 | --- | --- |
-| [人格 Persona](../../emuvista/services/AgentService/cognition.py) | 接收居民的背景、兴趣、关系、初始知识和资产概况。画像由外部提供。 |
+| [人格 Persona](../../emuvista/persona/) | 提供居民背景、兴趣、关系与访谈概览，供 DSH 组装系统提示词。 |
 | [观察 Observation](../../emuvista/agentsoul/observation/observation.py) | 结合通知、上次行动回执和相关往事，理解当前情景。 |
 | [信念 Belief](../../emuvista/agentsoul/observation/observation.py) | 将看到的内容解释为居民自己的判断，再按交互对象整理事件。 |
 | [情节记忆 Episodic Memory](../../emuvista/agentsoul/memory/application/memory.py) | 记录一次具体经历，已有事件出现新进展时更新记录。 |

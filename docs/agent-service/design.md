@@ -1,6 +1,6 @@
 # AgentService design
 
-The world is assembled in three stages: `createpeople`, `createworld` and
+The world is assembled in three stages: `createpersonas`, `createworld` and
 `createagent`. A person describes who someone is. The world supplies infrastructure
 and its Services/Bundles independently of people. Agent creation combines the two,
 resolves personal account access and gives each person an execution environment
@@ -9,13 +9,12 @@ and a selected agent framework inside the simulation.
 ## Status and scope
 
 AgentService and E99 implement single-person creation and deployment-time
-framework generation described here. E99 loads people through `createpeople`,
+framework generation described here. E99 loads people through `createpersonas`,
 imports H99's `createworld`, and calls
-`AgentService.createagent` for each person. The people generator remains a
-handwritten JSON input. Examples below illustrate responsibilities and omit some concrete
-arguments; they are not separate command-line tools.
+`AgentService.createagent` for each person. The [persona module](../../emuvista/persona/) can enrich
+the roster with generated interviews before any services are created.
 
-The normal entrypoint is `agent = agentservice.createagent(config, framework='langchain')`,
+The normal entrypoint is `agent = agentservice.createagent(config, framework='dsh')`,
 with one person's structured configuration. It creates the corresponding
 `AgentServer` subclass, assigns its virtual node name, and grants all registered
 tools by default. Optional setters apply before rendering.
@@ -36,11 +35,17 @@ the metadata during configure/install to generate actual files and commands.
 
 ```mermaid
 flowchart LR
-    People["createpeople<br/>Load people with stable IDs"] --> Initial["people.json<br/>Personal information"]
-    Market["market.json<br/>Shop inventory and ownership"] --> People
+    Roster["personas.json<br/>Stable IDs and backgrounds"] --> People["createpersonas"]
+    Stories["Optional interviews<br/>Generate or reuse"] --> People
+    People --> Initial["initialize_accounts"]
+    Settings["initial.json<br/>Accounts, contacts and inventory"] --> Initial
+    Infrastructure --> Initial
     World["H99 createworld<br/>Native SEED infrastructure"] --> Infrastructure["Emulator and business service configuration"]
-    Initial --> Agents["createagent<br/>Combine people and world"]
-    Infrastructure --> Tools["Tool packages<br/>Private instance configuration"]
+    World --> Clock["ClockService<br/>Shared simulation time"]
+    Clock --> Install
+    Initial --> Setup["Each selected system<br/>initialize(residents)"]
+    Setup --> Agents["createagent<br/>Combine people and world"]
+    Infrastructure --> Tools["AgentApp<br/>Private instance configuration"]
     Tools --> Install
     Agents --> Personas["Agent members<br/>Identity, accounts, knowledge and possessions"]
     Personas --> Install["SEED configure / install<br/>Generate framework deployment files"]
@@ -49,27 +54,20 @@ flowchart LR
     Run -.-> Collect["Read-only data collection"]
 ```
 
-### createpeople: describe the people
+### createpersonas: describe the people
 
-A future generator will produce personal information. For now, a JSON file is
-sufficient. A person is independent of the framework used to run them and of the
+The input roster supplies a UUID and basic profile for each resident. A person is independent of the framework used to run them and of the
 container on which they will eventually live.
 
 ```json
 {
-  "people": [
+  "personas": [
     {
       "id": "4de4ceb9-78be-4d9b-8236-6d080b70d1f9",
       "name": "Alice",
       "background": "Alice enjoys photography and getting to know people.",
       "interests": ["photography", "cooking"],
-      "relationships": [{"person": "18d0a020-1e17-4603-bd52-e3fa5e2d3e85", "relationship": "friend"}],
-      "accounts": {
-        "email": {
-          "email": "alice@mail.com",
-          "password": "example-password"
-        }
-      }
+      "relationships": [{"person": "18d0a020-1e17-4603-bd52-e3fa5e2d3e85", "relationship": "friend"}]
     },
     {
       "id": "18d0a020-1e17-4603-bd52-e3fa5e2d3e85",
@@ -83,71 +81,47 @@ container on which they will eventually live.
 
 The stable `id` identifies the person independently of their name, mailbox, bank
 account or deployment host. E99 uses canonical UUIDs generated once and saved in
-`people.json`; loading a file never generates replacement IDs. Names can change
+`personas.json`; loading a file never generates replacement IDs. Names can change
 or repeat. Runtime event identity, framework threads and saved-memory directories
 use the person ID. Virtual node and container names describe deployment only.
-The fields above are an initial example, not a complete schema for the future
-people generator. Personal facts, background, preferences, relationships and
-personal account information belong here. A person's mailbox, payment identity,
-bank accounts and personal credentials are part of their persona. Service addresses,
-protocol settings and wallet routing maps belong to tools, supplied by the configured
-Bundle instances. More than one account or
-bank instance can be represented in the corresponding account data when needed.
 
-An initial file may include existing accounts as above. E99 passes each person's
-configuration directly to `AgentService.createagent`, separately initializes
-application accounts, and collects configured tool packages.
-`createpeople` does not require a world or create
-business accounts. E99's `people.json` owns each person's `accounts.email`,
-`accounts.payment` and `accounts.bank` declarations, including initial personal
-balances and cards. Mailbox addresses are explicit, never inferred from names or IDs.
-Bank registration uses the declared mailbox credentials and the person UUID as
-its external customer identifier.
-The initial persona is sometimes described as the person's soul; it is distinct
-from the memories accumulated while running.
+The [interview generator](../../emuvista/persona/) uses only name,
+background, interests, relationships and a separate seed story. `createpersonas`
+can generate and resume interviews with a seed manifest or load a previously
+compiled archive by UUID. It checks that the source profile still matches.
 
-The DSH plugin shares the resident’s name, background, interests and relationships
-with AgentSoul. Application accounts stay out of the cognitive profile. DSH execution can access simulated application logins as described below.
-Logs mask known credentials. Keep real credentials out of the people file.
+| Material | Installation and use |
+| --- | --- |
+| Stable background and interview overview | DSH includes these fields in the resident system prompt. |
+| Topic notes with source question IDs | The compiler keeps the structured notes on the host and installs their Markdown pages for on-demand reading. |
+| Full interview and linked Wiki | AgentServer copies the resident's own archive, preserving relative links. Residents can consult the original wording using DSH Bash or LangChain `persona.read`. |
+
+AgentSoul starts with empty memory or resumes the resident’s checkpoint.
+Its model receives no profile or interview prefix. Credentials and service configuration stay outside interview generation.
 
 ### Preparing the initial context
 
-Preparation separates personal facts, account access, initial knowledge and owned
-assets. Account access contains a person's account declarations and credentials. The model
-receives only the account information needed for business choices, such as its
-email and available account types. Service URLs, protocol ports, authentication
-endpoints and wallet routing IDs are private tool configuration. A model calls a
-tool with business arguments; the tool resolves the destination, authenticates
-and issues the protocol request. Owned assets also have a public description and a tool-side payload; E99
-shows the shop's product metadata while retaining delivery contents in inventory.
+After world creation, E99 pairs each person with their entry in `initial.json`
+by UUID. It calls `initialize(residents)` once on every selected system.
+The list contains `(person, settings)` pairs.
 
-```python
-people = createpeople('people.json')
-for person in people:
-    agent = agentservice.createagent(person)
-```
+Implement this method on the Bundle, Service or Server returned by H99.
+Read the system's starting data from `settings` and use its existing configuration
+methods to declare users and assets. Add only the resident-facing fields to
+`person['accounts']`, `person['knowledge']` and `person['possessions']`.
+Treat the input settings as read-only. Resolve dependencies on other systems
+during configuration or installation so the initialization order can vary.
 
-E99 keeps personal fields and account declarations in `people.json`, and product
-definitions in `market.json`. `createpeople` assembles the initial contact directory
-and owned inventory before passing each person to AgentService.
-The market's `owner` is a stable person UUID. Only the owner's possessions contain
-the products and delivery payloads. Other people start without product knowledge.
-The JSON inputs do not repeat the product catalog for every person.
-E99's `initialize_accounts` function lives in `virtual_world_with_agents.py` and
-declares application account metadata;
-tool configuration is collected separately from Bundle exports in `prepare_tools(bundles)`.
-`createagent(config)` stores one person's configuration in the deployment
-object's `_persona` dictionary. Personal fields are stored there once; install
-writes that dictionary directly into the runtime configuration. `agent.vnode`
-identifies its deployment slot. The runtime context exposes personal members
-for framework and tool execution.
+For example, ShopServer keeps products and delivery contents in its store
+configuration. The owner sees the store name. During installation ShopServer
+resolves the seller's wallet through its connected PaymentBundle.
+`agents.addToolsFrom(system)` calls the system's `getAgentTools()`. The domain
+registrar uses browser registration, so it creates no initial resident accounts
+and returns `None` from `getAgentTools()`.
 
-E99 runs a small HTTP shop catalog in the owner's Agent container. The experiment
-declares its startup and registers its address as private shop tool configuration.
-`shop.catalog` makes a real network request; its result introduces product
-descriptions and prices into the customer's conversation. It does not read a
-preloaded product list from the customer's knowledge. Quotes and verified delivery
-remain owner tools. AgentService itself does not know about shops or start them.
+`createagent(config)` stores one person's metadata in `_persona`. During
+installation AgentServer stages the files and removes host paths from the runtime
+configuration. `agent.vnode` identifies the deployment slot.
 
 The selected server renders the execution profile from identity, initial
 knowledge and asset descriptions. DSH decides how to act using the current cognitive reference and its own session history.
@@ -188,7 +162,7 @@ checked through the services.
 ### createworld: supply the environment
 
 This stage configures the shared network and selected Services/Bundles. It reads
-world configuration, without receiving people, loading `people.json`, modifying
+world configuration, without receiving people, loading `personas.json`, modifying
 personas or building personal prompts. Infrastructure can be compiled and used
 without creating any Agents. World configuration contains service settings,
 financial products and institutional administrator and sender accounts.
@@ -203,6 +177,11 @@ builder makes two passes to call `connectEmail()` and `connectBank()`. These cal
 record references only; Bundle `configure()` methods resolve the protocol
 settings, OAuth clients, callbacks, direct debit/credit settings and startup dependencies.
 
+H99 installs a [ClockService](../../emuvista/services/ClockService/) alongside DNS.
+E99 passes that clock to AgentService with `setClock()`. ShopService discovers
+it independently. At installation, each resident receives the clock URL.
+The clock has no resident accounts or Skills and stays outside the application selection.
+
 H99 loads `world.json` once and keeps the settings inside that example.
 `createworld(state=None)` returns two objects: the native unrendered SEED `Emulator`
 and a separate map of declared application Bundles. No example fields are added
@@ -212,16 +191,12 @@ After adding Agents, call `emu.render()` and pass `createcompiler(bundles)` to
 `emu.compile()`. This helper attaches containers to rendered networks and registers
 the Bundles with the native Docker compiler. Compilation calls their `configure()`
 and `install()` as usual; there is no compiler extension or additional Bundle class.
-E99's `initialize_accounts(people, bundles)` calls `EmailBundle.addUser`,
-`PaymentBundle.addUser` and `BankBundle.addCustomer`. Each Bundle manages its own
-initial configuration through its existing validation. Application
-initialization runs after containers start through bundle initializers. Mailboxes
-are created before bank customer registration through an explicit initializer
-dependency.
+Each Bundle validates its initial configuration before compilation. Container
+initializers apply these declarations at startup. For example, each bank waits
+for mailbox creation before registering customers.
 
-H99 does not import AgentService, register tools or load the experimental shop.
-Service-owned tool exports and experiment-local tools are collected by E99's
-main flow; the personal shop is declared alongside its owner.
+H99 deploys ShopService independently of AgentService. E99 supplies the
+owner and opening inventory when the shop is selected.
 
 The construction result is a native `Emulator`, without a wrapper class, custom
 compile method or attached people/tool attributes. Mail, balances and transactions
@@ -231,40 +206,41 @@ and network communication; no Agent world-configuration setter is needed.
 ### createagent: put people into the world
 
 The main flow creates AgentService with configured tools, passes each person's
-JSON entry to `agents.createagent(person)`, and binds that Agent to a host.
-There is no experiment-level creation wrapper. Input people are copied and remain
-unchanged. Framework-specific files are generated later during Service installation.
+prepared metadata to `agents.createagent(persona)`, and binds that Agent to a host. Framework-specific files are generated later during Service installation.
 
 The ordinary experiment entrypoint is:
 
 ```python
-people = createpeople("people.json")
+personas = createpersonas("personas.json")
 emu, bundles = createworld()  # Optionally pass args.state.
-initialize_accounts(people, bundles)  # E99 account setup; not part of H99.
-agents = AgentService(tools=prepare_tools(bundles))
+initialize_accounts(personas, bundles)  # E99 account setup; not part of H99.
+agents = AgentService(HERE / '.env')
+agents.setClock(emu.getLayer('ClockService'))
+for system in bundles.values():
+    agents.addToolsFrom(system)
 network = emu.getLayer('Base').getAutonomousSystem(171)
-for index, person in enumerate(people, 1):
-    agent = agents.createagent(person)
+for index, persona in enumerate(personas, 1):
+    agent = agents.createagent(persona)
     network.createHost(agent.vnode).joinNetwork('net0', address=f'10.171.0.{79+index}')
     emu.addBinding(Binding(agent.vnode, filter=Filter(asn=171, nodeName=agent.vnode)))
 emu.addLayer(agents)
 emu.render()
-emu.compile(createcompiler(bundles), "output", override=True)
+emu.compile(createcompiler(emu, bundles), "output", override=True)
 ```
 
-`agents.createagent(person)` creates a configuration object under an automatically
-assigned SEED virtual node name. That deployment name is independent of `person["id"]`.
+`agents.createagent(persona)` creates a configuration object under an automatically
+assigned SEED virtual node name. That deployment name is independent of `persona["id"]`.
 The configuration supplies the stable person ID used by runtime memory and events, and the display name used
-in the interface. Later, normal SEED binding resolves the virtual node and
-The selected server's `install` method prepares its container. Renaming a person or reordering
+in the interface. During rendering, SEED resolves the binding and
+the selected server's `install` method prepares its container. Renaming a person or reordering
 people does not change their ID or their saved-memory directory.
 
 ## Agent creation and optional settings
 
 | API | Meaning | What it prepares |
 | --- | --- | --- |
-| `agentservice.createagent(config, framework='langchain')` | Create one person's Agent from structured metadata. | A framework-specific Agent server with an assigned `vnode` and all registered tools by default. |
-| `setPersona(persona)` | Assign this person's information and personal accounts. | Descriptive fields for the framework profile, and private credentials for tool handlers. Service connections are supplied separately by tool packages. |
+| `agentservice.createagent(config, framework='dsh')` | Create one person's Agent from structured metadata. | A framework-specific Agent server with an assigned `vnode` and all registered tools by default. |
+| `setPersona(persona)` | Assign this person's information and personal accounts. | Descriptive fields for the framework profile, and private credentials for tool handlers. Each AgentApp supplies service connections separately. |
 | `setTools(tools)` | Select Skill names for DSH or individual action names for LangChain. | All available Skills or actions are selected by default. |
 
 `framework` selects a supported server class at creation time.
@@ -279,11 +255,9 @@ Examples leave this setter unset. `setTools` can select a subset of registered n
 Finer authorization is deferred; no extra policy setters or permission system
 are introduced here.
 
-The tool catalog is supplied to AgentService during Agent creation; the
-constructor argument in the pseudocode illustrates that shared input rather than
-a separate per-Agent configuration step. Infrastructure developers retain the
-existing `getAgentTools()` export. There is no personal service-binding variable
-combining credentials with tool package references.
+E99 registers the shared tool catalog before creating residents.
+`agents.addToolsFrom(system)` calls each system's `getAgentTools()` export.
+AgentService keeps app metadata separate from residents' credentials.
 
 Settings are copied and checked before rendering. Repeating a setter replaces its
 value. Framework and tool definitions provide normal defaults. Registering tools
@@ -299,7 +273,7 @@ framework-specific files and startup configuration.
 
 ```mermaid
 flowchart TB
-    Settings["Agent settings<br/>Persona, tools, framework"] --> Configure["AgentService configure<br/>Resolve host and validate settings"]
+    Settings["Agent settings<br/>Persona, tools, framework"] --> Configure["AgentService configure<br/>Check unique IDs and set display names"]
     Configure --> Install["Selected server's install"]
     Install --> Shared["_installSoul<br/>Device-local cognition"]
     Shared --> Dependencies["Shared build instructions"]
@@ -313,13 +287,18 @@ flowchart TB
 
 Both subclasses call `_installSoul(node, config)` to stage the resident module,
 install AgentSoul and cache the local embedding model. Each subclass installs
-its own tools, session configuration and startup command. The model endpoint
-and ID are supplied during compilation. The model key arrives at startup.
+its own tools, session configuration and startup command. The resident loads the model
+settings from the mounted `.env` file at startup.
 
 ## Runtime inside the simulated world
 
 The [single-resident diagram](agentsoul-dsh-design.md) shows the two paths into
-each device’s long-lived AgentSoul instance. ClockServer pushes timestamps over
+each device’s long-lived AgentSoul instance. DSH loads `agentsoul.mjs` as a
+separate Cordis plugin. It uses `node-calls-python` to call Python methods
+asynchronously in the DSH process. The plugin serializes updates to the same
+resident, including the clock read for each step.
+
+ClockServer pushes timestamps over
 `/ticks` to advance emotions and needs even while the resident is idle. An unmet
 need can wake an idle DSH session through its Inbox.
 
@@ -352,7 +331,7 @@ Order records, balances, mail and framework memory also have different owners:
 
 | Data | Owner |
 | --- | --- |
-| Personal identity, background and service account access | Persona JSON, loaded by `createpeople` and prepared for execution by `createagent`. |
+| Personal identity, background and service account access | Persona JSON, loaded by `createpersonas` and prepared for execution by `createagent`. |
 | Observed episodes, impressions and personal state | AgentSoul. |
 | Execution history | The selected framework. |
 | Mail, money, cards and transactions | Their deployed application services. |
@@ -378,27 +357,35 @@ uses Bash to run its commands. LangChain keeps its action definitions and Python
 entrypoints. Both can use the same protocol code.
 
 ```text
-tools/
-|-- skills/<name>/
+app/
+|-- notifications.mjs # Optional background client
+|-- skill/
 |   |-- SKILL.md
 |   `-- scripts/
-|-- tools.json        # LangChain action definitions
-`-- handlers.py       # LangChain entrypoints
+`-- tools/
+    |-- tools.json    # LangChain action definitions
+    `-- handlers.py   # LangChain entrypoints
 ```
 
-A configured service exports its source and named connection settings through
-`getAgentTools()`. Two bank instances share a Skill and retain their own
-addresses. The tool resolves service endpoints from the device configuration.
+Each system's `getAgentTools()` returns an [AgentApp](../../emuvista/services/AgentService/AgentApp.py)
+or `None` when the system offers no tools. AgentApp describes the directories,
+dependencies, notification client and service connections. During installation,
+DshAgentServer selects Skills and LangChainAgentServer reads the tool manifests.
+AgentService merges instance settings for each app, so two banks can install
+separate Skills with distinct addresses. The tool resolves service endpoints from the device configuration.
 A DSH resident chooses an operation using the Skill's instructions and passes
 its business arguments and credentials. Each script makes the request from that
-resident's container and writes observations. LangChain uses its existing action
-dispatcher and personal execution context.
+resident's container and returns the result to DSH. LangChain uses its existing
+action dispatcher and personal execution context.
 
-Framework hooks and tool execution emit observable events with tool names,
-business parameters, results, errors and timing. Authentication values are
-redacted, while mail bodies and other business observations remain available for
-research. The dashboard reads events; it does not require a second conversation
-store or read private framework checkpoint tables.
+The DSH plugin listens to the resident's main session. It pairs tool calls
+with their results and passes new business observations to AgentSoul at the
+next pre-step. This path preserves the resident's original messages and results.
+
+Monitor reads completed calls from the same session's compressed JSONL files.
+It reads runtime events from `agent.log`. LangChain reports both kinds of
+events through `agent.log`. Display filters for known credentials apply only
+to Monitor. Treat the underlying session files as private.
 
 ## Startup and current implementation
 
@@ -413,15 +400,19 @@ The main entrypoint ends at `emu.compile()`. `start.py` reads the generated Comp
 configuration and Bundle deployment records to identify infrastructure, initializers,
 Agents and saved data. Agent install writes identity and state-directory labels;
 startup does not recover identities by parsing Dockerfiles. No startup-plan JSON
-or additional people snapshot is generated. Saved Agent mounts are supplied by a
-startup-only Compose override; the compiled Compose file is unchanged.
+or additional people snapshot is generated. AgentService mounts the experiment's
+`.env` read-only on each resident. DSH and its embedded Python interpreter
+share the model settings. The startup-only Compose override adds memory mounts
+when state is saved.
 
 E99 loads people with personal account declarations and configures infrastructure
 independently. Its internal helper produces native application initialization data
 and runtime account access. `createagent` stores metadata and initial knowledge
 and configures one Agent per person. No personal account list is read from the
 world configuration.
-Each generated Agent configuration contains its complete personal metadata.
+DSH renders the resident's overview, initial knowledge and possessions into the
+system prompt. Only the resident's ID, name, background and application accounts
+remain in the `persona` section of `config.json`.
 Every resident receives the same registered tools. Loan tools are not implemented;
 AgentSoul and the native session manage memory without explicit memory tools.
 
@@ -441,7 +432,7 @@ Application databases and mail remain governed by their existing saved-state set
 
 See [AgentService](../../emuvista/services/AgentService/AgentService.py),
 [AgentServer](../../emuvista/services/AgentService/AgentServer.py),
-[observation and feedback](../../emuvista/services/AgentService/cognition.py),
+[resident memory](../../emuvista/agentsoul/checkpoint.py),
 [DSH plugin](../../emuvista/services/AgentService/AgentTemplates/DshTemplates.py),
 [E99 assembly](../../experiments/E99_virtual_world_with_agents/virtual_world_with_agents.py),
 [LangChain deployment](../../emuvista/services/AgentService/LangChainAgentServer/LangChainAgentServer.py),

@@ -3,6 +3,9 @@
 Email, payment, two banks, a marketplace, domains, cloud storage, chat, stocks and a social network on the shared [H00 mini Internet](../H00_mini_internet/).
 H00 supplies root, TLD, recursive and shared hosting DNS servers. `createworld`
 registers separate application zones and their A/MX records before rendering.
+H99 installs one [ClockService](../../emuvista/services/ClockService/) on AS150
+at `10.150.0.55:8080` for both topologies, even without residents. The shop uses
+its timestamps for orders. E99 residents use the same clock.
 Network placement stays in the example through SEED's
 native `addInternalNetwork()` API for Bundles and `Binding` for Services.
 Domain registration and DNS hosting use the same Internet and Payment merchant
@@ -30,7 +33,7 @@ Available systems are `email`, `payment`, `south-bank`, `north-bank`, `shop`,
 `domains`, `stock`, `cloud`, `chat` and `social`. Selecting a bank or stocks also
 adds email. Selecting the marketplace or domains also adds payment. Optional
 connections, such as bank-card payments, are enabled when their systems are
-selected. An empty `--services` starts the network and DNS without applications.
+selected. An empty `--services` starts the network, DNS and shared clock without applications.
 Build the Stock API image only for deployments that include `stock`, and the
 Mastodon image only for those that include `social` (see [Social network](#social-network)).
 Before changing topology or applications, run `docker compose down` from the
@@ -68,7 +71,7 @@ accounts only, with no residents or personal opening balances. The registrar has
 an institutional wallet to receive invoice payments. `world.json` defines domains,
 bank products, sender mailboxes and domain-service settings.
 Administrator credentials are built into each Bundle. Personal mailboxes, wallet balances, bank
-accounts and cards are declared in [E99 people.json](../../experiments/E99_virtual_world_with_agents/people.json).
+accounts and cards are declared in [E99 initial.json](../../experiments/E99_virtual_world_with_agents/initial.json).
 Run E99 to initialize those residents and their Agents. Once Mailu creates the
 mailboxes, each bank can register customers independently.
 
@@ -282,3 +285,8 @@ Mastodon's development server needs several minutes to start; its initializer an
 health checks show when it is ready. H99 creates only the built-in administrator.
 [E99](../../experiments/E99_virtual_world_with_agents/) adds an account for each
 resident and gives their devices the social Skill.
+
+H99 and E99 use `social.recommendationStrategy` in [world.json](world.json)
+for the recommended timeline. It defaults to `for_you`. To override it for one
+deployment, pass `--social-strategy random` or `--social-strategy popularity`
+when including `social`.

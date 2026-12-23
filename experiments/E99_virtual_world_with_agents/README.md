@@ -4,8 +4,9 @@ Adds five continuously running residents to [H99](../../examples/H99_virtual_wor
 H99 also deploys domain registration and DNS hosting. This experiment does not
 yet provide domain-management tools to residents; use the registrar website.
 Each has their own email, wallet and bank account, with the same available tools.
-[people.json](people.json) describes personalities and personal accounts, without
-assigned purchases or required transactions. Carol runs a digital shop; the other
+[personas.json](personas.json) lists resident IDs, names and backgrounds.
+[initial.json](initial.json) assigns demo accounts and contacts by resident ID.
+Carol runs a digital shop. The other
 residents decide whether to buy. E99 uses the official DeepSeek Harness SDK Profile by default.
 Pass `--framework langchain` to use LangChain instead.
 
@@ -33,7 +34,7 @@ python3 virtual_world_with_agents.py --topology compact --services email chat
 ```
 
 Omit `--services` to install all systems on the compact network, or pass it
-without names for a network with residents and DNS. See [H99](../../examples/H99_virtual_world/)
+without names for a network with residents, DNS and the shared clock. See [H99](../../examples/H99_virtual_world/)
 for service names and dependencies. Residents receive accounts and tools for
 the installed systems. Build the Stock API image only when stocks are included,
 and the Mastodon image only when the social network is (see [Social network](#social-network)).
@@ -60,7 +61,10 @@ An unmet need can wake the resident through the Inbox. LangChain keeps its
 separate act/wait decision.
 
 E99 defaults to DeepSeek Harness. Compose installs the pinned DSH package
-when it builds the resident images from the official Node.js base.
+when it builds the resident images from the official Node.js base. The build
+also compiles `node-calls-python` with `python3-dev`, `make` and `g++` in the image.
+The AgentSoul plugin runs Python inside DSH. Recompile E99 and rebuild the
+resident images when switching to this plugin.
 To compare the same residents and services with LangChain, compile with:
 
 ```sh
@@ -76,12 +80,13 @@ how residents interact with the digital world.
 
 ### Model connection
 
-Export `LLM_API_KEY` in the shell before starting agents. For a custom model
-server, export `LLM_BASE_URL` and `LLM_MODEL` before compiling. Its Chat
-Completions endpoint must support streaming and tool calling for execution
-and non-streaming JSON object responses for AgentSoul. Both use the same model.
-Alternatively, copy `.env.example` to `.env` and fill in the values. Shell
-variables take precedence over that optional file.
+Copy `.env.example` to `.env` in this directory. Set `LLM_API_KEY` and
+`LLM_MODEL`. For a custom server, also set `LLM_BASE_URL`. AgentService supplies
+the interview settings and mounts the same file read-only on each resident.
+Keep the file on the Docker host and include only resident
+settings. The container's `node` user (UID 1000) needs read access.
+The Chat Completions endpoint must support streaming
+and tool calling for execution and non-streaming JSON responses for AgentSoul.
 
 For a DSH catalog provider, set `LLM_PROVIDER` and use its model ID in
 `LLM_MODEL`. For example, use `groq` with `openai/gpt-oss-120b`. Leave
@@ -123,7 +128,8 @@ python3 virtual_world_with_agents.py --state .runtime/world
 
 Build this generated deployment once, then use the same `start.py` and
 `docker compose down` commands. Bank, payment and email data, resident memories
-and marketplace orders survive removal of the containers. Logs remain inside containers.
+and marketplace orders survive removal of the containers. DSH sessions persist
+with resident state. The process log stays inside the container.
 `start.py` supplies saved-memory mounts through `output/docker-compose.agents.yml`;
 the compiled Compose file remains unchanged. Plain `docker compose down` still stops the whole project.
 Reusing the same `--state` directory when regenerating also preserves application
@@ -139,9 +145,8 @@ endpoint must be reachable from the simulated network. E99 enables H00's optiona
 external IPv4 gateway. For a custom server, set `LLM_BASE_URL` to its reachable
 IPv4 address, such as `http://<server-ip>:8000/v1`.
 `localhost` refers to the Agent container. External model domains are not forwarded
-to public DNS. Recompile and rebuild agent images after changing model routing
-or LangChain runtime settings. Recreate the agent containers after changing
-`LLM_API_KEY`.
+to public DNS. After changing the model, provider, URL or key in `.env`,
+recreate the resident containers. The same images can be reused.
 
 From `experiments/E99_virtual_world_with_agents`, start the observer:
 
@@ -166,31 +171,44 @@ two samples. A reading of 100% corresponds to one logical CPU.
 Select a system to filter the call table. Email, chat, text files and social posts
 have readable previews. The stock panel shows cash, positions, order previews,
 submitted orders, executions, transfers and market data. Select an observation
-time to see the corresponding call. The dashboard reads the current run's events from each
-resident's `agent.log`. Passwords, verification codes and access tokens stay hidden.
+time to see the corresponding call.
+
+Monitor uses the host's `zstandard` package from `../../requirements.txt` to read up to
+150 completed calls from the last 2 MiB of each resident's compressed DSH session.
+The container uses only the Python standard library to return the compressed bytes
+when the session changes. Monitor pairs `tool/call` and `tool/result` by call ID.
+A recognizable Skill command with JSON output gets a label such as `shop.orders`.
+Other shell commands appear as `bash`. The process log (`agent.log`) supplies
+notifications, turn and cognition events. LangChain logs its tool calls there too.
+
+The dashboard filters known credentials for display. Original messages and
+tool results may contain passwords or verification codes. Use test accounts only.
 Closing the observer leaves the world running. Use `--port 8091` if the default
 port is occupied.
 
 ## Generated personas
 
-Prepare the five seed stories and `seeds.json` using the
-[resident interview instructions](../../docs/park-style-interviews.md#download-the-five-alterity-stories).
-Then, from this E99 directory, generate a short interview and Wiki for each resident:
+With no interview options, E99 uses the five short profiles in [personas.json](personas.json).
+For richer profiles, prepare the [five seed stories and seeds.json](../../docs/park-style-interviews.md#download-the-five-alterity-stories).
+Stop any previous deployment before recompiling. From this E99 directory, run
 
 ```sh
-python3 ../../workflows/park-style-interviews/generate_interview.py \
-  --people-file people.json \
+python3 virtual_world_with_agents.py \
   --seed-manifest ../../.runtime/e99-park-interviews/seeds.json \
-  --env-file .env --max-followups 0 --same-model \
-  --output-dir ../../.runtime/e99-park-interviews/interviews --resume
+  --personas ../../.runtime/e99-park-interviews/interviews
 ```
 
-Stop the existing world before recompiling with those personas:
+This calls the model configured in E99's `.env` before compiling the world. Each
+short interview uses six questions, a separate consistency review per answer,
+and one Wiki compilation. Budget at least 65 requests for five residents.
+Repeat the command to resume interrupted interviews. For the full 109-question
+guide, use the [standalone generator](../../docs/park-style-interviews.md#generate-the-five-interviews)
+in a separate output directory.
+
+To reuse completed short or full interviews without calling the model during
+compilation, pass only the output directory. Then build and start as usual.
 
 ```sh
-cd output
-docker compose down
-cd ..
 python3 virtual_world_with_agents.py --personas ../../.runtime/e99-park-interviews/interviews
 cd output
 DOCKER_BUILDKIT=0 docker compose build
@@ -198,21 +216,19 @@ cd ..
 python3 start.py
 ```
 
-`--personas` matches each resident by UUID and copies their Markdown files to
-`/opt/emuvista-agent/persona` inside their container. The `wiki/` and `raw/`
-directories keep their relative paths. The system prompt includes the short
-background and the Wiki entry point. The Agent uses `persona.read` to open a page
-when it needs more context. Call results appear in the monitor's tool activity.
+Each `<UUID>.wiki/` must contain `persona.json`, `wiki/` and `raw/`. Use a new
+directory for a different interview guide or for a fresh run if your older Wiki
+has only Markdown. Keep interviews outside `output/`.
 
-For example, the Agent opens `wiki/index.md` and then follows a topic page. If
-that page links to `../../raw/interview.md#q003`, the Agent passes the link as
-`path` and the topic's path as `relative_to`. The tool returns just question 3
-and its answer. Longer reads return a continuation offset.
+| Interview material | How the resident uses it |
+| --- | --- |
+| Overview | DSH includes up to five durable statements in the resident system prompt. |
+| Topic notes | Residents can read topic pages in their personal Wiki when relevant. |
+| Original answers | The resident can follow links from `/home/node/emuvista/persona/wiki/index.md` to the source questions in `raw/interview.md`. DSH uses Bash and LangChain uses `persona.read`. |
 
-Without `--personas`, E99 uses the original backgrounds. Generation is a separate
-step and compilation makes no model requests. Use fresh state to try new personas;
-`--resume` resumes generation, while E99's `--state` preserves the running world's
-data and Agent memory.
+`--state` restores saved memory and character state. AgentSoul starts with empty
+memory on a fresh run and learns from events during the simulation. Use a new
+state directory if an older run imported interview notes into memory.
 
 ## Resident behavior
 
@@ -247,9 +263,9 @@ Notifications give residents information. They decide whether to act.
 DeepSeek Harness loads service Skills and runs their scripts with its Bash tool.
 LangChain uses its existing Python tool interface, `life.rest`, and SQLite checkpoints.
 
-Each device stores AgentSoul state in `/var/lib/emuvista-agent/state/soul.json`.
-DSH sessions live in `/var/lib/emuvista-agent/state/dsh/sessions`. LangGraph
-checkpoints live in `/var/lib/emuvista-agent/state/langgraph.sqlite`. Memory survives
+Each device stores AgentSoul state in `/home/node/emuvista/state/soul.json`.
+DSH sessions live in `/home/node/emuvista/state/dsh/sessions`. LangGraph
+checkpoints live in `/home/node/emuvista/state/langgraph.sqlite`. Memory survives
 a restart of the same container. `--state` preserves memory and native DSH
 reminders across recreation.
 Without that option, removing containers discards their memory. Use a fresh
@@ -278,13 +294,16 @@ Internal service domains are `payment.com`, `mail.com`, `southbank.com` and
 Assembly keeps people and infrastructure independent:
 
 ```python
-emu, systems = createworld()  # H99 world; optionally pass args.state.
-people = createpeople(systems)
-initialize_accounts(people, systems)
-agents = AgentService(tools=prepare_tools(systems, 'dsh'))
+personas = createpersonas(HERE / 'personas.json')
+emu, systems = createworld()  # Optionally pass args.state.
+initialize_accounts(personas, systems)
+agents = AgentService(HERE / '.env')
+agents.setClock(emu.getLayer('ClockService'))
+for system in systems.values():
+    agents.addToolsFrom(system)
 network = emu.getLayer('Base').getAutonomousSystem(171)
-for index, person in enumerate(people, 1):
-    agent = agents.createagent(person, framework='dsh')
+for index, persona in enumerate(personas, 1):
+    agent = agents.createagent(persona)
     network.createHost(agent.vnode).joinNetwork('net0', address=f'10.171.0.{79+index}')
     emu.addBinding(Binding(agent.vnode, filter=Filter(asn=171, nodeName=agent.vnode)))
 emu.addLayer(agents)
@@ -292,9 +311,9 @@ emu.render()
 emu.compile(createcompiler(emu, systems), "output", override=True)
 ```
 
-`createpeople` loads stable UUIDs, names and backgrounds. IDs are saved in
-`people.json` and stay unchanged when names or deployment hosts change. Each person's
-`accounts` declares their email, cloud and chat logins, payment group, password
+`createpersonas` loads stable UUIDs, names and backgrounds. IDs are saved in
+`personas.json` and stay unchanged when names or deployment hosts change. Each person's
+`accounts` entry in [initial.json](initial.json) declares their email, cloud and chat logins, payment group, password
 and opening balance, and bank profiles with savings accounts and cards.
 Each card identifies its deposit account by `account`. BankBundle sets the card
 type to `debit` by default and uses the account's currency.
@@ -306,26 +325,26 @@ the native Emulator and a separate map of application systems. E99 has no `--con
 option and does not read world settings.
 After Agent setup, `emu.render()` and `emu.compile(createcompiler(emu, systems), ...)`
 use H99's network placement and the native Docker compiler.
-`initialize_accounts(people, systems)` in `virtual_world_with_agents.py` declares
-mailboxes, cloud accounts, wallets and bank customers
-through each system's `addUser` or `addCustomer` method before
-compilation. Mailu creates the mailboxes first. Each bank then registers customers
-independently and sends verification codes from its own mailbox.
+`initialize_accounts(personas, systems)` pairs each resident with their entry in
+[initial.json](initial.json) and calls each selected system's `initialize(residents)`
+method. Email, cloud storage, payment, banking, social and shop
+systems declare their initial users. Chat and stock supply credentials for
+registration at runtime. At startup Mailu creates mailboxes before each bank
+registers its customers and sends verification codes from its own mailbox.
 The stable person UUID is the bank's external customer identifier. Payment and
 bank balances/cards retain their configured values. Each Agent's generated runtime
 configuration contains its personal metadata; the observer reads it inside the container.
 
-`createpeople` loads people and [market.json](market.json), prepares each resident's
-initial knowledge and assigns inventory to its owner by person UUID. Product definitions
-occur once in `market.json` and are passed to ShopService during account initialization; only the store name remains in the owner's Agent metadata. Other residents
+Each application that needs a login address reads it from `accounts.email.email`.
+ShopServer loads the owner's `possessions.shop` inventory and resolves the receiving
+wallet through Payment during installation. Only the store name remains in the owner's Agent metadata. Other residents
 start without product knowledge and discover the catalog through tools.
-`agents.createagent(person)` stores that configuration in one Agent and assigns
+`agents.createagent(persona)` stores that configuration in one Agent and assigns
 its virtual node name. Host creation and binding are explicit in the main flow.
-`prepare_tools` collects service-owned scripts and connection settings for the
-selected framework. DSH copies whole Skills. Email and Cloud Drive are ready at
+`agents.addToolsFrom(system)` registers each system’s scripts and connection settings.
+DSH copies whole Skills. Email and Cloud Drive are ready at
 startup. For apps that require a login, residents follow the Skill instructions
 and supply their password on standard input.
-Monitor records tool results and masks credentials.
 
 LangChain keeps its action catalog and supplies credentials through the
 execution context. E99 passes the selected framework when creating each
@@ -337,14 +356,13 @@ personal names and identifies each person by UUID. Saved Agent state uses
 are retained but are not automatically migrated. After this account configuration
 change, regenerate the experiment and use fresh application state.
 
-All five residents live in AS171 at `10.171.0.80`–`10.171.0.84`. All receive the
-same tools: world discovery/probing, network identity/DNS, email reading/sending,
-wallet balance/transfers, voluntary card linking, card-funded payments and receipts,
-bank account/card queries, wallet receipt/history queries, marketplace browsing, stores, products, orders, payment and downloads, and a local rest tool. Loan tools are not implemented.
-Their accounts remain separate. Backgrounds and existing balances can differ.
+All five residents live in AS171 at `10.171.0.80`–`10.171.0.84`. They share
+the same selection of service Skills and have separate accounts. DSH discovers
+the installed Skills directly. LangChain adds its own network and rest tools,
+plus archive access for residents with interviews.
 
-AgentService's shared ClockServer runs in a separate container at
-`http://10.171.0.79:8080/time`, with no host port mapping. AgentSoul reads it
+H99's [ClockService](../../emuvista/services/ClockService/) runs in a separate container at
+`http://10.150.0.55:8080/time`, with no host port mapping. AgentSoul reads it
 at every step and subscribes to `/ticks` for idle updates. `start.py` treats the clock
 as infrastructure and waits for its image health check before starting Agents.
 
@@ -382,7 +400,7 @@ Card funding currently supports matching USD accounts.
 ## Cloud Drive
 
 Each resident's device starts signed in to the drive configured in
-`accounts.cloud` in [people.json](people.json). The demo usernames are `alice`,
+`accounts.cloud` in [initial.json](initial.json). The demo usernames are `alice`,
 `bob`, `carol`, `dave` and `erin`. All use `CloudDemoPass123!` at
 <http://localhost:8451>. If an earlier run used UUIDs as drive usernames, use a
 fresh `--state` directory. Files and shares stay with the original accounts.
@@ -404,7 +422,7 @@ shown there to download the file with `scripts/cloud.py download /report.pdf --t
 
 ## Chat
 
-Each resident has a chat username in `people.json` under `accounts.chat` and uses
+Each resident has a chat username in `initial.json` under `accounts.chat` and uses
 their name as their initial nickname. The demo usernames are `alice`, `bob2026`,
 `carol`, `dave` and `erin`. All use `ChatDemoPass123!`. Each resident starts
 with only the handles in their own `knownChatUsernames` list. Residents decide
@@ -429,7 +447,7 @@ scripts/chat.py read --with "Work Bob"
 The real marketplace is at <http://localhost:8449>, with native customer,
 seller and administrator pages. All five residents have shop accounts using
 their mailbox address and `ShopDemoPass123!`; the administrator is `admin` /
-`ShopAdminDemo123!`. Carol's store and products come from `market.json` and
+`ShopAdminDemo123!`. Carol's store and products come from her entry in `initial.json` and
 are imported by ShopService. Other residents discover products through
 `shop.catalog`; delivery contents are not injected into their prompt.
 
@@ -464,10 +482,10 @@ Legacy `AGENT_ROUNDS`, `AGENT_INTERVAL_SECONDS` and `AGENT_READY_TIMEOUT_SECONDS
 are ignored. In DSH, the next notification or reminder can start another activity
 after a model failure.
 
-From `output`, inspect one resident:
+From `output`, follow one resident’s process and cognition events:
 
 ```sh
-docker compose exec hnode_171_agent_1 tail -f /var/lib/emuvista-agent/agent.log
+docker compose exec hnode_171_agent_1 tail -f /home/node/emuvista/agent.log
 ```
 
 From `output`, stop and remove the whole world, including residents:
@@ -523,8 +541,9 @@ server can take several minutes to start; `start.py` waits up to 30 minutes by
 default. If it still times out, run `python3 start.py` again; it continues waiting
 without resetting the world.
 
-Each resident gets an account named after their email address (`@alice`, `@bob`,
-`@carol`, `@dave` and `@erin`) and knows the other residents' accounts. Mastodon
+Each resident's `accounts.social.username` in `initial.json` sets their handle
+(`@alice`, `@bob`, `@carol`, `@dave` and `@erin`). All residents start with the same
+social contact list. Mastodon
 accepts no passwords through its API, so each device is signed in with an access
 token issued when Mastodon initializes. The token stays out of the model's prompt
 and the logs; with `--state` it is saved and stays valid. To see a resident's view,
@@ -543,9 +562,9 @@ feeds they read, likes, boosts, follows and profile views; select a feed read to
 its posts. It shows what residents did through the Skill. Other posts, such as yours
 in the browser, appear only in Mastodon itself.
 
-Residents do not choose the ranking. `for_you` uses the `for_you` strategy unless
-`--social-strategy` names another, such as `random`, `popularity` or a variant from
-the image's `config/emuvista/for_you.yml`. Every served post is recorded in Mastodon's
+[H99](../../examples/H99_virtual_world/README.md#social-network) sets the ranking
+strategy for all residents. Its `--social-strategy` option also works in E99.
+Every served post is recorded in Mastodon's
 `emuvista_impressions` table with the strategy, so runs can be compared. Inspect an
 account's ranking from `output`:
 

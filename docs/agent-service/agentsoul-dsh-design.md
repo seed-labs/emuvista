@@ -29,8 +29,7 @@ flowchart TB
     updateSoul -->|按 time 补齐状态变化| state
     state -->|每轮提供当前感受| cognition
     cognition -.->|新进展| state
-    persona["Persona · 居民画像"] -->|提供稳定背景| cognition
-    persona -->|稳定设定| system["DSH 系统提示词组装"]
+    persona["Persona · 居民画像"] -->|稳定设定与访谈概览| system["DSH 系统提示词组装"]
 
     cognition -->|本步决策参考| context["DSH 动态上下文<br/>请求前刷新并拼接"]
     context --> request["本步模型请求"]
@@ -68,7 +67,8 @@ flowchart TB
 
 ## 实现与默认值
 
-- [ClockServer](../../emuvista/services/AgentService/AgentTemplates/ClockTemplates.py) 以 UTC 运行。当前为 1 倍速，`/ticks` 连接建立时推送一次，之后每分钟推送。`/time` 提供决策时刻。DSH Schedule 仍使用容器时钟。
-- [DSH 插件](../../emuvista/services/AgentService/AgentTemplates/DshTemplates.py) 把应用通知和内在刺激投递到主会话。每步领取输入后，等待认知结果，DSH 在发出请求前刷新动态上下文。会话保留原始消息和历史快照。
-- [居民认知进程](../../emuvista/services/AgentService/cognition.py) 串行处理时钟和认知请求。四项需求的默认唤醒阈值均为 3/5。忙碌时由决策参考体现需求，空闲时才主动唤醒。持续未缓解时每隔 30 分钟仿真时间再次提醒，回落后重新计时。
+- [ClockServer](../../emuvista/services/ClockService/ClockTemplates.py) 以 UTC 运行。当前为 1 倍速，`/ticks` 连接建立时推送一次，之后每分钟推送。`/time` 提供决策时刻。DSH Schedule 仍使用容器时钟。
+- [DSH 配置与插件](../../emuvista/services/AgentService/AgentTemplates/DshTemplates.py) 中，`main.mjs` 启动 SDK、接收应用通知并记录会话状态。`dsh.yml` 单独加载 `agentsoul.mjs`，由它监听工具回执、处理时钟和 `pre-step`，在模型请求前更新动态上下文。
+- 插件用 [node-calls-python](https://github.com/hmenyus/node-calls-python#creating-python-objects) 在 DSH 进程内加载 CPython，每位居民独享一个 [AgentSoul](../../emuvista/agentsoul/agent_soul.py) 实例。插件串行调用 `advance` 和 `update`，保证排在前面的认知更新完成后再推进时间。AgentSoul 用同一份模型配置发起独立的 JSON 请求。居民画像只进入 DSH 系统提示词，AgentSoul 从仿真中的经历开始积累记忆。
+- 四项需求的默认唤醒阈值均为 3/5。忙碌时由决策参考体现需求，空闲时才主动唤醒。持续未缓解时每隔 30 分钟仿真时间再次提醒，回落后重新计时。
 - 成功更新后保存居民快照。遇到 `ValueError` 时，使用原时间和原输入重试一次。若本步认知仍失败，恢复最近快照，保留未交付事件供下一步再试。DSH 清空本步参考，继续使用原始输入。Monitor 展示更新状态、重试、来源、回执数量与对应步骤。

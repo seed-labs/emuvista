@@ -55,8 +55,7 @@ flowchart TB
             Soul -->|新的内在刺激| Inbox
             Soul -->|最新决策参考| Session["居民会话"]
             Input -->|原始消息| Session
-            Profile["Persona · 居民画像"] -->|背景与偏好| Soul
-            Profile -->|居民设定段| Assembly["系统提示词组装"]
+            Profile["Persona · 居民画像"] -->|居民设定段| Assembly["系统提示词组装"]
             Assembly -->|系统指令| Choice
             Session --> Choice{"选择下一步"}
             Choice -->|等待| Idle["等待下一次唤醒"]
@@ -71,16 +70,18 @@ flowchart TB
     end
     Model["模型服务 · LLM"] <-->|决策请求与响应| Session
     Model <-->|认知计算| Soul
-    Clock["ClockServer"] -->|定期推时，维护人物状态| Soul
-    Clock -->|每步主动查询的当前时间| Input
     Session -.->|会话日志| Monitor["实验观测"]
     Script -.->|工具日志| Monitor
 
     subgraph World["共享数字世界 · 仿真网络与业务系统"]
+        Clock["ClockService · 共享仿真时钟"] -->|商城记录下单时间| Apps
         Apps["应用服务<br/>邮箱、聊天、网盘、域名<br/>商城、支付、银行、股票"]
         State[("各服务独立保存业务状态<br/>邮件、文件、订单、账户与交易")]
         Apps <-->|读取与更新| State
     end
+    Clock -->|定期推时，维护人物状态| Soul
+    Clock -->|每步主动查询的当前时间| Input
+    Clock -->|商城客户端计算待付款时长| Receive
     Script <-->|业务请求与回执| Apps
     Apps -->|推送或查询结果| Receive
     Others["其他居民设备<br/>各自的账号、会话与记忆"] <-->|各自可见的操作和变化| Apps
@@ -130,7 +131,7 @@ Python 层为每个人和物品保留独立标识。以一把椅子为例，长�
 
 **人物状态**持续随仿真时间变化。ClockServer 定期推送时间，空闲时只推进状态，不调用模型。每次进入 `pre-step`，插件主动再查询一次时间，将它和新增事件一起交给 AgentSoul。人物状态从上次更新时间推进到本步输入时刻，本步认知也以该时刻为准。
 
-**Persona** 同时服务于系统提示词组装和认知层。系统指令向模型说明居民是谁，认知层依据同一份画像判断眼前的事情与自己有何关系。生活中积累的经历和印象则按需从记忆中取出。
+**Persona** 提供身份、背景与稳定偏好，由宿主写入系统提示词。AgentSoul 只根据仿真时间和新事件更新认知。决策模型在同一次请求中读取人设和本步认知参考。
 
 ```mermaid
 flowchart TB
@@ -149,7 +150,6 @@ flowchart TB
         cognition -->|补齐时间变化，评价新进展| state["人物状态 · 情绪与需求"]
         state -->|越过阈值| drive["内在刺激 · 未缓解则间隔提醒"]
         state -->|当前感受，无需跨阈值| cognition
-        persona["Persona · 身份、背景与稳定偏好"] -->|影响联想与评价| cognition
         cognition --> text["决策参考<br/>时间、情景、相关记忆与人物状态"]
         text -.->|到期后安排后台整理| memory
     end
@@ -158,7 +158,7 @@ flowchart TB
     batch -->|每步交付时间与新增信息| cognition
     batch -->|原始消息| input
     text -->|刷新动态上下文| input["宿主 · 构建模型请求"]
-    persona -->|居民设定段| assembly["宿主 · 系统提示词组装"]
+    persona["Persona · 身份、背景与稳定偏好"] -->|居民设定段| assembly["宿主 · 系统提示词组装"]
     assembly -->|系统指令| input
     history["会话历史与可用工具"] --> input
     input --> decide{"居民此刻想做什么？"}
@@ -170,8 +170,8 @@ flowchart TB
 
     classDef runtime fill:#eff6ff,stroke:#5184ba,color:#143e6c
     classDef soul fill:#ebf8f3,stroke:#408b78,color:#07594f
-    class events,schedule,inbox,clock,batch,input,assembly,history,decide,action,idle runtime
-    class cognition,observe,memory,state,drive,persona,text soul
+    class events,schedule,inbox,clock,batch,input,assembly,history,decide,action,idle,persona runtime
+    class cognition,observe,memory,state,drive,text soul
 ```
 
 需求首次越过阈值时触发唤醒。若持续未缓解，按仿真时间间隔再次提醒，同一需求最多保留一条待处理提醒。居民决定采取行动后仍以实际状态为准，回到正常范围后停止提醒，并忽略尚未处理的过期刺激。
