@@ -6,8 +6,9 @@ from functools import cache
 from http.client import HTTPException
 from urllib.parse import urlencode, urlsplit
 
-from emuvista_agent.http import request, ServiceHTTPError
-from emuvista_tools_payment.client import PaymentError, banking, money, payment_db, social_pages
+from requests import HTTPError
+
+from .client import PaymentError, banking, money, payment_db, payment_request, social_pages
 
 
 def payment_status(payment):
@@ -51,7 +52,7 @@ def _payments(config, headers, method):
         while True:
             query = urlencode({'filter[account]': config['account'], 'sort': '-created',
                                'page[size]': 200, 'page[after]': offset})
-            page = request({'url': config['accountingURL']}, '/transfers?' + query, headers=headers)
+            page = payment_request(config['accountingURL'] + '/transfers?' + query, headers=headers)
             yield from page['data']
             if not page['data'] or not page.get('links', {}).get('next'):
                 break
@@ -74,7 +75,7 @@ def _names(config, headers):
                     linked = member['relationships'].get('account', {}).get('data')
                     if linked and linked['id'] == account:
                         return member['attributes']['name']
-        except (ServiceHTTPError, OSError):
+        except (HTTPError, OSError):
             pass
         return 'Unknown'
 
@@ -224,18 +225,18 @@ def receipt(arguments, items, headers, session):
         raise PaymentError('The original wallet is unavailable.', 'Check your wallets with balance.')
     try:
         try:
-            response = request({'url': config['accountingURL']}, '/transfers/' + identifier, headers=headers)
+            response = payment_request(config['accountingURL'] + '/transfers/' + identifier, headers=headers)
             payment = response['data']
-        except ServiceHTTPError as error:
-            if error.status != 404:
+        except HTTPError as error:
+            if error.response.status_code != 404:
                 raise
             payment = banking(config, headers, '/payments/' + identifier)
         row = _entry(payment, config) if payment['id'] == identifier else None
         if row:
             row['party'] = _party(payment, config, row, _names(config, headers))
             return {'number': number, **row}
-    except (ServiceHTTPError, HTTPException, OSError, KeyError, TypeError) as error:
-        if isinstance(error, ServiceHTTPError) and error.status in (401, 403):
+    except (HTTPError, HTTPException, OSError, KeyError, TypeError) as error:
+        if isinstance(error, HTTPError) and error.response.status_code in (401, 403):
             raise
     # The client assigned a number before submitting, so no receipt yet does not imply failure.
     return {'number': number, 'status': 'unknown', 'hint': payment_hint('unknown')}

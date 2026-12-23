@@ -8,8 +8,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from emuvista_agent.outcome import ToolOutcomeError
-
 
 FEEDS = {'for_you': '/api/v1/timelines/recommended', 'following': '/api/v1/timelines/home'}
 VISIBILITIES = ('public', 'unlisted', 'private', 'direct')
@@ -20,8 +18,14 @@ SEED = re.compile(r'[0-9A-Za-z_-]{1,64}')
 ACTIVITY = {'favourite': 'like', 'reblog': 'boost'}
 
 
+class SocialError(RuntimeError):
+    def __init__(self, outcome, reason, *, retryable, **details):
+        super().__init__(reason)
+        self.result = {'outcome': outcome, 'reason': reason, 'retryable': retryable, **details}
+
+
 def invalid(reason):
-    return ToolOutcomeError('invalid_input', reason, retryable=False)
+    return SocialError('invalid_input', reason, retryable=False)
 
 
 class Session:
@@ -56,10 +60,10 @@ class Session:
                 except (ValueError, AttributeError, OSError):
                     reason = None
             if error.code == 429:
-                raise ToolOutcomeError('rejected', 'The social network is limiting requests. Try again later.',
+                raise SocialError('rejected', 'The social network is limiting requests. Try again later.',
                                        retryable=True, status=429) from None
             if error.code < 500:
-                raise ToolOutcomeError('rejected', reason or f'The social network refused this request ({error.code}).',
+                raise SocialError('rejected', reason or f'The social network refused this request ({error.code}).',
                                        retryable=False, status=error.code) from None
             failure = f'The social network failed ({error.code})'
         except ValueError:
@@ -69,14 +73,14 @@ class Session:
             failure = 'The social network is unreachable (' + type(getattr(error, 'reason', error)).__name__ + ')'
         if method == 'GET':
             raise RuntimeError(failure + '. Try again later.')
-        raise ToolOutcomeError('unknown', failure + '. Check whether the change was made before repeating it.',
+        raise SocialError('unknown', failure + '. Check whether the change was made before repeating it.',
                                retryable=False)
 
 
 def session_for(providers, account, instance=None):
     """Use the device's stored token for the resident's own account."""
     if not account or not account.get('token'):
-        raise ToolOutcomeError('rejected', 'This device is not signed in to a social network account.',
+        raise SocialError('rejected', 'This device is not signed in to a social network account.',
                                retryable=False)
     name = instance or account.get('instance') or (next(iter(providers)) if len(providers) == 1 else None)
     if name not in providers:
@@ -184,9 +188,9 @@ def lookup(session, arguments, key='account'):
         raise invalid(f'{key} must be a handle such as @bob')
     try:
         account, _ = session.call('/api/v1/accounts/lookup', query={'acct': match.group(1)})
-    except ToolOutcomeError as error:
+    except SocialError as error:
         if error.result.get('status') == 404:
-            raise ToolOutcomeError('rejected', f'No account @{match.group(1)} exists on this social network.',
+            raise SocialError('rejected', f'No account @{match.group(1)} exists on this social network.',
                                    retryable=False) from None
         raise
     return account

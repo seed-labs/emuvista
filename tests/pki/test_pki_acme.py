@@ -5,9 +5,9 @@ import json
 
 import anyio
 
-from emuvista.services.AgentService.tools.pki.execution import RuntimeCommandResult, RuntimeStatus
-from emuvista.services.AgentService.tools.pki.acme import register_acme_tools
-from emuvista.services.AgentService.tools.pki.catalog import Catalog
+from emuvista.services.AgentService.tools.pki.skill.scripts.execution import RuntimeCommandResult, RuntimeStatus
+from emuvista.services.AgentService.tools.pki.skill.scripts.acme import register_acme_tools
+from emuvista.services.AgentService.tools.pki.skill.scripts.catalog import Catalog
 
 
 class FakeRuntimeBackend:

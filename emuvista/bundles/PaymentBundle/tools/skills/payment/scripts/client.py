@@ -11,13 +11,21 @@ from tempfile import NamedTemporaryFile
 from time import time
 from urllib.parse import urlencode
 
-from emuvista_agent.http import request, ServiceHTTPError
-from emuvista_agent.outcome import ToolOutcomeError
+from requests import HTTPError, Session
 
 
-class PaymentError(ToolOutcomeError):
+class PaymentError(RuntimeError):
     def __init__(self, message, hint, **details):
-        super().__init__('rejected', message, retryable=False, hint=hint, **details)
+        super().__init__(message)
+        self.result = {'error': message, 'hint': hint, **details}
+
+
+def payment_request(url, *, method='GET', timeout=15, **options):
+    with Session() as client:
+        client.trust_env = False
+        response = client.request(method, url, timeout=timeout, **options)
+        response.raise_for_status()
+        return response.json() if response.content else None
 
 
 def provider_for(providers, name):
@@ -36,15 +44,15 @@ def money(minor, scale):
 def authenticate(provider, email, password):
     origin = provider['url'].rstrip('/')
     try:
-        token = request({'url': origin + ':2026'}, '/token', method='POST', form=True,
-                        body={'grant_type': 'password', 'client_id': 'komunitin-app', 'username': email,
-                              'password': password, 'scope': 'email social:read accounting:read accounting:write'})
-    except ServiceHTTPError as error:
-        if error.status in (400, 401, 403):
+        token = payment_request(origin + ':2026/token', method='POST',
+                                data={'grant_type': 'password', 'client_id': 'komunitin-app', 'username': email,
+                                      'password': password, 'scope': 'email social:read accounting:read accounting:write'})
+    except HTTPError as error:
+        if error.response.status_code in (400, 401, 403):
             raise PaymentError('Payment sign-in failed.', 'Check your payment email and password.') from None
         raise
     headers = {'Authorization': 'Bearer ' + token['access_token']}
-    user = request({'url': origin + ':2028'}, '/users/me', headers=headers)['data']
+    user = payment_request(origin + ':2028/users/me', headers=headers)['data']
     return {'user': user['id'], 'token': token['access_token'], 'expires': time() + token['expires_in']}
 
 
@@ -52,7 +60,7 @@ def social_pages(provider, headers, path, **filters):
     offset = 0
     while True:
         query = urlencode({**filters, 'page[size]': 200, 'page[after]': offset})
-        page = request({'url': provider['url'].rstrip('/') + ':2028'}, path + '?' + query, headers=headers)
+        page = payment_request(provider['url'].rstrip('/') + ':2028' + path + '?' + query, headers=headers)
         yield page
         if not page.get('links', {}).get('next') or not page['data']:
             return
@@ -76,7 +84,7 @@ def wallets(provider, session):
                 continue
             group = groups[links['group']['data']['id']]
             base = origin + ':2025/' + group['code']
-            response = request({'url': base}, '/accounts/' + account['id'] + '?include=currency', headers=headers)
+            response = payment_request(base + '/accounts/' + account['id'] + '?include=currency', headers=headers)
             details = response['data']['attributes']
             currency = next(item['attributes'] for item in response['included'] if item['type'] == 'currencies')
             result.append({**provider, 'accountingURL': base, 'group': group['code'], 'name': group['name'],
@@ -100,8 +108,8 @@ def public_contacts(config, headers, group, email, account_id=None):
                 if any(contact['type'] == 'email' and contact['value'].strip().casefold() == email
                        for contact in info.get('contacts') or []):
                     yield info, account['id']
-    except ServiceHTTPError as error:
-        if error.status != 403:
+    except HTTPError as error:
+        if error.response.status_code != 403:
             raise
 
 
@@ -119,7 +127,7 @@ def recipients(config, headers, email, selected=None):
             for info, account in public_contacts(config, headers, code, email, account_id):
                 if not currency:
                     base = config['url'].rstrip('/') + ':2025/' + code
-                    details = request({'url': base}, '/currency', headers=headers)['data']['attributes']
+                    details = payment_request(base + '/currency', headers=headers)['data']['attributes']
                     currency = {'currency': details['symbol'], 'scale': details['scale'],
                                 'rate': details.get('rate') if details['status'] == 'active' else None}
                 matches.append({'name': info['name'], 'email': email, 'number': info['code'],
@@ -182,7 +190,7 @@ class PaymentSession:
 
     def __init__(self, settings, instance=None):
         self.provider = provider_for(settings['tool_config']['payment'], instance)
-        key = sha256((settings['identity'] + ':' + self.provider['url']).encode()).hexdigest()
+        key = sha256((settings['persona']['id'] + ':' + self.provider['url']).encode()).hexdigest()
         self.file = Path.home() / '.cache' / 'emuvista-payment' / key
 
     @staticmethod
@@ -208,8 +216,8 @@ class PaymentSession:
         if time() < session['expires']:
             try:
                 return wallets(self.provider, session)
-            except ServiceHTTPError as error:
-                if error.status != 401:
+            except HTTPError as error:
+                if error.response.status_code != 401:
                     raise
         raise PaymentError('Your payment session expired.', hint)
 
@@ -225,7 +233,7 @@ def configuration(context):
 def resident_wallets(context):
     account = context.accounts['payment']
     provider = configuration(context)
-    email = account.get('email') or context.persona.get('email') or context.accounts['email']['email']
+    email = account.get('email') or context.accounts['email']['email']
     return wallets(provider, authenticate(provider, email, account['password']))
 
 
@@ -235,8 +243,8 @@ def connection(context, group=None):
 
 
 def banking(config, headers, path, body=None):
-    return request({'url': config['accountingURL'], 'timeout': 120}, '/bank' + path,
-                   method='GET' if body is None else 'POST', body=body, headers=headers, read_error=True)
+    return payment_request(config['accountingURL'] + '/bank' + path, timeout=120,
+                           method='GET' if body is None else 'POST', json=body, headers=headers)
 
 
 def named_bank(config, headers, name):
@@ -271,8 +279,8 @@ def linked_card(config, headers, bank, card, *, require_available=True):
         try:
             selected = banking(config, headers, '/sources/resolve', {'bank': provider['id'], 'cardNumber': number})
             matches = [item for item in matches if item['id'] == selected['id']]
-        except ServiceHTTPError as error:
-            if error.status != 404:
+        except HTTPError as error:
+            if error.response.status_code != 404:
                 raise
             matches = []
     if not matches:

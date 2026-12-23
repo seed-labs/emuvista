@@ -1,23 +1,21 @@
-#!/opt/emuvista-agent/venv/bin/python -I
+#!/home/node/emuvista/venv/bin/python -Es
 """Use the bank attached to this installed Skill."""
 
 import argparse
-from datetime import date, datetime, timezone
+from datetime import date
 from decimal import Decimal
 import json
-import os
 from pathlib import Path
 import re
 from shlex import quote
 import sys
-from time import monotonic
+from urllib.error import HTTPError
 from urllib.parse import urlencode
-from uuid import uuid4
 
-from emuvista_tools_bank.client import BankError, BankSession, ServiceHTTPError
+from client import BankError, BankSession
 
 APP = Path(__file__).resolve().parents[1].name
-CONFIG = Path('/etc/emuvista-agent/config.json')
+CONFIG = Path.home() / 'emuvista/config.json'
 
 
 class BankParser(argparse.ArgumentParser):
@@ -282,8 +280,8 @@ def operate(session, command, args):
 def bank_error(error, command):
     if isinstance(error, BankError):
         return error
-    if isinstance(error, ServiceHTTPError):
-        if isinstance(error.details, dict) and error.details.get('code') == 'error.msg.consumer.otp.delivery.failed':
+    if isinstance(error, HTTPError):
+        if command == 'login' and b'error.msg.consumer.otp.delivery.failed' in error.read(16384):
             return BankError('The bank could not send the verification email.',
                              'Wait and run login again to request a new code.')
         if error.status == 429:
@@ -308,27 +306,10 @@ def bank_error(error, command):
     return BankError('The bank did not confirm the request.', 'Check the bank connection and try again later.')
 
 
-def log_call(settings, command, args, result, started):
-    """Keep simulated card numbers visible. Passwords and codes stay on standard input."""
-    entry = {
-        'event': 'tool_call', 'source': 'agent', 'tool': f'{APP}.{command}',
-        'agent': settings['identity'], 'run_id': os.getenv('DSH_EMUVISTA_RUN_ID'),
-        'call_id': uuid4().hex, 'timestamp': datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
-        'duration_ms': round((monotonic() - started) * 1000),
-        'arguments': {} if command == 'login' else args,
-        'result': result, 'status': 'success',
-    }
-    if 'error' in result:
-        entry.update(status='error', error=result['error'])
-    with open(settings['framework']['log_path'], 'ab', buffering=0) as log:
-        log.write((json.dumps(entry, ensure_ascii=False) + '\n').encode())
-
-
 def main():
-    started = monotonic()
     settings = json.loads(CONFIG.read_text())
-    session = BankSession(settings['tool_config']['bank'][APP], settings['identity'])
-    command, args = 'command', {}
+    session = BankSession(settings['tool_config']['bank'][APP], settings['persona']['id'])
+    command = 'command'
     try:
         args = vars(command_parser().parse_args())
         command = args.pop('command')
@@ -336,10 +317,6 @@ def main():
     except Exception as error:
         problem = bank_error(error, command)
         result = {'error': str(problem), 'hint': problem.hint}
-    try:
-        log_call(settings, command, args, result, started)
-    except OSError:
-        print('Could not write the bank activity log.', file=sys.stderr)
     print(json.dumps(result, ensure_ascii=False))
     return int('error' in result)
 

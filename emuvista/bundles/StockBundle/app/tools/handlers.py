@@ -1,11 +1,10 @@
 """LangChain tools for a resident's stock account."""
 
+import json
 import ssl
 import threading
 from functools import partial
-from urllib.request import HTTPSHandler, ProxyHandler, build_opener
-
-from emuvista_agent.http import request
+from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 
 
 _lock = threading.RLock()
@@ -22,7 +21,7 @@ def service_configuration(context, instance=None):
 def configuration(context, instance=None):
     provider = service_configuration(context, instance)
     account = context.accounts.get("stock", {})
-    email = account.get("email") or context.persona.get("email") or context.accounts.get("email", {}).get("email")
+    email = account.get("email") or context.accounts.get("email", {}).get("email")
     password = account.get("password")
     if not email or not password:
         raise ValueError("Configure this agent's stock email and password")
@@ -32,6 +31,15 @@ def configuration(context, instance=None):
 def opener(config):
     tls = ssl.create_default_context(cadata=config["certificate"])
     return build_opener(ProxyHandler({}), HTTPSHandler(context=tls))
+
+
+def stock_request(config, path, *, opener, method='GET', headers=None, body=None):
+    req = Request(config['url'].rstrip('/') + path, headers=headers or {}, method=method)
+    if body is not None:
+        req.add_header('Content-Type', 'application/json')
+        req.data = json.dumps(body).encode()
+    with opener.open(req, timeout=config.get('timeout', 15)) as response:
+        return json.load(response) if response.status != 204 else None
 
 
 def connection(context, instance=None):
@@ -49,26 +57,26 @@ def connection(context, instance=None):
 
 def _login(config):
     transport = opener(config)
-    response = request(config, "/api/v1/accounts/login", method="POST", opener=transport,
-                       body={"email": config["email"], "password": config["password"]})
+    response = stock_request(config, "/api/v1/accounts/login", method="POST", opener=transport,
+                             body={"email": config["email"], "password": config["password"]})
     return transport, {"Authorization": "Bearer " + response["api_key"]}
 
 
 def call(context, path, *, method="GET", body=None, instance=None):
     config, transport, headers = connection(context, instance)
-    return request(config, path, method=method, body=body, opener=transport, headers=headers)
+    return stock_request(config, path, method=method, body=body, opener=transport, headers=headers)
 
 
 def register_account(config, transport, name):
-    result = request(config, '/api/v1/accounts/register', method='POST', opener=transport,
-                     body={'email': config['email'], 'password': config['password'], 'display_name': name})
+    result = stock_request(config, '/api/v1/accounts/register', method='POST', opener=transport,
+                           body={'email': config['email'], 'password': config['password'], 'display_name': name})
     return {**result, 'sender': config['sender'],
             'next': 'Read your stock verification email and enter its code with stock.verify_email.'}
 
 
 def verify_account(config, transport, otp):
-    return request(config, '/api/v1/accounts/verify-email', method='POST', opener=transport,
-                   body={'email': config['email'], 'code': otp})
+    return stock_request(config, '/api/v1/accounts/verify-email', method='POST', opener=transport,
+                         body={'email': config['email'], 'code': otp})
 
 
 def card_details(cards):
@@ -119,7 +127,7 @@ def orders(arguments, context):
 def market(arguments, context):
     config = service_configuration(context, arguments.get("instance"))
     transport = opener(config)
-    return request(config, "/api/v1/market/" + arguments["symbol"], opener=transport)
+    return stock_request(config, "/api/v1/market/" + arguments["symbol"], opener=transport)
 
 
 def place_order(arguments, context):
@@ -152,7 +160,7 @@ def bank_cards(arguments, context):
 def link_bank_card(arguments, context):
     bank = arguments['bank']
     cards = context.tools.invoke('bank.cards', {'bank': bank})
-    from emuvista_tools_bank.client import authorize_card
+    from emuvista_tools_bank.skill.scripts.client import authorize_card
     return link_card(partial(call, context, instance=arguments.get('instance')),
                            bank, arguments['card_id'], cards, partial(authorize_card, context, bank))
 
@@ -160,8 +168,8 @@ def link_bank_card(arguments, context):
 def unlink_bank_card(arguments, context):
     link_id = arguments["bank_link_id"]
     config, transport, headers = connection(context, arguments.get("instance"))
-    return request(config, "/api/v1/bank-links/" + link_id, method="DELETE",
-                   opener=transport, headers=headers)
+    return stock_request(config, "/api/v1/bank-links/" + link_id, method="DELETE",
+                         opener=transport, headers=headers)
 
 
 def deposit(arguments, context):

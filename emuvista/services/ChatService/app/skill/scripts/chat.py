@@ -1,18 +1,14 @@
-#!/opt/emuvista-agent/venv/bin/python -I
+#!/home/node/emuvista/venv/bin/python -Es
 """Manage chat friends and private conversations."""
 
 import argparse
-from datetime import datetime, timezone
 import json
-import os
 from pathlib import Path
 import sys
-from time import monotonic
-from uuid import uuid4
 
-from emuvista_tools_chat.client import Chat, ChatError
+from client import Chat, ChatError
 
-CONFIG = Path('/etc/emuvista-agent/config.json')
+CONFIG = Path.home() / 'emuvista/config.json'
 
 
 class ChatParser(argparse.ArgumentParser):
@@ -72,9 +68,8 @@ def parser():
 
 
 def main():
-    started = monotonic()
     settings = json.loads(CONFIG.read_text())
-    command, args = 'command', {}
+    command = 'command'
     try:
         args = {k: v for k, v in vars(parser().parse_args()).items() if v is not None}
         command = args.pop('command')
@@ -82,8 +77,8 @@ def main():
         instance = args.get('instance') or (next(iter(providers)) if len(providers) == 1 else None)
         if instance not in providers:
             raise ChatError('Choose a chat server.', 'Use --instance with one of ' + ', '.join(providers) + '.')
-        chat = Chat(providers[instance], settings['identity'])
-        # Keep the password out of both the command line and the activity log.
+        chat = Chat(providers[instance], settings['persona']['id'])
+        # Read the password from standard input.
         inputs = args
         if command in ('login', 'register'):
             inputs = {**args, 'password': sys.stdin.readline().rstrip('\r\n')}
@@ -93,18 +88,6 @@ def main():
         if error.candidates:
             result['candidates'] = error.candidates
 
-    entry = {'event': 'tool_call', 'source': 'agent', 'tool': 'chat.' + command,
-             'agent': settings['identity'], 'run_id': os.getenv('DSH_EMUVISTA_RUN_ID'),
-             'call_id': uuid4().hex, 'timestamp': datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
-             'duration_ms': round((monotonic() - started) * 1000), 'arguments': args,
-             'result': result, 'status': 'error' if 'error' in result else 'success'}
-    if 'error' in result:
-        entry['error'] = result['error']
-    try:
-        with open(settings['framework']['log_path'], 'ab', buffering=0) as log:
-            log.write((json.dumps(entry, ensure_ascii=False) + '\n').encode())
-    except OSError:
-        print('Could not write the chat activity log.', file=sys.stderr)
     print(json.dumps(result, ensure_ascii=False))
     return int('error' in result)
 

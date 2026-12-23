@@ -1,4 +1,4 @@
-#!/usr/bin/python3 -I
+#!/home/node/emuvista/venv/bin/python -I
 """A resident's stock app. Credentials and transport identifiers stay on this device."""
 
 import argparse
@@ -6,21 +6,20 @@ from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 import fcntl
 from hashlib import sha256
+from importlib import import_module
 from http.client import HTTPException
 import json
-import os
 from pathlib import Path
 import re
 import ssl
 import sys
-from time import monotonic
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 from uuid import uuid4
 
 
-CONFIG = Path('/etc/emuvista-agent/config.json')
+CONFIG = Path.home() / 'emuvista/config.json'
 SIGN_IN = 'Run login --email ADDRESS with your stock password on standard input.'
 ORDER_HINTS = {
     'PENDING': 'Submitted. Wait for the exchange to acknowledge this order.',
@@ -66,7 +65,7 @@ class StockApp:
             raise StockError('Choose a stock app.', 'Use --instance with one of: ' + ', '.join(providers))
         self.settings = settings
         self.provider = providers[instance]
-        key = sha256((settings['identity'] + ':' + self.provider['url']).encode()).hexdigest()
+        key = sha256((settings['persona']['id'] + ':' + self.provider['url']).encode()).hexdigest()
         self.directory = Path(settings['framework']['state_directory']).parent / 'stock' / key
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.session = self.directory / 'session.json'
@@ -186,20 +185,18 @@ class StockApp:
 
     def bank_card(self, bank, number):
         # Only a full card number needs the bank app installed on this device.
-        sys.path.insert(0, self.settings['root'])
-        from emuvista_tools_bank.client import BankError, BankSession, ServiceHTTPError
-
-        session = BankSession(self.settings['tool_config']['bank'][bank['app']], self.settings['identity'])
+        client = import_module(f"skills.{bank['app']}.scripts.client")
+        session = client.BankSession(self.settings['tool_config']['bank'][bank['app']], self.settings['persona']['id'])
         try:
             connection = session.connection()
             card = session.card_for_consent(number)
-        except BankError as error:
+        except client.BankError as error:
             raise StockError(str(error), bank['name'] + ' app: ' + error.hint) from None
-        except (ServiceHTTPError, OSError):
+        except OSError:
             raise StockError('Could not verify this card.', 'Check your login in the bank app.') from None
         if not card or card['status'] != 'active' or card['currency'] != 'USD':
             raise StockError('No active USD card matched.', 'Check the full number and currency in the bank app.')
-        return card, connection
+        return card, connection, client.consent_to_card
 
     def banking(self, command, args):
         banks = self.request('banks')
@@ -223,9 +220,8 @@ class StockApp:
         if full:
             if bank['app'] not in self.settings['tool_config'].get('bank', {}):
                 raise StockError('This bank app is not installed.', 'Use an installed bank for full card verification.')
-            card, connection = self.bank_card(bank, number)
+            card, connection, consent_to_card = self.bank_card(bank, number)
         if command == 'link-card':
-            from emuvista_tools_bank.client import consent_to_card
             begin = self.request('bank-links', {'bank': bank['id'], 'card_id': str(card['cardId']),
                                                 'card_number': number})
             try:
@@ -460,7 +456,6 @@ def parser():
 
 
 def main():
-    started = monotonic()
     cli = parser()
     command = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in cli.commands else 'command'
     settings, args = None, {}
@@ -490,19 +485,6 @@ def main():
         result = {'error': 'Unexpected stock service response.', 'hint': 'Check status and retry later.'}
     print(json.dumps(result, ensure_ascii=False))
     failed = isinstance(result, dict) and 'error' in result
-    if settings:
-        entry = {'event': 'tool_call', 'source': 'agent', 'tool': 'stock.' + command,
-                 'agent': settings['identity'], 'run_id': os.getenv('DSH_EMUVISTA_RUN_ID'),
-                 'call_id': uuid4().hex, 'timestamp': datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
-                 'duration_ms': round((monotonic() - started) * 1000), 'arguments': args,
-                 'result': result, 'status': 'error' if failed else 'success'}
-        if failed:
-            entry['error'] = result['error']
-        try:
-            with open(settings['framework']['log_path'], 'ab', buffering=0) as log:
-                log.write((json.dumps(entry, ensure_ascii=False) + '\n').encode())
-        except OSError:
-            print('Could not write the stock activity log.', file=sys.stderr)
     return int(failed)
 
 

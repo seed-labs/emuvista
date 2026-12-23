@@ -2,7 +2,7 @@
 
 from functools import partial
 
-from .client import PaymentError, PaymentSession, card_number, named_bank, resident_wallets, select_wallet
+from .skills.payment.scripts.client import PaymentError, PaymentSession, card_number, named_bank, resident_wallets, select_wallet
 from .skills.payment.scripts import payment
 
 MAX_PAYMENT_MINOR = 10000
@@ -42,7 +42,7 @@ def link_card(arguments, context):
     if bank['id'] not in context.tool_config.get('bank', {}):
         raise PaymentError('The bank app is not installed.', 'Use a bank app available on this device.')
     selected = context.tools.invoke('bank.cards', {'bank': bank['id'], 'card': number}, source='card_link')
-    from emuvista_tools_bank.client import authorize_card
+    from emuvista_tools_bank.skill.scripts.client import authorize_card
 
     return payment.link_card(config, headers, bank, number, selected, partial(authorize_card, context, bank['id']))
 

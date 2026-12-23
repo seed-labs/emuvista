@@ -5,27 +5,25 @@ from decimal import Decimal
 import fcntl
 from hashlib import sha256
 from http.client import HTTPException
-from http.cookiejar import CookieJar
 import json
 from pathlib import Path
 import re
 from secrets import token_hex
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlencode
-from urllib.request import build_opener, HTTPCookieProcessor, ProxyHandler
 
-from emuvista_agent.http import basic, request, ServiceHTTPError
-from emuvista_agent.outcome import ToolOutcomeError
+import requests
 
 
-class ShopError(ToolOutcomeError):
+class ShopError(RuntimeError):
     def __init__(self, message, hint):
-        super().__init__('rejected', message, retryable=False, hint=hint)
+        super().__init__(message)
+        self.result = {'error': message, 'hint': hint}
 
 
 LOGIN_HINT = 'Run scripts/shop.py login --email ADDRESS with the shop password on standard input.'
 PAYMENT_HINT = 'Sign in with the Payment Skill, then check your wallets with scripts/payment.py balance.'
-NETWORK_ERRORS = (ServiceHTTPError, HTTPException, OSError)
+NETWORK_ERRORS = (HTTPException, OSError)
 
 
 def amount(minor):
@@ -83,26 +81,31 @@ def order_view(row):
 
 class Shop:
     def __init__(self, provider, identity):
-        self.api = {'url': provider['url'].rstrip('/') + '/wp-json/emuvista/v1', 'timeout': 120}
-        key = sha256((identity + ':' + self.api['url']).encode()).hexdigest()
+        self.api = provider['url'].rstrip('/') + '/wp-json/emuvista/v1'
+        self.http = requests.Session()
+        self.http.trust_env = False
+        key = sha256((identity + ':' + self.api).encode()).hexdigest()
         self.directory = Path.home() / '.cache' / 'emuvista-shop' / key
         self.session = self.directory / 'login.json'
-        self.headers = {}
 
-    def call(self, path, body=None, *, method=None, opener=None):
-        try:
-            result = request(self.api, path, method=method or ('GET' if body is None else 'POST'),
-                             body=body, headers=self.headers, opener=opener, read_error=True)
-        except ServiceHTTPError as error:
-            if error.status in (401, 403):
-                if self.headers and body is None and path.startswith(('/catalog', '/products/')):
-                    self.headers = {}
-                    return self.call(path)
-                reason = 'Incorrect shop email or password.' if path == '/login' else 'Sign in to the shop again.'
-                raise ShopError(reason, LOGIN_HINT) from None
-            if error.status == 400 and isinstance(error.details, dict) and error.details.get('code') == 'shop_request_failed':
-                raise shop_problem(error.details['message'], path) from None
-            raise
+    def call(self, path, body=None, *, method=None):
+        response = self.http.request(method or ('GET' if body is None else 'POST'),
+                                     self.api + path, json=body, timeout=120)
+        if response.status_code in (401, 403):
+            if (self.http.auth or 'Cookie' in self.http.headers) and body is None and path.startswith(('/catalog', '/products/')):
+                self.http.auth = None
+                self.http.headers.pop('Cookie', None)
+                self.http.headers.pop('X-WP-Nonce', None)
+                self.http.cookies.clear()
+                return self.call(path)
+            reason = 'Incorrect shop email or password.' if path == '/login' else 'Sign in to the shop again.'
+            raise ShopError(reason, LOGIN_HINT)
+        if response.status_code == 400:
+            details = response.json()
+            if isinstance(details, dict) and details.get('code') == 'shop_request_failed':
+                raise shop_problem(details['message'], path)
+        response.raise_for_status()
+        result = response.json()
         if not isinstance(result, dict):
             raise ShopError('The shop did not return a result.', 'Check your orders or listings before trying again.')
         return result
@@ -111,10 +114,9 @@ class Shop:
         if not re.fullmatch(r'[^@\s]+@[^@\s]+', email) or not password:
             raise ShopError('Supply a complete shop email and password.', LOGIN_HINT)
         self.session.unlink(missing_ok=True)
-        self.headers = {'Authorization': basic(email, password)}
-        cookies = CookieJar()
-        user = self.call('/login', {}, opener=build_opener(ProxyHandler({}), HTTPCookieProcessor(cookies)))
-        cookie = next((c for c in cookies if c.name.startswith('wordpress_logged_in_')), None)
+        self.http.auth = (email, password)
+        user = self.call('/login', {})
+        cookie = next((c for c in self.http.cookies if c.name.startswith('wordpress_logged_in_')), None)
         if not cookie or not user.get('nonce'):
             raise ShopError('The shop could not start a session.', LOGIN_HINT)
         # The Skill and the notification client share one WordPress login for this shop.
@@ -131,7 +133,7 @@ class Shop:
             raise ShopError('You are not signed in to the shop.', LOGIN_HINT)
         session = json.loads(self.session.read_text())
         self.email = session['email']
-        self.headers = {key: session[key] for key in ('Cookie', 'X-WP-Nonce')}
+        self.http.headers.update({key: session[key] for key in ('Cookie', 'X-WP-Nonce')})
 
     def logout(self):
         if self.session.is_file():
@@ -187,7 +189,7 @@ class Shop:
         elif command == 'bind_wallet':
             if not data['group']:
                 raise ShopError('This shop has no Payment connection.', 'Contact the marketplace operator.')
-            wallet, headers = payment(group=data['group'])
+            _, wallet, headers = payment(group=data['group'])
             data = self.call('/store/wallet', {'account': wallet['account'], 'confirm': args.get('confirm'),
                                                'token': headers['Authorization'].removeprefix('Bearer ')})
             if data.get('status') == 'confirmation_required':
@@ -259,10 +261,9 @@ class Shop:
             return order
         if not row['checkout']:
             raise ShopError('Review the order before paying.', f'Run checkout --order {number} to see the items and total.')
-        config, headers = payment(group=row['group'])
-        api = {'url': config['accountingURL'], 'timeout': 120}
-        path = '/checkout/sessions/' + row['checkout']
-        receipt = request(api, path, headers=headers)
+        client, config, headers = payment(group=row['group'])
+        path = config['accountingURL'] + '/checkout/sessions/' + row['checkout']
+        receipt = client.payment_request(path, headers=headers, timeout=120)
         if (receipt['order'] != str(number) or receipt['currency'] != order['currency']
                 or receipt['amountMinor'] != row['amountMinor'] or receipt['group'] != config['group']):
             raise ShopError('Payment details differ from the order.', 'No payment sent. Check the order with the shop.')
@@ -271,19 +272,18 @@ class Shop:
                 raise ShopError('This order pays your own wallet.', 'Choose items from another seller.')
             source = 'balance'
             if 'card' in args:
-                from emuvista_tools_payment.client import linked_card
-                source = linked_card(config, headers, args['bank'], args['card'])['id']
+                source = client.linked_card(config, headers, args['bank'], args['card'])['id']
             try:
-                receipt = request(api, path + '/pay', method='POST', headers=headers, read_error=True,
-                                  body={'payer': config['account'], 'source': source})
+                receipt = client.payment_request(path + '/pay', method='POST', headers=headers, timeout=120,
+                                          json={'payer': config['account'], 'source': source})
             except NETWORK_ERRORS as error:
-                if isinstance(error, ServiceHTTPError) and error.status in (400, 401, 403, 422):
-                    if 'Payment balance is insufficient' in str(error.details):
+                if isinstance(error, requests.HTTPError) and error.response.status_code in (400, 401, 403, 422):
+                    if 'Payment balance is insufficient' in error.response.text:
                         raise ShopError('Insufficient wallet balance.', 'Check Payment balance or use a linked card.') from None
                     raise ShopError('Payment rejected the request.', 'Check your Payment login, wallet and card status.') from None
                 # Reconcile only the original checkout. A timeout can follow a successful debit.
                 try:
-                    receipt = request(api, path, headers=headers)
+                    receipt = client.payment_request(path, headers=headers, timeout=120)
                 except NETWORK_ERRORS:
                     receipt = {}
         status = receipt.get('status') if isinstance(receipt, dict) else None

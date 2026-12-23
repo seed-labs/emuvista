@@ -1,6 +1,6 @@
 """Expose social network operations to LangChain, with the device's own token."""
 
-from .client import COMMANDS, session_for
+from .skills.social.scripts.client import COMMANDS, session_for
 
 
 def _run(operation, arguments, context):

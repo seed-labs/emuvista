@@ -1,7 +1,6 @@
 """Bank customer queries through each resident's own authenticated session."""
 
-from emuvista_agent.http import request
-from .client import BankSession, configuration, connection
+from .skill.scripts.client import BankSession, bank_request, configuration, connection
 
 
 def login(arguments, context):
@@ -16,7 +15,7 @@ def verify_email(arguments, context):
 
 def read(context, path, bank=None):
     config, opener, headers = connection(context, bank)
-    return request(config, '/api/v1/' + path, opener=opener, headers=headers)
+    return bank_request(config, '/api/v1/' + path, opener=opener, headers=headers)
 
 
 def accounts(arguments, context):
@@ -41,11 +40,11 @@ def products(arguments, context):
 
 def open_account(arguments, context):
     config, opener, headers = connection(context, arguments.get('bank'))
-    return request(config, '/api/v1/customer-accounts', method='POST', opener=opener, headers=headers,
-                   body={'productId': arguments['productId'], 'id': arguments['id']})
+    return bank_request(config, '/api/v1/customer-accounts', opener=opener, headers=headers,
+                        body={'productId': arguments['productId'], 'id': arguments['id']})
 
 
 def issue_card(arguments, context):
     config, opener, headers = connection(context, arguments.get('bank'))
-    return request(config, '/api/v1/cards', method='POST', opener=opener, headers=headers,
-                   body={'accountId': arguments['accountId'], 'id': arguments['id']})
+    return bank_request(config, '/api/v1/cards', opener=opener, headers=headers,
+                        body={'accountId': arguments['accountId'], 'id': arguments['id']})

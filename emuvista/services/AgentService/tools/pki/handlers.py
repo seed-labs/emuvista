@@ -4,9 +4,9 @@ from functools import partial
 import json
 from pathlib import Path
 
-from .catalog import Catalog
-from .execution import LocalBackend
-from .registration import register_pki_tools
+from .skill.scripts.catalog import Catalog
+from .skill.scripts.execution import LocalBackend
+from .skill.scripts.registration import register_pki_tools
 
 
 def _invoke(name, arguments, context):

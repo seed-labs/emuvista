@@ -1,19 +1,14 @@
-#!/opt/emuvista-agent/venv/bin/python -I
+#!/home/node/emuvista/venv/bin/python -Es
 """Use the resident's marketplace, one command at a time."""
 
 import argparse
-from datetime import datetime, timezone
 import json
-import os
 from pathlib import Path
 import sys
-from time import monotonic
-from uuid import uuid4
 
-from emuvista_agent.outcome import ToolOutcomeError
-from emuvista_tools_shop.client import LOGIN_HINT, Shop, ShopError
+from client import LOGIN_HINT, Shop, ShopError
 
-CONFIG = Path('/etc/emuvista-agent/config.json')
+CONFIG = Path.home() / 'emuvista/config.json'
 
 
 class ShopParser(argparse.ArgumentParser):
@@ -99,7 +94,7 @@ def operate(settings, command, args):
     name = args.get('instance') or (next(iter(providers)) if len(providers) == 1 else None)
     if name not in providers:
         raise ShopError('Choose a marketplace.', 'Use --instance with one of: ' + ', '.join(providers))
-    shop = Shop(providers[name], settings['identity'])
+    shop = Shop(providers[name], settings['persona']['id'])
     if command == 'login':
         return shop.login(args['email'].strip(), sys.stdin.readline().rstrip('\r\n'))
     if command == 'logout':
@@ -134,9 +129,9 @@ def operate(settings, command, args):
     def payment(group):
         if not settings['tool_config'].get('payment'):
             raise ShopError('Payment is not installed.', 'Use a device with a Payment app for this operation.')
-        from emuvista_tools_payment.client import PaymentSession
-        session = PaymentSession(settings, args.get('payment_instance'))
-        return session.connection(group=group, wallet=args.get('wallet'))
+        from skills.payment.scripts import client
+        session = client.PaymentSession(settings, args.get('payment_instance'))
+        return client, *session.connection(group=group, wallet=args.get('wallet'))
 
     return shop.operate(command, args, payment)
 
@@ -144,8 +139,8 @@ def operate(settings, command, args):
 def failure(error, command):
     if isinstance(error, ShopError):
         return {'error': str(error), 'hint': error.result['hint']}
-    if isinstance(error, ToolOutcomeError):
-        hint = error.result['hint']
+    hint = getattr(error, 'result', {}).get('hint')
+    if hint:
         if '--instance' in hint:
             hint = hint.replace('--instance', '--payment-instance')
         else:
@@ -164,9 +159,8 @@ def failure(error, command):
 
 
 def main():
-    started = monotonic()
     settings = json.loads(CONFIG.read_text())
-    command, args = 'command', {}
+    command = 'command'
     try:
         args = {k: v for k, v in vars(parser().parse_args()).items() if v is not None}
         command = args.pop('command')
@@ -174,19 +168,6 @@ def main():
     except Exception as error:
         result = failure(error, command)
 
-    # Credentials and receipt internals never enter the command arguments or public result.
-    entry = {'event': 'tool_call', 'source': 'agent', 'tool': 'shop.' + command,
-             'agent': settings['identity'], 'run_id': os.getenv('DSH_EMUVISTA_RUN_ID'),
-             'call_id': uuid4().hex, 'timestamp': datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
-             'duration_ms': round((monotonic() - started) * 1000), 'arguments': args,
-             'result': result, 'status': 'error' if 'error' in result else 'success'}
-    if 'error' in result:
-        entry['error'] = result['error']
-    try:
-        with open(settings['framework']['log_path'], 'ab', buffering=0) as log:
-            log.write((json.dumps(entry, ensure_ascii=False) + '\n').encode())
-    except OSError:
-        print('Could not write the shop activity log.', file=sys.stderr)
     print(json.dumps(result, ensure_ascii=False))
     return int('error' in result)
 

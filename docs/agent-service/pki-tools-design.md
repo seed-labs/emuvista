@@ -49,7 +49,7 @@ removed, or backup paths when applicable.
 The implementation is organized by PKI tool category:
 
 ```text
-emuvista/services/AgentService/tools/pki/
+emuvista/services/AgentService/tools/pki/skill/scripts/
 |-- shared/                  # Shared PKI models and OpenSSL parsing helpers
 |-- certificate_inspection/  # Local certificate-file inspection tools
 |-- remote_tls/              # Remote TLS service inspection tools
@@ -297,8 +297,9 @@ is exclusively handled by SEEDEmu `CAService` and its configured node filters.
 
 ## AgentService Integration
 
-Use `AgentService().addPkiTools()` to select the package, optionally select individual
-`pki.*` names with `agent.setTools([...])`. The existing tool entrypoint performs
+Import `pki` from `emuvista.services.AgentService.tools` and register it with
+`agents.addToolsFrom(pki)`. Select the `pki` Skill in DSH or individual
+`pki.*` actions in LangChain with `agent.setTools([...])`. The existing tool entrypoint performs
 per-agent authorization, and PKI argument models validate inputs before execution.
 The handler injects `source=local`. Commands run under the image's default user
 in the agent's container. Remote TLS targets are network endpoints, not command execution nodes.

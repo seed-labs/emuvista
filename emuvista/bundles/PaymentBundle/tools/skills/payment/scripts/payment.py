@@ -1,30 +1,34 @@
-#!/opt/emuvista-agent/venv/bin/python -I
+#!/home/node/emuvista/venv/bin/python -I
 """Use the signed-in resident's payment wallets."""
 
 import argparse
 from contextlib import closing
-from datetime import datetime, timezone
 from decimal import Decimal
 from functools import partial
+from importlib import import_module
 from http.client import HTTPException
 import json
-import os
 from pathlib import Path
 import re
 import shlex
 import sys
-from time import monotonic
+from urllib.error import HTTPError as BankHTTPError
 from urllib.parse import urlsplit
 import uuid
 
-from emuvista_agent.http import request, ServiceHTTPError
-from emuvista_tools_payment.client import (
-    PaymentError, PaymentSession, banking, card_number, linked_card, money, named_bank,
-    payment_db, quote, recipients, select_wallet,
-)
-from emuvista_tools_payment.transactions import payment_hint, payment_status, receipt, receipt_number, transactions
+from requests import HTTPError
 
-CONFIG = Path('/etc/emuvista-agent/config.json')
+# The CLI runs as a script. LangChain imports the same operations as a module.
+if __name__ == '__main__':
+    __package__ = 'skills.payment.scripts'
+
+from .client import (
+    PaymentError, PaymentSession, banking, card_number, linked_card, money, named_bank,
+    payment_db, payment_request, quote, recipients, select_wallet,
+)
+from .transactions import payment_hint, payment_status, receipt, receipt_number, transactions
+
+CONFIG = Path.home() / 'emuvista/config.json'
 
 
 def balance(items, currency=None, wallet=None):
@@ -159,9 +163,9 @@ def confirm(session, items, headers, choice):
               'method': 'card' if 'source' in pending else 'balance'}
     try:
         response = verified_payment(pending, submit_transfer(pending, config, headers, target))
-    except (ServiceHTTPError, HTTPException, OSError) as error:
-        if isinstance(error, ServiceHTTPError) and error.status in (400, 401, 403, 422):
-            if error.status == 401:
+    except (HTTPError, HTTPException, OSError) as error:
+        if isinstance(error, HTTPError) and error.response.status_code in (400, 401, 403, 422):
+            if error.response.status_code == 401:
                 raise
             raise PaymentError('Payment declined.', 'Check funds, wallet limits and currency support before trying again.') from None
         response = {}
@@ -172,9 +176,9 @@ def confirm(session, items, headers, choice):
             if 'source' in pending:
                 lookup = banking(config, headers, '/payments/' + pending['id'])
             else:
-                lookup = request({'url': config['accountingURL']}, '/transfers/' + pending['id'], headers=headers)
+                lookup = payment_request(config['accountingURL'] + '/transfers/' + pending['id'], headers=headers)
             response = verified_payment(pending, lookup)
-        except (ServiceHTTPError, HTTPException, OSError):
+        except (HTTPError, HTTPException, OSError):
             response = {}
     status = payment_status(response)
     if status == 'failed':
@@ -222,8 +226,8 @@ def submit_transfer(arguments, config, headers, target):
                            'meta': {'description': arguments['description']}},
             'relationships': {'payer': {'data': {'type': 'accounts', 'id': config['account']}},
                               'payee': {'data': payee}}}
-    return request({'url': config['accountingURL']}, '/transfers', method='POST', headers=headers,
-                   body={'data': data})
+    return payment_request(config['accountingURL'] + '/transfers', method='POST', headers=headers,
+                           json={'data': data})
 
 
 def banks(arguments, config, headers):
@@ -273,8 +277,8 @@ def link_card(config, headers, bank, number, selected, authorize):
         })
         callback = authorize(prepared['authorizationURL'], redirect, selected['cardId'])
         banking(config, headers, '/links/complete', callback)
-    except ServiceHTTPError as error:
-        if error.status in (400, 403):
+    except HTTPError as error:
+        if error.response.status_code in (400, 403):
             raise PaymentError('The card link was declined.',
                                'Check cards for an existing link and verify that both accounts use the same email.') from None
         raise
@@ -291,16 +295,15 @@ def link_from_app(settings, args, config, headers):
     app = settings['tool_config'].get('bank', {}).get(bank['id'])
     if not app:
         raise PaymentError('The bank app is not installed.', 'Use a bank app available on this device.')
-    from emuvista_tools_bank.client import BankError, BankSession, consent_to_card
-
-    session = BankSession(app, settings['identity'])
+    client = import_module(f"skills.{bank['id']}.scripts.client")
+    session = client.BankSession(app, settings['persona']['id'])
     try:
-        authorize = partial(consent_to_card, *session.connection())
+        authorize = partial(client.consent_to_card, *session.connection())
         selected = session.card_for_consent(number)
-    except BankError as error:
+    except client.BankError as error:
         raise PaymentError(str(error), bank['name'] + ' app: ' + error.hint) from None
-    except ServiceHTTPError as error:
-        if error.status in (401, 403):
+    except BankHTTPError as error:
+        if error.code in (401, 403):
             raise PaymentError('Bank sign-in required.', 'Sign in to ' + bank['name'] + ' and retry link-card.') from None
         raise
     return link_card(config, headers, bank, number, selected, authorize)
@@ -310,7 +313,7 @@ def unlink_card(arguments, config, headers):
     card = linked_card(config, headers, arguments['bank'], arguments['card'], require_available=False)
     try:
         banking(config, headers, '/links/remove', {'id': card['id']})
-    except (ServiceHTTPError, OSError):
+    except (HTTPError, OSError):
         raise PaymentError('Could not confirm removal.',
                            'Run cards to check the link and verify the authorization in your bank app.') from None
     return {**card_details(card), 'status': 'unlinked'}
@@ -406,7 +409,7 @@ def operate(settings, command, args):
 def failure(error, command):
     if isinstance(error, PaymentError):
         return {'error': str(error), 'hint': error.result['hint']}
-    if isinstance(error, ServiceHTTPError) and error.status == 401:
+    if isinstance(error, HTTPError) and error.response.status_code == 401:
         return {'error': 'Your payment session expired.', 'hint': 'Sign in again with login --email ADDRESS.'}
     if command == 'confirm':
         return {'error': 'Could not verify the payment result.',
@@ -415,9 +418,8 @@ def failure(error, command):
 
 
 def main():
-    started = monotonic()
     settings = json.loads(CONFIG.read_text())
-    command, args = 'command', {}
+    command = 'command'
     try:
         args = {k: v for k, v in vars(parser().parse_args()).items() if v is not None}
         command = args.pop('command')
@@ -425,19 +427,6 @@ def main():
     except Exception as error:
         result = failure(error, command)
 
-    # Log the operation, never the password or the saved session.
-    entry = {'event': 'tool_call', 'source': 'agent', 'tool': 'payment.' + command,
-             'agent': settings['identity'], 'run_id': os.getenv('DSH_EMUVISTA_RUN_ID'),
-             'call_id': uuid.uuid4().hex, 'timestamp': datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
-             'duration_ms': round((monotonic() - started) * 1000), 'arguments': args,
-             'result': result, 'status': 'error' if 'error' in result else 'success'}
-    if 'error' in result:
-        entry['error'] = result['error']
-    try:
-        with open(settings['framework']['log_path'], 'ab', buffering=0) as log:
-            log.write((json.dumps(entry, ensure_ascii=False) + '\n').encode())
-    except OSError:
-        print('Could not write the payment activity log.', file=sys.stderr)
     print(json.dumps(result, ensure_ascii=False))
     return int('error' in result)
 

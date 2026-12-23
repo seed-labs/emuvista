@@ -4,7 +4,6 @@
 import argparse
 from base64 import b64encode
 import codecs
-from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from hashlib import sha256
 from http.client import HTTPException
@@ -15,16 +14,14 @@ from pathlib import Path, PurePosixPath
 import shutil
 import sys
 from tempfile import NamedTemporaryFile
-from time import monotonic
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
-from uuid import uuid4
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
 
-CONFIG = Path('/etc/emuvista-agent/config.json')
+CONFIG = Path.home() / 'emuvista/config.json'
 PREVIEW_BYTES = 4096
 DAV = '/remote.php/dav'
 SHARING = '/ocs/v2.php/apps/files_sharing/api/v1/'
@@ -431,7 +428,7 @@ def run(settings, command, args):
     drives = {name: Drive(provider, accounts[name]) for name, provider in providers.items() if name in accounts}
 
     def signed_out(drive):
-        key = sha256(f"{settings['identity']}:{drive.url}:{drive.username}".encode()).hexdigest()
+        key = sha256(f"{settings['persona']['id']}:{drive.url}:{drive.username}".encode()).hexdigest()
         return Path.home() / '.cache' / 'emuvista-cloud' / key / 'signed-out'
 
     if command == 'drives':
@@ -458,14 +455,11 @@ def run(settings, command, args):
 
 
 def main():
-    started = monotonic()
     cli = parser()
     try:
         settings = json.loads(CONFIG.read_text())
     except (OSError, ValueError):
         settings = None
-    args = {}
-    command = sys.argv[1] if sys.argv[1:2] and sys.argv[1] in cli.actions else 'command'
     try:
         args = {k: v for k, v in vars(cli.parse_args()).items() if v is not None}
         command = args.pop('command')
@@ -486,25 +480,8 @@ def main():
     except (ValueError, KeyError, ElementTree.ParseError):
         result = {'error': 'Unexpected drive response.', 'hint': 'Check drives and try again later.'}
 
-    if settings:
-        log_call(settings, command, args, result, started)
     print(json.dumps(result, ensure_ascii=False))
     return int('error' in result)
-
-
-def log_call(settings, command, args, result, started):
-    entry = {'event': 'tool_call', 'source': 'agent', 'tool': 'cloud.' + command,
-             'agent': settings['identity'], 'run_id': os.getenv('DSH_EMUVISTA_RUN_ID'),
-             'call_id': uuid4().hex, 'timestamp': datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
-             'duration_ms': round((monotonic() - started) * 1000), 'arguments': args,
-             'result': result, 'status': 'error' if 'error' in result else 'success'}
-    if 'error' in result:
-        entry['error'] = result['error']
-    try:
-        with open(settings['framework']['log_path'], 'ab', buffering=0) as log:
-            log.write((json.dumps(entry, ensure_ascii=False) + '\n').encode())
-    except OSError:
-        print('Could not write the drive activity log.', file=sys.stderr)
 
 
 if __name__ == '__main__':

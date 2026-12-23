@@ -2,22 +2,21 @@
 
 from functools import partial
 
-from emuvista_agent.http import basic
-from .client import Shop
+from .skill.scripts.client import Shop
 
 
 def operate(command, arguments, context):
     account = context.accounts['shop']
     providers = context.tool_config['shop']
     shop = Shop(providers[account.get('instance') or next(iter(providers))], context.identity)
-    shop.email = account.get('email') or context.persona['email']
-    shop.headers = {'Authorization': basic(shop.email, account['password'])}
+    shop.email = account.get('email') or context.accounts['email']['email']
+    shop.http.auth = (shop.email, account['password'])
 
     def payment(group):
         context.tools.invoke('payment.balance', {}, source='checkout')
-        from emuvista_tools_payment.client import resident_wallets, select_wallet
-        wallets, headers = resident_wallets(context)
-        return select_wallet(wallets, wallet=arguments.get('wallet'), group=group), headers
+        from emuvista_tools_payment.skills.payment.scripts import client
+        wallets, headers = client.resident_wallets(context)
+        return client, client.select_wallet(wallets, wallet=arguments.get('wallet'), group=group), headers
 
     if command == 'order':
         arguments = {**arguments, 'items': [{'product': item['product'], 'quantity': item.get('quantity', 1)}

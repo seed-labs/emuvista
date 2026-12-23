@@ -17,6 +17,9 @@ class ChatError(Exception):
         super().__init__(message)
         self.hint = hint
         self.candidates = candidates or []
+        self.result = {'error': message, 'hint': hint}
+        if candidates:
+            self.result['candidates'] = candidates
 
 
 LOGIN_HINT = 'Use login with your chat username and password. Register first if you have no account.'

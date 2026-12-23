@@ -14,13 +14,21 @@ from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit, unquote
 from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from uuid import uuid4
 
-from emuvista_agent.http import request, ServiceHTTPError
+
+def bank_request(config, path, *, opener, headers, body=None):
+    req = Request(config['url'].rstrip('/') + path, headers=headers)
+    if body is not None:
+        req.add_header('Content-Type', 'application/json')
+        req.data = json.dumps(body).encode()
+    with opener.open(req, timeout=config.get('timeout', 15)) as response:
+        return json.load(response)
 
 
 class BankError(ValueError):
     def __init__(self, message, hint):
         super().__init__(message)
         self.hint = hint
+        self.result = {'error': message, 'hint': hint}
 
 
 def expires_at(response):
@@ -38,7 +46,7 @@ def configuration(context, bank=None):
         raise ValueError('Bank is not configured for this agent')
     provider = context.tool_config['bank'][bank]
     identity = accounts[bank]
-    email = identity.get('email') or context.persona.get('email') or context.accounts['email']['email']
+    email = identity.get('email') or context.accounts['email']['email']
     return {**provider, 'email': email, 'password': identity['password']}
 
 
@@ -56,9 +64,9 @@ class BankSession:
         self.opener = build_opener(ProxyHandler({}), HTTPCookieProcessor(self.cookies))
 
     def login(self, email, password):
-        response = request(self.config, '/api/v1/authentication/login', method='POST',
-                           headers=self.headers, opener=self.opener, read_error=True,
-                           body={'email': email, 'password': password})
+        response = bank_request(self.config, '/api/v1/authentication/login',
+                                headers=self.headers, opener=self.opener,
+                                body={'email': email, 'password': password})
         deadline = expires_at(response)
         seconds = ceil(deadline - time())
         if not response.get('challengeToken') or seconds <= 0:
@@ -89,8 +97,8 @@ class BankSession:
             raise BankError('Invalid code format.',
                             'Enter the six letters or digits from the email, including any leading zeros.')
         self.cookies.load(ignore_discard=True)
-        response = request(self.config, '/api/v1/authentication/2fa', method='POST', headers=self.headers,
-                           opener=self.opener, body={'challengeToken': challenge, 'token': otp})
+        response = bank_request(self.config, '/api/v1/authentication/2fa', headers=self.headers,
+                                opener=self.opener, body={'challengeToken': challenge, 'token': otp})
         self.pending.unlink()
         if expires_at(response) <= time() or not self.signed_in():
             raise BankError('No active bank session was established.', 'Start a new login before continuing.')
@@ -110,7 +118,7 @@ class BankSession:
         return self.config, self.opener, self.headers
 
     def get(self, path):
-        return request(self.config, '/api/v1/' + path, opener=self.opener, headers=self.headers)
+        return bank_request(self.config, '/api/v1/' + path, opener=self.opener, headers=self.headers)
 
     def card_for_consent(self, number):
         """Only pass the selected card's authorization details to the requesting app."""
@@ -132,9 +140,9 @@ class BankSession:
                     if endings:
                         return {'status': 'confirmation_required', 'existingCards': endings}
                 pending.write_text(str(uuid4()))
-            result = request(self.config, '/api/v1/' + path, method='POST',
-                             opener=self.opener, headers=self.headers,
-                             body={field: target, 'id': pending.read_text()})
+            result = bank_request(self.config, '/api/v1/' + path,
+                                  opener=self.opener, headers=self.headers,
+                                  body={field: target, 'id': pending.read_text()})
             confirmation = 'accountNo' if path == 'customer-accounts' else 'cardId'
             if not isinstance(result, dict) or not result.get(confirmation):
                 raise RuntimeError('The bank did not confirm the application.')
@@ -218,8 +226,8 @@ def consent_to_card(config, authenticated, headers, authorization_url, redirect_
         if _one(parameters, 'client_id') != client_id or set(_one(parameters, 'scope').split()) != scopes:
             raise ValueError('Bank consent changed the requested permissions')
         consent_state = _one(parameters, 'state')
-        preview = request(config, '/api/v1/cards/authorization?' + urlencode({'state': consent_state}),
-                          opener=opener, headers=headers)
+        preview = bank_request(config, '/api/v1/cards/authorization?' + urlencode({'state': consent_state}),
+                               opener=opener, headers=headers)
         if preview['cardId'] != card_id:
             raise ValueError('Bank consent refers to another card')
         cookie_request = Request(config['url'].rstrip('/') + '/api/v1/oauth2/authorize')
