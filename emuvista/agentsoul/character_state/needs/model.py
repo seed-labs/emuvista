@@ -47,7 +47,7 @@
         启动时统一给 0 是程序的初始设定，不代表已经观察到居民吃过饭。
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ..state_value import StateValue
 
@@ -64,3 +64,24 @@ NEED_RATINGS = {
 
 def initialize_needs(now: datetime) -> dict[str, StateValue]:
     return {key: StateValue(anchor_time=now) for key in NEEDS}
+
+
+class NeedSignals:
+    """需求持续超过阈值时按仿真时间提醒，缓解后重新计时。"""
+
+    threshold = 3.0
+    interval = timedelta(minutes=30)
+    messages = {'hunger': '我饿了。', 'fatigue': '我很累。', 'social': '我想找人聊聊。', 'insecurity': '我有些不安。'}
+
+    def __init__(self):
+        self.last = {}
+
+    def check(self, now, scores, idle):
+        due = []
+        for key, score in scores.items():
+            if score < self.threshold:
+                self.last.pop(key, None)
+            elif idle and (key not in self.last or now - self.last[key] >= self.interval):
+                due.append(key)
+                self.last[key] = now
+        return due

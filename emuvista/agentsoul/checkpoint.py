@@ -2,8 +2,11 @@
 
 from dataclasses import asdict
 from datetime import datetime
+import json
+from pathlib import Path
 
 from .character_state.state_value import StateValue
+from .memory.infrastructure.store import save_json
 
 
 def snapshot(soul):
@@ -45,3 +48,29 @@ def restore(soul, data):
     character._emotions = values(data['emotions'])
     character._needs = values(data['needs'])
     character._sleeping = data['sleeping']
+
+
+def load(soul, settings):
+    """Resume only this resident's saved observations and state."""
+    path = Path(settings['checkpoint'])
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding='utf-8'))
+    if data.pop('resident') != settings['resident']:
+        raise ValueError('AgentSoul state belongs to another resident')
+    if data.get('interview_sha256'):
+        raise ValueError('This checkpoint contains imported interview memories. Use a fresh state directory.')
+    restore(soul, data.pop('soul'))
+    signals = soul._cognition.character_state.signals
+    signals.last = {k: datetime.fromisoformat(v) for k, v in data.pop('last', {}).items()}
+    return data
+
+
+def save(soul, settings, metadata):
+    """Commit session progress and the corresponding cognitive state together."""
+    signals = soul._cognition.character_state.signals
+    save_json(settings['checkpoint'], {
+        **metadata, 'resident': settings['resident'],
+        'last': {key: time.isoformat() for key, time in signals.last.items()},
+        'soul': snapshot(soul),
+    })

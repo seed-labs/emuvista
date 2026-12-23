@@ -36,6 +36,7 @@
 """
 
 import json
+import os
 from typing import Callable, Optional, Sequence
 
 
@@ -75,3 +76,28 @@ class LLM:
         if not isinstance(result, dict):
             raise ValueError("模型输出必须是 JSON 对象")
         return result
+
+
+def resident_llm():
+    """使用宿主提供的模型配置发送 AgentSoul 的 JSON 请求。"""
+    import requests
+
+    endpoints = {
+        'openai': 'https://api.openai.com/v1',
+        'groq': 'https://api.groq.com/openai/v1',
+        'deepseek-official': 'https://api.deepseek.com',
+    }
+    client = requests.Session()
+    client.trust_env = False
+
+    def generate(messages, *, response_format):
+        url = os.environ.get('LLM_BASE_URL') or endpoints[os.environ['LLM_PROVIDER']]
+        response = client.post(
+            url.rstrip('/') + '/chat/completions', timeout=120,
+            headers={'Authorization': 'Bearer ' + os.environ['LLM_API_KEY']},
+            json={'model': os.environ['LLM_MODEL'], 'messages': messages, 'response_format': response_format},
+        )
+        response.raise_for_status()
+        return response.json()['choices'][0]['message']['content']
+
+    return LLM(generate)

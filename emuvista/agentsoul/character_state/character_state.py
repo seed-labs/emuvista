@@ -55,6 +55,7 @@ from .events import prepare_event_changes
 from .needs import (
     initialize_needs, advance_needs_over_time, prepare_need_appraisal, apply_need_ratings, reset_fatigue_anchor,
 )
+from .needs.model import NeedSignals
 from .state_value import StateValue
 
 
@@ -67,6 +68,7 @@ class CharacterState:
         self._updated_at: datetime | None = None
         self._sleeping = False
         self._standalone_events = {}
+        self.signals = NeedSignals()
 
     def initialize(self, current_time, *, sleeping=False):
         if self._updated_at is not None:
@@ -109,6 +111,7 @@ class CharacterState:
         if trace is not None:
             trace["character_state"] = self._build_trace(situation, sleeping, after_time, snapshot)
 
+        self.signals.check(now, snapshot["scores"]["needs"], idle=False)
         self._emotions, self._needs = emotions, needs
         self._updated_at = now
         if history is not None:

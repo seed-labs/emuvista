@@ -29,5 +29,12 @@
 """
 
 from .agent_soul import AgentSoul
+from .llm import resident_llm
 
-__all__ = ["AgentSoul"]
+
+def create():
+    """使用当前模型配置创建 AgentSoul。"""
+    return AgentSoul(resident_llm())
+
+
+__all__ = ["AgentSoul", "create"]

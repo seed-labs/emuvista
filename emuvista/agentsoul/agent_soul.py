@@ -43,6 +43,7 @@
 
 from datetime import timedelta
 
+from . import checkpoint
 from .character_state import CharacterState
 from .cognition import Cognition
 from .llm import LLM
@@ -75,9 +76,27 @@ class AgentSoul:
             character_state=character_state, start_time=start_time, memory_seconds=memory_seconds,
         )
 
-    def advance(self, time):
+    def load(self, settings):
+        """新实例加载已保存的状态，返回宿主保存的进度。"""
+        return checkpoint.load(self, settings)
+
+    def save(self, settings, metadata):
+        """把居民记忆、需求提醒时间和宿主进度一起保存。"""
+        checkpoint.save(self, settings, metadata)
+
+    def advance(self, time, idle=None):
         """时钟推送只更新情绪和需求，不进行观察、联想或记忆整理。"""
-        return self._cognition.advance(time)
+        previous = self._cognition._time
+        state = self._cognition.advance(time)
+        if idle is None:
+            return state
+        now = self._cognition._time
+        if now == previous:
+            return {}
+        signals = self._cognition.character_state.signals
+        due = signals.check(now, state["scores"]["needs"], idle)
+        return {"needs": due, "stimulus": "".join(signals.messages[key] for key in due),
+                "first": previous is None}
 
     def update(self, time, result, *, trace=None) -> str:
         """交付本轮时间和新增信息，返回可直接提供给宿主的决策参考。
