@@ -1,10 +1,11 @@
 """Offline resident tests. From the repository root, run
 
-    python -m pip install -r AgentSoul/requirements.txt
+    python -m pip install -r emuvista/agentsoul/requirements.txt
     python -m unittest discover -s tests/agent -v
 """
 
 from concurrent.futures import ProcessPoolExecutor
+from datetime import datetime
 import json
 from multiprocessing import get_context
 from pathlib import Path
@@ -17,12 +18,15 @@ from unittest.mock import Mock, patch
 
 # Reproduce the imports installed by AgentServer without compiling a SEED host.
 ROOT = Path(__file__).resolve().parents[2]
-SERVICE = ROOT / 'services/AgentService'
+SERVICE = ROOT / 'emuvista/services/AgentService'
 clients = ModuleType('emuvista_agent')
-clients.__path__ = [str(SERVICE / 'tools/clients')]
-with patch.object(sys, 'path', [str(ROOT), str(SERVICE), str(SERVICE / 'AgentTemplates'), *sys.path]):
+clients.__path__ = [str(SERVICE / 'LangChainAgentServer/runtime')]
+paths = [ROOT, SERVICE / 'LangChainAgentServer', SERVICE, SERVICE / 'AgentTemplates']
+with patch.object(sys, 'path', [*map(str, paths), *sys.path]):
     import PersonaTemplates
-    from AgentSoul import memory
+    from emuvista import agentsoul
+    from emuvista.agentsoul.character_state.needs.model import NeedSignals
+    from emuvista.agentsoul.memory.application import memory
     with patch.dict(sys.modules, {'emuvista_agent': clients, 'emuvista_agent.persona': PersonaTemplates}):
         from resident import ObservationFailed, Resident
 
@@ -58,18 +62,18 @@ def reload_resident(config):
         model.return_value.embed.side_effect = lambda texts: [[1.0] for _ in texts]
         resident = Resident(config, generate, Mock())
         resident.observe([TICK], clock)
-        return clock.call_count, resident.soul.memory.filter_events_by_person('self')
+        return clock.call_count, resident.soul._cognition.memory.filter_events_by_person('self')
 
 
-class ResidentTests(unittest.TestCase):
+class LangChainResidentTests(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.log = Path(directory.name) / 'agent.log'
         self.config = {
-            'identity': 'alice', 'persona': {'name': 'Alice'}, 'skills': ['shop'],
+            'persona': {'id': 'alice', 'name': 'Alice'}, 'allowed_tools': ['shop.orders'],
             'framework': {'log_path': str(self.log)},
-            'soul': {'checkpoint': str(Path(directory.name) / 'soul.json')},
+            'soul': {'resident': 'alice', 'checkpoint': str(Path(directory.name) / 'soul.json')},
         }
         self.clock = Mock(side_effect=['2026-01-01T12:00:00+00:00', '2026-01-01T12:01:00+00:00'])
         self.emit = Mock()
@@ -116,8 +120,8 @@ class ResidentTests(unittest.TestCase):
         self.assertIsNone(restarted.observe([TICK], self.clock))
         self.assertIn('Outcome unconfirmed', str(model.call_args))
         self.assertNotIn('test-private-value', str(model.call_args_list))
-        self.assertNotIn('test-private-value', restarted.path.read_text())
-        self.config['identity'] = 'bob'
+        self.assertNotIn('test-private-value', Path(self.config['soul']['checkpoint']).read_text())
+        self.config['soul']['resident'] = 'bob'
         with self.assertRaisesRegex(ValueError, 'another resident'):
             Resident(self.config, model, self.emit)
 
@@ -131,3 +135,74 @@ class ResidentTests(unittest.TestCase):
         self.assertIsNone(resident.observe([START], clock))
         model.assert_called_once()
         self.assertIn('2026-01-01T12:00:00', str(model.call_args))
+
+
+class AgentSoulTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.settings = {'resident': 'alice', 'checkpoint': str(Path(directory.name) / 'soul.json')}
+        self.resident = agentsoul.create()
+        self.assertIs(type(self.resident), agentsoul.AgentSoul)
+        self.assertEqual(self.resident.load(self.settings), {})
+
+    def test_idle_clock_and_wake(self):
+        resident = self.resident
+        with patch('requests.Session.request', side_effect=AssertionError('unexpected request')):
+            self.assertFalse(resident.advance('2026-01-01T08:00:00+00:00', True)['needs'])
+            self.assertEqual(resident.advance('2026-01-01T13:00:00+00:00', True)['needs'], ['hunger'])
+            self.assertEqual(resident.advance('2026-01-01T12:59:00+00:00', True), {})
+            resident.save(self.settings, {})
+            restarted = agentsoul.create()
+            restarted.load(self.settings)
+            self.assertFalse(restarted.advance('2026-01-01T13:01:00+00:00', True)['needs'])
+            self.assertFalse(restarted.advance('2026-01-01T13:30:00+00:00', False)['needs'])
+            self.assertEqual(restarted.advance('2026-01-01T13:31:00+00:00', True)['needs'], ['hunger'])
+            update = restarted.update('2026-01-01T13:31:01+00:00', None)
+        self.assertIn('饿', update)
+
+    def test_relief_rearms_need(self):
+        needs = NeedSignals()
+        now = datetime.fromisoformat('2026-01-01T08:00:00')
+        for score, expected in [(3, ['hunger']), (4, []), (1, []), (3, ['hunger'])]:
+            self.assertEqual(needs.check(now, {'hunger': score}, True), expected)
+
+    def test_failed_step_can_restore_last_saved_state(self):
+        self.resident.advance('08:00')
+        self.resident.save(self.settings, {'seen': [['chat', 'message1']]})
+        with patch('requests.Session.request', side_effect=ValueError), patch.dict('os.environ', {
+                'LLM_BASE_URL': 'http://model', 'LLM_API_KEY': 'unused', 'LLM_MODEL': 'mock'}):
+            with self.assertRaises(ValueError):
+                self.resident.update('08:01', [{'person': 'Bob', 'source': 'chat', 'content': 'R-102'}])
+        restored = agentsoul.create()
+        self.assertEqual(restored.load(self.settings), {'seen': [['chat', 'message1']]})
+        self.assertNotIn('R-102', restored.update('08:02', None))
+
+    @patch.object(memory, '_local_model')
+    def test_clock_ticks_do_not_consume_residency_or_repeat_events(self, model):
+        model.return_value.embed.side_effect = lambda texts: [[1.0] for _ in texts]
+        resident = self.resident
+        notice = {'source': 'chat', 'id': 'message1', 'records': [
+            {'person': 'Bob', 'source': 'chat', 'content': 'R-102'}]}
+
+        def request(method, url, **kwargs):
+            self.assertEqual(method, 'POST')
+            self.assertEqual(url, 'http://model/chat/completions')
+            self.assertEqual(kwargs['json']['model'], 'mock')
+            self.assertEqual(kwargs['headers']['Authorization'], 'Bearer mock')
+            messages = kwargs['json']['messages']
+            self.assertNotIn('居民背景', str(messages))
+            self.assertNotIn('test-private', str(messages))
+            return Mock(json=lambda: {'choices': [{'message': {'content': generate(messages, response_format=None)}}]})
+
+        times = iter(['2026-01-01T08:00:00+00:00', '2026-01-01T08:10:00+00:00'])
+        settings = {'LLM_API_KEY': 'mock', 'LLM_MODEL': 'mock', 'LLM_BASE_URL': 'http://model'}
+        with patch.dict('os.environ', settings), patch('requests.Session.request', side_effect=request):
+            self.assertIn('R-102', resident.update(next(times), notice['records']))
+            for minute in range(1, 8):
+                resident.advance(f'2026-01-01T08:0{minute}:00+00:00', True)
+            resident.save(self.settings, {'seen': [['chat', 'message1']]})
+            restored = agentsoul.create()
+            self.assertEqual(restored.load(self.settings)['seen'], [['chat', 'message1']])
+            update = restored.update(next(times), None)
+        self.assertIn('R-102', update)

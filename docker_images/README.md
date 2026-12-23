@@ -97,7 +97,7 @@ to Mastodon: the recommended timeline and its strategies, migrations for the
 impression and event tables (applied by the initializer's `db:prepare`), the
 `for_you` settings in `config/emuvista/for_you.yml` and a rake task, all
 described in the
-[SocialNetworkBundle README](../bundles/SocialNetworkBundle/README.md). The build
+[SocialNetworkBundle README](../emuvista/bundles/SocialNetworkBundle/README.md). The build
 stops if an overlay file would replace one of the checkout's files, and the
 checkout itself is not changed. To add a recommendation strategy, subclass
 `RecommendedTimeline::BaseStrategy` in the overlay's

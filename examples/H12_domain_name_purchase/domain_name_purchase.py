@@ -5,30 +5,35 @@ from pathlib import Path
 import sys
 
 HERE = Path(__file__).resolve().parent
-SERVICES = HERE.parents[1] / 'services'
-SEED_EMULATOR = HERE.parents[2] / 'seed-emulator'
-sys.path.insert(0, str(SEED_EMULATOR))
-sys.path.insert(0, str(SERVICES))
+sys.path.insert(0, str(HERE.parents[1]))
 
-from DomainService import NamingoRegistryService, FossBillingRegistrarService, DnsService, FakePaymentService
-from DomainService import DnsServiceMerger
+from emuvista.services.DomainService import (
+    DnsService, DnsServiceMerger, DomainDataService, FakePaymentService,
+    FossBillingRegistrarService, NamingoRegistryService,
+)
 from seedemu.core import Binding, Filter, Emulator, Action
 from seedemu.compiler import Docker, Platform
-from examples.internet.B02_mini_internet_with_dns.mini_internet_with_dns import build_emulator as build_b02
+from seedemu.containerBundle import InternetMap
+from examples.H00_mini_internet import build_emulator as build_mini_internet
+
 
 def build_emulator():
-    """Build the complete domain purchase environment."""
+    """Install the Registry, registrar, payment and DNS services on H00 hosts."""
 
-    emu = build_b02()
-    # Use the native merge API to install the DNS subclass, retaining B02 zones, nodes and bindings.
+    emu = build_mini_internet()
+    # Use the native merge API to install the DNS subclass, retaining H00 zones, nodes and bindings.
     dns_extension = Emulator()
     dns_extension.addLayer(DnsService())
     emu = emu.merge(dns_extension, [DnsServiceMerger()])
     # ------------------------------------------------------------------------
     # Registry and DNS publication authorization
     # ------------------------------------------------------------------------
+    base = emu.getLayer('Base')
+    base.getAutonomousSystem(151).createHost('registry').joinNetwork('net0', address='10.151.0.10')
     registry_service = NamingoRegistryService()
     registry_server = registry_service.install('registry')
+    emu.addLayer(registry_service)
+    emu.addBinding(Binding('registry', filter=Filter(asn=151, nodeName='^registry$')))
     registry_server.setPortForwarding(18081)
     registry_server.setTlds(['com', 'net'])
     registry_server.setAdminAccount('admin@example.com', '123456')
@@ -38,14 +43,15 @@ def build_emulator():
     )
     registry_server.setDnsAuthorization(authorization)
     registry_server.enableDnsPublication(['com', 'net'])
-    emu.addLayer(registry_service)
-    emu.addBinding(Binding('registry', filter=Filter(asn=151, nodeName=r'^host_'), action=Action.FIRST))
 
     # ------------------------------------------------------------------------
     # Registrar and domain products
     # ------------------------------------------------------------------------
+    base.getAutonomousSystem(150).createHost('fossbilling').joinNetwork('net0', address='10.150.0.10')
     registrar_service = FossBillingRegistrarService()
     registrar_server = registrar_service.install('fossbilling')
+    emu.addLayer(registrar_service)
+    emu.addBinding(Binding('fossbilling', filter=Filter(asn=150, nodeName='^fossbilling$')))
     registrar_server.setPortForwarding(18080)
     registrar_server.setRegistry('registry')
     registrar_server.setTlds(['com', 'net'])
@@ -55,8 +61,6 @@ def build_emulator():
     registrar_server.setTldPrice('net', '11.99', '11.99', '11.99')
     # Reserve domains used by base DNS and hosting to prevent resale.
     registrar_server.setReservedDomains(['google.com', 'twitter.com', 'example.com'])
-    emu.addLayer(registrar_service)
-    emu.addBinding(Binding('fossbilling', filter=Filter(asn=150, nodeName=r'^host_'), action=Action.FIRST))
 
     # ------------------------------------------------------------------------
     # Primary-secondary DNS and hosting
@@ -81,6 +85,10 @@ def build_emulator():
     registrar_server.setPaymentService('fake-payment')
     emu.addLayer(fake_payment_service)
     emu.addBinding(Binding('fake-payment', filter=Filter(asn=160, nodeName=r'^host_'), action=Action.FIRST))
+
+    domain_data = DomainDataService()
+    domain_data.importFile(HERE / 'domains.example.yaml')
+    emu.addLayer(domain_data)
     return emu
 
 
@@ -95,12 +103,15 @@ def main(argv=None):
     try:
         emu = build_emulator()
         emu.render()
-        emu.compile(Docker(platform=Platform.AMD64 if args.platform == 'amd' else Platform.ARM64),
-                    str(output), override=True)
+        compiler = Docker(platform=Platform.AMD64 if args.platform == 'amd' else Platform.ARM64)
+        internet_map = InternetMap(emu)
+        internet_map.setPorts([8081, 8080, 8082])
+        compiler.addContainerBundle(internet_map)
+        emu.compile(compiler, str(output), override=True)
         if not (output / 'docker-compose.yml').is_file():
             raise RuntimeError(f'Missing {output / "docker-compose.yml"}')
         return 0
-    except (OSError, RuntimeError) as error:
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
         print(str(error), file=sys.stderr)
         return 1
 

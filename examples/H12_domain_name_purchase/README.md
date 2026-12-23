@@ -3,13 +3,15 @@
 This example deploys Registry, FOSSBilling, primary/secondary DNS Hosting, and FakePayment
 for domain purchases, simulated payments, and DNS configuration. The scenario defines host
 bindings, ports, accounts, TLDs, and products; the service packages generate installation
-and startup operations.
+and startup operations. The registrar runs on `hnode_150_fossbilling` at
+`10.150.0.10` and Registry runs on `hnode_151_registry` at `10.151.0.10`.
 
 ## Layout
 
 ```text
 H12_domain_name_purchase/
 ├── domain_name_purchase.py
+├── domains.example.yaml
 └── output/
 ```
 
@@ -19,14 +21,14 @@ Use a Python environment that can import `seedemu` and `DomainService`, with Doc
 available. Run from this example directory:
 
 ```bash
-python domain_name_purchase.py
+../../.venv/bin/python domain_name_purchase.py
 cd output
 docker compose build
 docker compose up -d
 cd ..
 ```
 
-The scenario always includes all four services. `domain_name_purchase.py` only generates
+The H12 entry point includes Registry, FOSSBilling, DNS Hosting and FakePayment. `domain_name_purchase.py` only generates
 deployment files in `output`; build and start the containers manually from that directory.
 Existing image layers may use the build cache. Uncached dependency installation requires
 network access.
@@ -55,7 +57,7 @@ clients, and product prices are preserved. Startup does not pay invoices or retr
 ## Generation Options
 
 The Python entry point generates configuration without building or starting Docker.
-Generation accepts `--output PATH`, `--platform amd`, and `--platform arm`.
+Generation accepts `--output PATH` and `--platform amd|arm`.
 
 ## Automated Tests
 
@@ -100,6 +102,8 @@ After startup and initialization, open these URLs in the Docker host's browser:
 
 | Endpoint | URL |
 | --- | --- |
+| Internet Map topology | <http://localhost:8080/> |
+| Internet Map geographic view | <http://localhost:8082/> |
 | FOSSBilling client portal | <http://localhost:18080/> |
 | FOSSBilling administration | <http://localhost:18080/admin> |
 | Registry control panel | <http://localhost:18081/> |
@@ -113,13 +117,13 @@ Select fakePayment on a FOSSBilling invoice to confirm a simulated payment and v
 result inside the invoice page. Refresh the invoice afterward to check payment status.
 The checkout `/pay` endpoint accepts signed POST requests only; opening it in the address
 bar returns 404. DNS Hosting is purchased and managed through the client portal, with no
-separate management website. The [H13 example](../H13_browser_agent/README.md) provides
-the browser and agent chat interface.
+separate management website. The [agent tools](../../emuvista/services/DomainService/FossBillingRegistrarService/tools/README.md)
+use the same customer API.
 
 Configure host ports with `setPortForwarding(host_port)`; pass `None` to disable forwarding.
 FOSSBilling derives its local URL from the forwarded port, preserving localhost in links
 and redirects for localhost requests. FOSSBilling derives local checkout
-URLs from its own and the selected payment service's forwarded ports. See the [service documentation](../../services/DomainService/README.md).
+URLs from its own and the selected payment service's forwarded ports. See the [service documentation](../../emuvista/services/DomainService/README.md).
 
 ## DNS Hosting and Resolution
 
@@ -136,7 +140,7 @@ from delegation or cache problems:
 
 ```bash
 dig @10.170.0.71 www.your-domain.com A +norecurse
-dig @10.153.0.53 www.your-domain.com A
+dig @10.150.0.54 www.your-domain.com A
 ```
 
 Run these commands in a container with access to the simulation network and substitute
@@ -161,7 +165,61 @@ containers. Images, build caches, and generated files remain. For a custom outpu
 replace `output/docker-compose.yml` with the corresponding path. External volumes and host
 bind-mount directories are not removed. Nonpersistent container data is lost on removal.
 
-H12 and H13 both default to the Compose project `output` and use the same application ports;
-deploy one at a time. Generation does not clean data automatically. Check which data must
-be preserved before switching deployments. Scripts forward underlying command output and
-necessary error messages.
+## Initial Domain Data Import
+
+`domains.example.yaml` contains two registered domains, shared contacts, customer
+accounts, and nameserver-to-node mappings for this H12 topology. The scenario loads
+this file directly from its own directory:
+
+```python
+from DomainService import DomainDataService
+
+domain_data = DomainDataService()
+emu.addLayer(domain_data)
+domain_data.importFile(HERE / 'domains.example.yaml')
+```
+
+From this example directory, generate a separate deployment:
+
+```bash
+../../.venv/bin/python domain_name_purchase.py --output output-import
+```
+
+`clients` maps file-local identifiers to `email`, `password`, and a `contact`
+reference. `contacts` holds contact profiles. A domain's `registrant` and
+`registrar.client` reference these dictionaries. Passwords are read directly from
+YAML and written to the registrar's mode-0600 initialization payload.
+
+The import pipeline is:
+
+1. `importFile()` reads YAML; `configure()` resolves service/node references and
+   prepares all payloads before dispatch. Repeated domains, missing references,
+   Registry/Registrar mismatches, and apex NS/SOA overrides are rejected.
+2. `NamingoRegistryServer.importDomains()` receives registration/contact/NS data;
+   `FossBillingRegistrarServer.importDomains()` receives customer and domain-service
+   data; `DnsService.importZone()` receives complete BIND zone text and node mappings.
+3. Each server installs its own artifacts. Registry initializes contacts, domains,
+   and host associations after EPP registrar/hosting host initialization. FOSSBilling
+   creates customers and active domain services before marking initialization ready.
+   DNS adds records to native `Zone` objects and registers nodes with `addZone()`;
+   the native installer writes zone files and primary/secondary configuration.
+   Imported zones are visible through `getZones()` and `getZoneServerNames()`.
+   Parent-zone
+   delegation remains the responsibility of Registry's existing publication loop.
+
+Initial import currently supports `ok` Registry status and `active` Registrar
+status, one-label TLDs, and up to four nameservers per domain. DNS roles come from
+existing `setMaster()` configuration. Nameserver parent domains and their authoritative
+address records must already be configured (H12 provides `example.com`). Imported
+zones are static BIND zones, not DNS Hosting API zones; this does not create DNS
+Hosting subscriptions or make the imported records editable through that API.
+`auto_renew` is retained in order configuration as a preference only: this version
+does not implement automatic renewal, generate renewal invoices, or make payments.
+
+Each application's database import uses a local transaction. An import ledger skips
+unchanged input on container restart and rejects changed input; existing domain
+objects are not overwritten. There is no transaction across Registry, Registrar and
+DNS, so a successful render is not proof of successful business initialization.
+Inspect `/var/log/registry-import.log` and `/var/log/fossbilling-initialize.log`, then
+verify Registry, Registrar and DNS after startup. DNS Hosting validates the unified
+BIND configuration and primary zone files with `named-checkconf -z` during startup.

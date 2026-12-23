@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const labels = {
-  deciding: 'Deciding', ready: 'Ready to act', decision_failed: 'Decision failed', act: 'Act', wait: 'Wait',
+  updated: 'Updated', deciding: 'Deciding', ready: 'Ready to act', decision_failed: 'Decision failed', act: 'Act', wait: 'Wait',
   running: 'Thinking or acting', starting: 'Starting', resting: 'Resting', recovering: 'Retrying later',
   container_paused: 'Container paused', completed: 'Stopped normally', failed: 'Failed', stopped: 'Stopped',
   not_started: 'Not started', unavailable: 'Unavailable', success: 'Success', error: 'Error', denied: 'Denied'
@@ -451,7 +451,7 @@ function renderDecisions() {
     for (const event of agent.events) {
       const id = event.observation_id;
       if (event.event === 'soul_observing') observations.set(id, {...event});
-      if (event.event === 'soul_decision' || event.event === 'soul_error') {
+      if (['soul_updated', 'soul_decision', 'soul_error'].includes(event.event)) {
         observations.set(id, {...observations.get(id), ...event});
       }
       if (event.event === 'waking' && observations.has(id)) observations.get(id).turn = event.cycle;
@@ -463,19 +463,23 @@ function renderDecisions() {
   rows.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
   $('decisions').replaceChildren(...rows.map(event => {
     const row = node('tr');
-    const status = event.event === 'soul_error' ? 'error' : event.decision || 'deciding';
+    const status = event.event === 'soul_error' ? 'error' :
+      event.event === 'soul_updated' ? 'updated' : event.decision || 'deciding';
     const inputs = (event.sources || []).map(source => systemNames[source] || source);
+    if (event.retried) inputs.push('Retried once');
     if (event.feedback_count) inputs.push(plural(event.feedback_count, 'result'));
     const choice = node('td');
     choice.append(badge(status));
     const worldTime = Date.parse(event.simulation_time);
     const execution = {act: 'Not started', wait: 'No turn', error: 'No turn', deciding: '—'};
+    const stage = event.turn ? 'Turn ' + event.turn + (event.step ? ' · Step ' + event.step : '') : execution[status];
+    const summary = event.records !== undefined ? plural(event.records, 'new record') : event.objective;
     const goal = status === 'error' ? node('td', 'soul-goal business-error', event.error) :
-      node('td', 'soul-goal', event.objective || '—');
+      node('td', 'soul-goal', summary || '—');
     row.append(node('td', 'time', clock(event.timestamp)), node('td', '', title(event.resident)),
       node('td', 'mono', Number.isFinite(worldTime) ? new Date(worldTime).toISOString().slice(0, 19).replace('T', ' ') : '—'),
       node('td', 'soul-inputs', inputs.join(' · ') || '—'), choice, goal,
-      node('td', '', event.turn ? 'Turn ' + event.turn : execution[status]));
+      node('td', '', stage));
     return row;
   }));
 }
@@ -593,6 +597,8 @@ function nextActivity(events, calls) {
   const next = events.find(event => event.event === 'soul_observing');
   if (!next) return [];
   const observation = events.filter(event => event.observation_id === next.observation_id);
+  const update = observation.find(event => event.event === 'soul_updated');
+  if (update) return ['Turn ' + update.turn + ' · Step ' + update.step + ' · ' + clock(update.timestamp)];
   const choice = observation.find(event => event.event === 'soul_decision');
   if (!choice) return [observation.some(event => event.event === 'soul_error') ? 'Decision failed' : 'Deciding'];
   const details = ['Next decision · ' + labels[choice.decision] + ' · ' + clock(choice.timestamp)];
@@ -612,16 +618,16 @@ function renderNotifications() {
     const calls = agent.calls.map(call => ({tool: call.tool, start: Date.parse(call.timestamp) - call.duration_ms}))
       .sort((a, b) => a.start - b.start);
     for (const [index, event] of agent.events.entries()) {
-      if (!['device_notification', 'reminder_received', 'notification_failed'].includes(event.event)
+      if (!['device_notification', 'reminder_received', 'soul_stimulus', 'notification_failed'].includes(event.event)
           || event.source === 'device') continue;
       const failure = event.event === 'notification_failed';
-      const source = systemNames[event.source] || event.source;
+      const source = event.event === 'soul_stimulus' ? 'Internal need' : systemNames[event.source] || event.source;
       const item = node('article', 'business-event');
       const heading = node('div', 'business-event-heading');
       heading.append(node('strong', '', title(agent.name) + ' · ' + source),
         node('small', 'business-meta', clock(event.timestamp)));
       item.append(heading, node('p', failure ? 'business-error' : 'business-text',
-        event.text || event.error || (event.type || event.event).replaceAll('_', ' ')));
+        event.needs?.join(', ') || event.text || event.error || (event.type || event.event).replaceAll('_', ' ')));
       if (!failure) {
         const details = [(event.type || 'reminder').replaceAll('_', ' '),
           ...nextActivity(agent.events.slice(index + 1), calls)];

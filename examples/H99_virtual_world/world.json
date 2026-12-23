@@ -165,6 +165,14 @@
       ]
     }
   },
+  "emuvistasim": {
+    "asn": 171,
+    "connections": {
+      "shop": [
+        "shop"
+      ]
+    }
+  },
   "stock": {
     "hostname": "stock.com",
     "asn": 162,
@@ -197,6 +205,7 @@
     "asn": 163,
     "address": 20,
     "port": 8453,
+    "recommendationStrategy": "for_you",
     "configuration": {
       "title": "SEED Social",
       "registrations": "open",

@@ -2,22 +2,26 @@
 """Read-only, host-side observer for the E99 Compose project."""
 
 import argparse
+from collections import deque
 import errno
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-import inspect
+import io
 import math
 import os
 from pathlib import Path
 import re
+import shlex
 import socket
 import subprocess
 import threading
 from time import monotonic
 from urllib.parse import urlencode, urlsplit
+
+import zstandard
 
 HERE = Path(__file__).resolve().parent
 PROJECT_DIR_LABEL = 'com.docker.compose.project.working_dir'
@@ -27,7 +31,8 @@ AGENT_ID_LABEL = AGENT_LABEL + 'id'
 CGROUP_ROOT = Path('/sys/fs/cgroup')
 DOCKER_CGROUP = re.compile(r'docker-([a-f0-9]{64})\.scope|([a-f0-9]{64})')
 SOUL_FIELDS = {'event', 'timestamp', 'run_id', 'agent', 'observation_id', 'simulation_time',
-               'sources', 'feedback_count', 'decision', 'objective', 'error'}
+               'sources', 'feedback_count', 'records', 'turn', 'step', 'needs', 'retried',
+               'decision', 'objective', 'error'}
 
 
 def scrub(value):
@@ -78,13 +83,13 @@ def paid_orders(calls, shop):
     return sorted(orders.values(), key=lambda row: (row['observed_at'], row['id']), reverse=True)[:30]
 
 
-def public_profile(configuration):
+def public_profile(configuration, skills):
     """Expose identities and provider names, leaving connection secrets local."""
     persona = configuration['persona']
     framework = configuration['framework']['name']
-    return {'name': configuration['identity'],
-            'display_name': persona.get('name', configuration['identity']),
-            'tools': configuration['skills'] if framework == 'dsh' else configuration['allowed_tools'],
+    return {'name': persona['id'],
+            'display_name': persona.get('name', persona['id']),
+            'tools': sorted(skills) if framework == 'dsh' else configuration['allowed_tools'],
             'description': persona.get('background', ''),
             'framework': framework,
             'providers': [{'namespace': namespace, 'id': identity,
@@ -93,12 +98,78 @@ def public_profile(configuration):
                           for identity, settings in providers.items()]}
 
 
-# Read local events and public persona fields; never framework memory.
-# Credentials are used for redaction inside the container and never exported.
-COLLECT = inspect.getsource(public_profile) + r'''
+def session_calls(data, resident):
+    """Parse the latest complete DSH frames on the Monitor host."""
+    start = data.find(zstandard.FRAME_HEADER)
+    if start < 0:
+        return []
 
-import fcntl, glob, json, pathlib, re, socket, struct, sys
-p = pathlib.Path(sys.argv[1]).with_name('agent.log')
+    pending = {}
+    calls = deque(maxlen=150)
+    with zstandard.ZstdDecompressor().stream_reader(data[start:], read_across_frames=True) as reader:
+        for line in io.BufferedReader(reader):
+            if not line.endswith(b'\n') or not line.startswith(b'{"type":"tool/'):
+                continue
+            event = json.loads(line)
+            item = event['data']
+            if event['type'] == 'tool/call':
+                pending[item['callId']] = event
+            elif event['type'] == 'tool/result' and event.get('surfaceOp') == 'append':
+                message = item['message']
+                previous = pending.pop(message['toolCallId'], None)
+                if not previous:
+                    continue
+                call = previous['data']
+                output = ''.join(part['text'] for part in message['content'] if part['type'] == 'text')
+                calls.append({
+                    'agent': resident, 'call_id': call['callId'], 'tool': call['name'],
+                    'arguments': call['arguments'], 'result': output,
+                    'status': 'error' if message.get('isError') else 'success',
+                    'timestamp': datetime.fromtimestamp(event['time'] / 1000, timezone.utc).isoformat(),
+                    'duration_ms': event['time'] - previous['time'],
+                    'turn': call['turn'], 'step': call['step'],
+                })
+    return list(calls)
+
+
+def display_call(call):
+    """Keep the native command. Label a single recognizable Skill for business views."""
+    call = dict(call)
+    try:
+        arguments = json.loads(call['arguments'])
+    except ValueError:
+        arguments = {'raw': call['arguments']}
+    call['arguments'] = arguments
+    if call['status'] == 'error':
+        call['error'] = call['result']
+    if call['tool'] != 'bash' or not isinstance(arguments, dict):
+        return call
+    try:
+        words = shlex.split(arguments.get('command') or '')
+        output = json.loads(call['result'])
+    except (ValueError, AttributeError):
+        return call
+    scripts = [i for i, word in enumerate(words[:-1]) if re.search(r'(?:^|/)scripts/[\w-]+\.py$', word)]
+    if len(scripts) != 1 or not isinstance(output, (dict, list)):
+        return call
+    index, = scripts
+    action = words[index + 1]
+    if not re.fullmatch(r'[\w-]+', action):
+        return call
+    call['tool'] = Path(words[index]).stem + '.' + action
+    call['result'] = output
+    for key, value in zip(words[index + 2:], words[index + 3:]):
+        if key.startswith('--') and not value.startswith('--'):
+            arguments[key[2:].replace('-', '_')] = value
+    if isinstance(output, dict) and output.get('error'):
+        call.update(status='error', error=str(output['error']))
+    return call
+
+
+COLLECT = r'''
+import fcntl, glob, json, pathlib, socket, struct, sys
+root = pathlib.Path(sys.argv[1]).parent
+p = root / 'agent.log'
 text = ''
 if p.is_file():
     with p.open('rb') as f:
@@ -107,8 +178,8 @@ if p.is_file():
         if offset:
             f.readline()
         text = f.read(2097152).decode(errors='replace')
-configuration = json.loads(pathlib.Path('/etc/emuvista-agent/config.json').read_text())
-entrypoint = configuration['framework']['entrypoint'].encode()
+framework = json.loads((root / 'config.json').read_text())['framework']
+entrypoint = framework['entrypoint'].encode()
 running = False
 for path in glob.glob('/proc/[0-9]*/cmdline'):
     try:
@@ -129,46 +200,72 @@ for _, interface in socket.if_nameindex():
         break
     except OSError:
         pass
-secrets = set()
+
+# Send the session tail only when the file changed since the last poll.
+session = b''
+version = ''
+if framework['name'] == 'dsh':
+    directory = pathlib.Path(framework['state_directory']) / 'sessions'
+    files = directory.glob('*/' + framework['session_id'] + '/session.v*.jsonl.zstd')
+    path = max(files, key=lambda p: int(p.name.split('.')[1][1:]), default=None)
+    if path:
+        info = path.stat()
+        version = f'{info.st_ino}-{info.st_size}-{info.st_mtime_ns}'
+        if version != sys.argv[2]:
+            with path.open('rb') as stream:
+                stream.seek(max(0, info.st_size - 2**21))
+                session = stream.read(2**21)
+print(json.dumps({'log': text, 'process_running': running, 'address': address, 'version': version}), flush=True)
+sys.stdout.buffer.write(session)
+'''
 
 
 def find_secrets(value):
     if isinstance(value, dict):
         for key, item in value.items():
             if re.search(r'password|secret|token|api.?key', key, re.I) and isinstance(item, str) and item:
-                secrets.add(item)
+                yield item
             else:
-                find_secrets(item)
+                yield from find_secrets(item)
     elif isinstance(value, list):
         for item in value:
-            find_secrets(item)
+            yield from find_secrets(item)
 
 
-find_secrets(configuration.get('persona', {}))
-find_secrets(configuration.get('tool_config', {}))
-account = configuration.get('persona', {}).get('accounts', {}).get('shop', {})
-shop = account.get('instance') or next(iter(configuration.get('tool_config', {}).get('shop', {})), 'shop')
-for secret in sorted(secrets, key=len, reverse=True):
-    text = text.replace(secret, '[redacted]')
-print(json.dumps({'log': text, 'shop': shop, 'process_running': running,
-                  'address': address, 'profile': public_profile(configuration)}))
-'''
+def read_observation(raw, resident, secrets, previous):
+    header, _, session = raw.partition(b'\n')
+    observation = json.loads(header)
+    if observation['version'] and observation['version'] == previous.get('version'):
+        observation['calls'] = previous['calls']
+    else:
+        observation['calls'] = session_calls(session, resident)
+        for call in observation['calls']:
+            for secret in secrets:
+                for field in ('arguments', 'result'):
+                    call[field] = call[field].replace(secret, '[redacted]')
+    for secret in secrets:
+        observation['log'] = observation['log'].replace(secret, '[redacted]')
+    return observation
 
 
 def discover(output):
-    """Read only public metadata from compiler-staged agent configuration."""
-    agents = []
+    """Keep credentials for log filtering separate from the public profiles."""
+    agents, secrets = [], {}
     for folder in sorted(output.glob('hnode_*_agent_*')):
         dockerfile = folder / 'Dockerfile'
         if not dockerfile.is_file():
             continue
-        match = re.search(r'^COPY ([a-f0-9]{32}) /etc/emuvista-agent/config\.json$',
-                          dockerfile.read_text(), re.M)
+        contents = dockerfile.read_text()
+        match = re.search(r'^COPY ([a-f0-9]{32}) /home/node/emuvista/config\.json$', contents, re.M)
         if not match:
             continue
         configuration = json.loads((folder / match[1]).read_text())
-        agents.append({**public_profile(configuration), 'service': folder.name})
-    return agents
+        skills = re.findall(r'^COPY \S+ /home/node/\.agents/skills/([^/]+)/SKILL\.md$', contents, re.M)
+        secrets[folder.name] = sorted(set(find_secrets(configuration)), key=len, reverse=True)
+        account = configuration['persona'].get('accounts', {}).get('shop', {})
+        shop = account.get('instance') or next(iter(configuration['tool_config'].get('shop', {})), 'shop')
+        agents.append({**public_profile(configuration, skills), 'service': folder.name, 'shop': shop})
+    return agents, secrets
 
 
 def parse_events(log):
@@ -180,7 +277,7 @@ def parse_events(log):
             continue
         if isinstance(event, dict) and event.get('event') and event.get('timestamp'):
             # Keep model prompts, private memory and intermediate reasoning out of the API.
-            if event['event'] in ('soul_observing', 'soul_decision', 'soul_error'):
+            if str(event['event']).startswith('soul_'):
                 event = {key: value for key, value in event.items() if key in SOUL_FIELDS}
             events.append(scrub(event))
     # Retain only the current process run when a log contains multiple runs.
@@ -192,8 +289,8 @@ def parse_events(log):
 
 def summarize(metadata, container, observation=None, error=None):
     observation = observation or {}
-    metadata = {**metadata, **scrub(observation.get('profile', {}))}
-    calls, events = [], []
+    calls = [scrub(display_call(call)) for call in observation.get('calls', [])]
+    events = []
     phase, terminal, last_error = 'starting', None, None
     cycle, reply, rest_reason, wake_at = None, '', '', None
     latest = {}
@@ -208,6 +305,8 @@ def summarize(metadata, container, observation=None, error=None):
         cycle = event.get('cycle', cycle)
         if kind == 'soul_observing':
             phase, wake_at, rest_reason, last_error = 'deciding', None, '', None
+        elif kind == 'soul_updated':
+            phase, last_error = 'running', None
         elif kind == 'soul_decision':
             # An action is only underway once the framework opens a turn.
             phase = 'ready' if event['decision'] == 'act' else 'resting'
@@ -251,7 +350,7 @@ def summarize(metadata, container, observation=None, error=None):
         match = re.search(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b', name)
         address = match[0] if match else None
     return {**metadata, 'status': status, 'container_state': container_state, 'address': address,
-            'sales': paid_orders(calls, observation.get('shop', 'shop')),
+            'sales': paid_orders(calls, metadata.get('shop', 'shop')),
             'run_id': latest.get('run_id'), 'last_update': latest.get('timestamp'),
             'cycle': cycle, 'rest_reason': rest_reason, 'wake_at': wake_at,
             'events': events[-150:], 'reply': reply, 'error': error or last_error,
@@ -298,11 +397,11 @@ def cgroup_usage(path):
 class Observer:
     def __init__(self, output):
         self.output = Path(output).resolve()
-        self.agents = discover(self.output)
+        self.agents, self.secrets = discover(self.output)
         if not self.agents:
             raise ValueError(
                 'No compiled agents found. Run python3 virtual_world_with_agents.py first, or specify --output.')
-        endpoint = self.docker('context', 'inspect', '--format', '{{.Endpoints.docker.Host}}').strip()
+        endpoint = self.docker('context', 'inspect', '--format', '{{.Endpoints.docker.Host}}').decode().strip()
         scheme, _, self.socket_path = endpoint.partition('://')
         if scheme != 'unix' or not self.socket_path:
             raise ValueError('E99 Monitor requires a local Docker Unix socket.')
@@ -319,11 +418,10 @@ class Observer:
 
     def docker(self, *args):
         command = ['docker', *args]
-        result = subprocess.run(command, cwd=self.output, text=True,
-                                capture_output=True, timeout=10)
+        result = subprocess.run(command, cwd=self.output, capture_output=True, timeout=10)
         if result.returncode:
             raise RuntimeError(
-                scrub(result.stderr.strip()[-350:]) or 'Docker observation command failed')
+                scrub(result.stderr.decode(errors='replace').strip()[-350:]) or 'Docker observation command failed')
         return result.stdout
 
     def list_containers(self, *, agents=False):
@@ -344,9 +442,9 @@ class Observer:
 
     def refresh(self):
         try:
-            current = discover(self.output)
+            current, secrets = discover(self.output)
             if current:
-                self.agents = current
+                self.agents, self.secrets = current, secrets
             containers = {item['Labels'][SERVICE_LABEL]: item for item in self.list_containers(agents=True)}
 
             def collect(agent):
@@ -355,15 +453,17 @@ class Observer:
                     return summarize(agent, container, self.observations.get(agent['service']))
                 try:
                     state_directory = container['Labels'][AGENT_LABEL + 'state-directory']
-                    raw = self.docker('exec', container['Id'],
-                                      'python3', '-c', COLLECT, state_directory)
-                    observation = json.loads(raw)
+                    user = ['--user', 'node'] if agent['framework'] == 'dsh' else []
+                    previous = self.observations.get(agent['service'], {})
+                    raw = self.docker('exec', *user, container['Id'], 'python3', '-I', '-S', '-c',
+                                      COLLECT, state_directory, previous.get('version', ''))
+                    observation = read_observation(raw, agent['name'], self.secrets[agent['service']], previous)
                     self.observations[agent['service']] = observation
                     return summarize(agent, container, observation)
                 except subprocess.TimeoutExpired:
                     return summarize(agent, container, self.observations.get(agent['service']),
                                      error='Timed out reading agent status. Observation will retry.')
-                except (OSError, ValueError, RuntimeError) as error:
+                except (OSError, ValueError, RuntimeError, zstandard.ZstdError) as error:
                     return summarize(agent, container, self.observations.get(agent['service']), error=str(error))
 
             with ThreadPoolExecutor(max_workers=min(8, len(self.agents))) as pool:

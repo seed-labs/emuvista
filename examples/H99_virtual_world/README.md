@@ -3,6 +3,9 @@
 Email, payment, two banks, a marketplace, domains, cloud storage, chat, stocks and a social network on the shared [H00 mini Internet](../H00_mini_internet/).
 H00 supplies root, TLD, recursive and shared hosting DNS servers. `createworld`
 registers separate application zones and their A/MX records before rendering.
+H99 installs one [ClockService](../../emuvista/services/ClockService/) on AS150
+at `10.150.0.55:8080` for both topologies, even without residents. The shop uses
+its timestamps for orders. E99 residents use the same clock.
 Network placement stays in the example through SEED's
 native `addInternalNetwork()` API for Bundles and `Binding` for Services.
 Domain registration and DNS hosting use the same Internet and Payment merchant
@@ -11,7 +14,7 @@ Use the application images already required by H20–H23; customized images are 
 
 ```sh
 docker compose -f ../../docker_images/bank/compose.yml build
-docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
+docker build -t emuvista/stock-api:0.1.0 ../../emuvista/services/StockService
 docker compose -f ../../docker_images/social/compose.yml build
 python3 virtual_world.py
 cd output
@@ -30,7 +33,11 @@ Available systems are `email`, `payment`, `south-bank`, `north-bank`, `shop`,
 `domains`, `stock`, `cloud`, `chat` and `social`. Selecting a bank or stocks also
 adds email. Selecting the marketplace or domains also adds payment. Optional
 connections, such as bank-card payments, are enabled when their systems are
-selected. An empty `--services` starts the network and DNS without applications.
+selected. An empty `--services` starts the network, DNS and shared clock without applications.
+Experiments supplying a map, such as [E99](../../experiments/E99_virtual_world_with_agents/README.md#select-services),
+also offer `emuvistasim`. Selecting it adds `shop` and its dependency `payment`.
+Standalone H99 has no map and offers only the digital services listed above.
+
 Build the Stock API image only for deployments that include `stock`, and the
 Mastodon image only for those that include `social` (see [Social network](#social-network)).
 Before changing topology or applications, run `docker compose down` from the
@@ -68,7 +75,7 @@ accounts only, with no residents or personal opening balances. The registrar has
 an institutional wallet to receive invoice payments. `world.json` defines domains,
 bank products, sender mailboxes and domain-service settings.
 Administrator credentials are built into each Bundle. Personal mailboxes, wallet balances, bank
-accounts and cards are declared in [E99 people.json](../../experiments/E99_virtual_world_with_agents/people.json).
+accounts and cards are declared in [E99 initial.json](../../experiments/E99_virtual_world_with_agents/initial.json).
 Run E99 to initialize those residents and their Agents. Once Mailu creates the
 mailboxes, each bank can register customers independently.
 
@@ -89,7 +96,7 @@ Inside the town, DNS resolves these HTTP addresses:
 | Social network | http://social.com |
 
 `world.json` contains one entry per application (`email`, `payment`,
-`south-bank`, `north-bank`, `shop`, `domains`, `stock`, `cloud`, `chat`, `social`). Common fields have the same meaning:
+`south-bank`, `north-bank`, `shop`, `emuvistasim`, `domains`, `stock`, `cloud`, `chat`, `social`). Common fields have the same meaning:
 
 | Field | Meaning |
 | --- | --- |
@@ -98,7 +105,7 @@ Inside the town, DNS resolves these HTTP addresses:
 | `address` | Last byte of the first container address in `net0`, default 10, for systems that share an AS |
 | `port` | Host browser port |
 | `configuration` | Application configuration and institutional accounts |
-| `connections` | Partner instance names, grouped by `email`, `bank` or `payment` |
+| `connections` | Partner instance names, grouped by `email`, `bank`, `payment` or `shop` |
 
 Bank-specific deployment fields include `name` and `staffPort`. Bank initialization
 contains its sender mailbox. Connections do not require intermediary accounts or prefunded wallets.
@@ -245,11 +252,11 @@ Company applications are covered by [H98](../H98_virtual_company/).
 Internal addresses are `http://cloud.com`, `http://chat.com:6060` and
 `https://stock.com:8447`. Stock's HTTPS certificate is self-signed. Its API is
 separate from H24's scripted three-agent dashboard; H99 does not deploy that demo.
-H99 and E99 inherit the pinned AMD64 QuantReplay images from [StockBundle](../../bundles/StockBundle/README.md#quantreplay-compatibility). They keep the venue's default synthetic orders enabled on fresh databases.
+H99 and E99 inherit the pinned AMD64 QuantReplay images from [StockBundle](../../emuvista/bundles/StockBundle/README.md#quantreplay-compatibility). They keep the venue's default synthetic orders enabled on fresh databases.
 Build the Stock API image before building the generated deployment:
 
 ```sh
-docker build -t emuvista/stock-api:0.1.0 ../../services/StockService
+docker build -t emuvista/stock-api:0.1.0 ../../emuvista/services/StockService
 ```
 
 Chat downloads and verifies its pinned server archive during image construction;
@@ -263,7 +270,7 @@ they are not required to start the local venue or use its simulated order book.
 
 ## Social network
 
-`social` deploys [SocialNetworkBundle](../../bundles/SocialNetworkBundle/): Mastodon's
+`social` deploys [SocialNetworkBundle](../../emuvista/bundles/SocialNetworkBundle/): Mastodon's
 development version with its recommended timeline, in seven containers. Build its
 image before building the generated deployment:
 
@@ -281,3 +288,8 @@ Mastodon's development server needs several minutes to start; its initializer an
 health checks show when it is ready. H99 creates only the built-in administrator.
 [E99](../../experiments/E99_virtual_world_with_agents/) adds an account for each
 resident and gives their devices the social Skill.
+
+H99 and E99 use `social.recommendationStrategy` in [world.json](world.json)
+for the recommended timeline. It defaults to `for_you`. To override it for one
+deployment, pass `--social-strategy random` or `--social-strategy popularity`
+when including `social`.

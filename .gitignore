@@ -219,11 +219,24 @@ __marimo__/
 
 output/
 
+/experiments/E40_emuvistasim/
+/experiments/E41_yuquan/
+
+# Local Overpass downloads, map outputs and customizations
+/examples/H40_build_map_from_realworld/data/*.json
+/examples/H40_build_map_from_realworld/customize.py
+/examples/H40_build_map_from_realworld/map.json
+/examples/H40_build_map_from_realworld/map_yuquan.json
+/experiments/E99_virtual_world_with_agents/map.json
+
 .agentseed*
 
 /social_platforms.md
+/物理世界调研.md
+/simworld相关模拟器调研.md
+/tool-service/tool_authoring.md
 /examples/H14_socialmedia/
-/services/SocialMediaService/
+/emuvista/services/SocialMediaService/
 
 .runtime/
 *.bin

@@ -1,0 +1,58 @@
+"""Shared Sim command and checkout protocol for resident clients."""
+
+from decimal import Decimal
+from time import sleep
+
+from requests import Session
+
+from .checkout import shop_purchase, signed_in_shop
+
+
+def public_result(result):
+    # Keep instance IDs in the Sim API for renderers and legacy clients.
+    if isinstance(result, dict):
+        result.pop('item_id', None)
+        if isinstance(result.get('seated_on'), dict):
+            result['seated_on'].pop('id', None)
+    return result
+
+
+def send_command(game, body, path='/command', headers=None):
+    with Session() as client:
+        client.trust_env = False
+        response = client.post(game['url'] + path, json=body, headers=headers, timeout=30)
+        if response.status_code == 503:
+            raise RuntimeError(response.json().get('error', 'Physical world unavailable.'))
+        response.raise_for_status()
+        return response.json()
+
+
+def buy_from_shop(settings, game, text, payment_client, shop_class):
+    """Use the resident's own marketplace account and active USD wallet."""
+    providers = settings['tool_config']
+    person = settings['persona']
+    accounts = person['accounts']
+    email = accounts['payment']['email']
+    payment = accounts['payment']
+    provider = payment_client.provider_for(providers['payment'], payment.get('instance'))
+    user = payment_client.authenticate(provider, email, payment['password'])
+    wallets, headers = payment_client.wallets(provider, user)
+    wallet = payment_client.select_wallet(wallets, currency='USD', group=payment['group'])
+    result = quote(game, text, {'balanceMinor': int(Decimal(wallet['balance']) * 100)})
+    if result.get('action_status') != 'payment_required':
+        return result
+    stores = providers['shop']
+    account = accounts['shop']
+    store = stores[account.get('instance') or next(iter(stores))]
+    shop = signed_in_shop(shop_class(store, person['id']), account.get('email') or email, account['password'])
+    return shop_purchase(result, person['name'], shop, (payment_client, wallet, headers))
+
+
+def quote(game, text, balance):
+    body = {'command': text, 'budget_minor': balance['balanceMinor']}
+    result = send_command(game, body)
+    if isinstance(result, dict) and result.get('checkout_walk_id'):
+        # Wait outside the game process. The server checks the walk again before quoting.
+        sleep(result['walk']['remaining_seconds'])
+        result = send_command(game, {**body, 'checkout_walk_id': result['checkout_walk_id']})
+    return result

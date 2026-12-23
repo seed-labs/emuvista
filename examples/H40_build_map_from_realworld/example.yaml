@@ -1,0 +1,16 @@
+id: h40
+runner: internet
+script: experiment.py
+compile:
+  standard_args: false
+  output: output
+  expected:
+    - output/docker-compose.yml
+    - output/hnode_171_emuvistasim/Dockerfile
+    - output/brdnode_171_router0/Dockerfile
+  timeout: 600
+build:
+  timeout: 3600
+runtime:
+  compose: output/docker-compose.yml
+  timeout: 1200

@@ -2,3 +2,5 @@ bcrypt>=4,<6
 pydantic>=2,<3
 PyYAML>=6,<7
 python-dotenv>=1,<2
+zstandard==0.25.0
+requests>=2.32,<3
