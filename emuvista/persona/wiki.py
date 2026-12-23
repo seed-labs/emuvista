@@ -1,6 +1,7 @@
 """Compile the accepted turns of a resident interview into a local Markdown wiki."""
 
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -16,7 +17,9 @@ Return one JSON object with these keys:
   useful for understanding the resident. Each entry has text and sources, an array of turn IDs.
 - topics: up to eight distinct topics that the interview supports. Each topic has id (short
   kebab-case), title, description (one short line for the index), entries (one to five objects
-  with text and sources), and related (an array of other relevant topic IDs, or empty).
+  with text, sources and kind), and related (an array of other relevant topic IDs, or empty).
+  Use kind "experience" for a specific past event and "self-knowledge" for a general
+  self-description, preference, habit, value or relationship.
 
 Use plain text, one line per field. Keep each entry concise and specific, under 320 characters,
 and cite the exact turn IDs provided. Consolidate related facts across turns. Add links between
@@ -25,6 +28,7 @@ related topics when they would help a reader navigate. Use empty arrays for unsu
 SCHEMA = '''# Interview wiki schema
 
 - `raw/interview.md` is the source. It contains the accepted questions and answers in interview order.
+- `persona.json` stores the overview and topic notes on the host for reuse during compilation.
 - `wiki/index.md` lists the pages. `wiki/overview.md` describes durable aspects of the resident.
 - `wiki/topics/` contains focused notes with links to related pages.
 - Every biographical entry links to at least one accepted turn in the raw interview.
@@ -39,9 +43,10 @@ def valid_wiki(value, turns):
     def line(text, limit):
         return isinstance(text, str) and bool(text.strip()) and len(text) <= limit and len(text.splitlines()) == 1
 
-    def valid_entries(entries, minimum):
+    def valid_entries(entries, minimum, *, classify=False):
         return isinstance(entries, list) and minimum <= len(entries) <= 5 and all(
             isinstance(entry, dict) and line(entry.get('text'), 320)
+            and (not classify or entry.get('kind') in ('experience', 'self-knowledge'))
             and isinstance(entry.get('sources'), list) and bool(entry['sources'])
             and all(isinstance(source, str) and source in turns for source in entry['sources'])
             for entry in entries
@@ -53,7 +58,7 @@ def valid_wiki(value, turns):
     if not all(isinstance(topic, dict) and line(topic.get('id'), 48)
                and re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', topic['id'])
                and line(topic.get('title'), 80) and line(topic.get('description'), 220)
-               and valid_entries(topic.get('entries'), 1) and isinstance(topic.get('related'), list)
+               and valid_entries(topic.get('entries'), 1, classify=True) and isinstance(topic.get('related'), list)
                for topic in topics):
         return False
     topic_ids = {topic['id'] for topic in topics}
@@ -107,7 +112,7 @@ def stage_wiki(root, resident, turns, raw, content, model):
                                     f'Compiler model `{model}`.'])
 
 
-def publish_wiki(destination, resident, transcript, generate, model):
+def publish_wiki(destination, resident, transcript, generate, model, profile_hash):
     turns = {f'q{number:03d}': {key: turn[key] for key in ('question', 'answer')}
              for number, turn in enumerate(transcript, 1)}
     raw = [f'# Interview with {wiki_text(resident)}', '']
@@ -119,7 +124,7 @@ def publish_wiki(destination, resident, transcript, generate, model):
 
     def check_existing():
         existing = (destination / 'raw' / 'interview.md').read_bytes()
-        if existing != raw.encode('utf-8') or not (destination / 'wiki' / 'index.md').is_file():
+        if existing != raw.encode('utf-8') or not (destination / 'persona.json').is_file():
             raise ValueError('The existing wiki does not match the accepted interview.')
 
     if destination.exists():
@@ -130,6 +135,10 @@ def publish_wiki(destination, resident, transcript, generate, model):
     with TemporaryDirectory(prefix='.wiki-', dir=destination.parent) as staging:
         root = Path(staging) / 'staged'
         root.mkdir()
+        persona = {'id': destination.stem, 'profile_sha256': profile_hash,
+                   'overview': content['overview'], 'topics': content['topics']}
+        (root / 'persona.json').write_text(json.dumps(persona, ensure_ascii=False, indent=2) + '\n',
+                                           encoding='utf-8')
         stage_wiki(root, resident, turns, raw, content, model)
         try:
             root.rename(destination)

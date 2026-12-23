@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Extract the ordered interview guide from Table 7 of Park et al., arXiv:2411.10109v1."""
 
 import argparse
@@ -34,7 +33,7 @@ def extract(pdf):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog='python -m emuvista.persona.extract_park_guide', description=__doc__)
     parser.add_argument('pdf', type=Path)
     parser.add_argument('output', type=Path)
     args = parser.parse_args()

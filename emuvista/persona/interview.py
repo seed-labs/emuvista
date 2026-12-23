@@ -1,7 +1,5 @@
-#!/usr/bin/env python3
 """Generate Park-style interviews and wikis for residents of a simulated world."""
 
-import argparse
 import hashlib
 import json
 import os
@@ -13,11 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID
 
-from dotenv import dotenv_values
-
-from interview_wiki import publish_wiki
-
-HERE = Path(__file__).resolve().parent
+from .wiki import publish_wiki
 
 
 GUIDE = (
@@ -67,7 +61,8 @@ class InterviewError(Exception):
 
 
 def model_settings(path, prefix='LLM_'):
-    values = dotenv_values(path, interpolate=False) if path.is_file() else {}
+    from dotenv import dotenv_values
+    values = dotenv_values(path, interpolate=False)
     return {'LLM_' + name: os.environ.get(prefix + name, values.get('LLM_' + name))
             for name in ('MODEL', 'API_KEY', 'BASE_URL')}
 
@@ -76,7 +71,7 @@ def completion_client(config):
     model = config.get('LLM_MODEL')
     api_key = config.get('LLM_API_KEY')
     if not model or not api_key:
-        raise InterviewError('Set LLM_MODEL and LLM_API_KEY in the environment or the selected .env file.')
+        raise InterviewError('Set LLM_MODEL and LLM_API_KEY in the selected .env file.')
     base_url = config.get('LLM_BASE_URL') or 'https://api.openai.com/v1'
     url = base_url.rstrip('/') + '/chat/completions'
 
@@ -242,46 +237,46 @@ def save_record(path, record):
             temporary.unlink(missing_ok=True)
 
 
-def read_people(path):
+def read_personas(path):
     value = json.loads(path.read_text(encoding='utf-8'))
-    people = value.get('people') if isinstance(value, dict) else None
-    if not isinstance(people, list) or not people:
-        raise InterviewError(f'Expected a nonempty people list in {path}.')
+    personas = value.get('personas') if isinstance(value, dict) else None
+    if not isinstance(personas, list) or not personas:
+        raise InterviewError(f'Expected a nonempty personas list in {path}.')
     residents = {}
-    for person in people:
-        if not isinstance(person, dict) or not all(
-            isinstance(person.get(key), str) and person[key].strip() for key in ('id', 'name')
+    for persona in personas:
+        if not isinstance(persona, dict) or not all(
+            isinstance(persona.get(key), str) and persona[key].strip() for key in ('id', 'name')
         ):
             raise InterviewError(f'Each resident in {path} needs an id and name.')
         try:
-            person_id = str(UUID(person['id']))
+            person_id = str(UUID(persona['id']))
         except ValueError as error:
-            raise InterviewError(f'Resident ID must be a UUID: {person["id"]}') from error
+            raise InterviewError(f'Resident ID must be a UUID: {persona["id"]}') from error
         if person_id in residents:
             raise InterviewError(f'Duplicate resident ID in {path}: {person_id}')
-        residents[person_id] = person
+        residents[person_id] = persona
     return residents
 
 
-def select_seeds(args, people):
-    if args.seed_manifest is not None:
-        manifest = json.loads(args.seed_manifest.read_text(encoding='utf-8'))
+def select_seeds(personas, seed_manifest, resident=None, seed=None):
+    if seed_manifest is not None:
+        manifest = json.loads(seed_manifest.read_text(encoding='utf-8'))
         if not isinstance(manifest, dict) or not manifest:
             raise InterviewError('The seed manifest must map resident UUIDs to story files.')
         seeds = {}
         for person_id, path in manifest.items():
-            if person_id not in people or not isinstance(path, str) or not path.strip():
+            if person_id not in personas or not isinstance(path, str) or not path.strip():
                 raise InterviewError(f'Expected a known resident UUID and a story path: {person_id}')
-            seeds[person_id] = args.seed_manifest.parent / path
+            seeds[person_id] = seed_manifest.parent / path
         return seeds
 
-    name = args.resident.casefold()
-    if name in people:
-        return {name: args.seed}
-    matches = [person_id for person_id, person in people.items() if person['name'].casefold() == name]
+    name = resident.casefold()
+    if name in personas:
+        return {name: seed}
+    matches = [person_id for person_id, persona in personas.items() if persona['name'].casefold() == name]
     if len(matches) != 1:
-        raise InterviewError(f'Resident name must match exactly one person in {args.people_file}. Use a UUID for duplicate names.')
-    return {matches[0]: args.seed}
+        raise InterviewError('Resident name must match exactly one resident in the roster. Use a UUID for duplicate names.')
+    return {matches[0]: seed}
 
 
 def read_checkpoint(path, expected, status):
@@ -294,40 +289,48 @@ def read_checkpoint(path, expected, status):
     return saved['transcript']
 
 
-def generate_interview(args, person_id, person, seed_path, seed, guide, models, complete, review_complete):
-    target = args.output_dir / f'{person_id}.json'
+def profile_hash(persona):
+    return hashlib.sha256(json.dumps(interview_profile(persona), sort_keys=True).encode()).hexdigest()
+
+
+def interview_profile(persona):
+    return {field: persona[field] for field in ('name', 'background', 'interests', 'relationships')
+            if field in persona}
+
+
+def generate_interview(output_dir, person_id, persona, seed_path, seed, guide, models, complete,
+                       review_complete, max_followups, resume):
+    target = output_dir / f'{person_id}.json'
     partial = target.with_suffix('.partial.json')
     wiki = target.with_suffix('.wiki')
-    profile = {field: person[field] for field in ('name', 'background', 'interests', 'relationships')
-               if field in person}
     record = {'person_id': person_id, 'status': 'incomplete', 'method': 'park_style_synthetic',
-              'profile_sha256': hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest(),
+              'profile_sha256': profile_hash(persona),
               'seed': {'file': seed_path.name, 'sha256': hashlib.sha256(seed.encode('utf-8')).hexdigest()},
               'guide': {'source': guide.get('source'), 'preset_count': len(guide['questions']),
                         'paper_reported_question_count': guide.get('paper_reported_question_count'),
                         'sha256': hashlib.sha256(json.dumps(guide, sort_keys=True).encode()).hexdigest()},
               'models': models,
-              'max_followups': args.max_followups,
+              'max_followups': max_followups,
               'transcript': []}
     if target.exists():
-        if not args.resume:
+        if not resume:
             raise InterviewError(f'A completed interview already exists at {target}.')
         read_checkpoint(target, record, 'complete')
-        if not ((wiki / 'wiki' / 'index.md').is_file() and (wiki / 'raw' / 'interview.md').is_file()):
-            raise InterviewError(f'Expected the completed interview wiki at {wiki}.')
-        print(f'{person["name"]}: using existing interview at {target}', flush=True)
+        if not (wiki / 'persona.json').is_file():
+            raise InterviewError(f'No structured interview in {wiki}. Generate into a new directory.')
+        print(f'{persona["name"]}: using existing interview at {target}', flush=True)
         return
     if partial.exists():
-        if not args.resume:
+        if not resume:
             raise InterviewError(f'Partial record exists. Use --resume or choose another output directory: {partial}')
         record['transcript'] = read_checkpoint(partial, record, 'incomplete')
-        print(f'{person["name"]}: resuming from {partial}', flush=True)
+        print(f'{persona["name"]}: resuming from {partial}', flush=True)
     else:
-        print(f'{person["name"]}: starting interview', flush=True)
+        print(f'{persona["name"]}: starting interview', flush=True)
 
     try:
-        for turn in generate_turns(complete, review_complete, profile, seed, guide['questions'],
-                                   args.max_followups, record['transcript']):
+        for turn in generate_turns(complete, review_complete, interview_profile(persona), seed, guide['questions'],
+                                   max_followups, record['transcript']):
             record['transcript'].append(turn)
             save_record(partial, record)
             if turn['kind'] == 'preset':
@@ -340,7 +343,8 @@ def generate_interview(args, person_id, person, seed_path, seed, guide, models, 
         def compile_content(prompt, data, valid):
             return ask_json(complete, prompt, data, valid, 'Wiki compiler')
 
-        publish_wiki(wiki, person['name'], record['transcript'], compile_content, models['respondent'])
+        publish_wiki(wiki, persona['name'], record['transcript'], compile_content, models['respondent'],
+                     record['profile_sha256'])
         record['status'] = 'complete'
         save_record(target, record)
         partial.unlink(missing_ok=True)
@@ -350,50 +354,25 @@ def generate_interview(args, person_id, person, seed_path, seed, guide, models, 
     print(f'Wiki: {wiki / "wiki" / "index.md"}', file=sys.stderr)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--people-file', type=Path, required=True, help='Resident profiles for this world')
-    parser.add_argument('--resident', help='Name or UUID of one resident')
-    seeds = parser.add_mutually_exclusive_group(required=True)
-    seeds.add_argument('--seed', type=Path, help='One seed story as text or JSON')
-    seeds.add_argument('--seed-manifest', type=Path, help='JSON mapping resident UUIDs to seed paths')
-    parser.add_argument('--output-dir', type=Path, default=Path('.runtime/interviews'))
-    parser.add_argument('--env-file', type=Path, default=Path('.env'))
-    review_options = parser.add_mutually_exclusive_group()
-    review_options.add_argument('--review-env-file', type=Path, help='Separate .env with the reviewer model settings')
-    review_options.add_argument('--same-model', action='store_true',
-                                help='Use the respondent model in a separate call for review')
-    parser.add_argument('--guide', type=Path, help='Ordered interview guide JSON')
-    parser.add_argument('--resume', action='store_true', help='Reuse matching completed interviews and continue partial ones')
-    parser.add_argument('--max-followups', type=int, choices=range(3), default=2)
-    args = parser.parse_args()
-    if (args.seed is None) != (args.resident is None):
-        parser.error('Use --resident together with --seed, or use --seed-manifest for a batch.')
-
-    try:
-        people = read_people(args.people_file)
-        selected = select_seeds(args, people)
-        stories = {person_id: read_seed(path) for person_id, path in selected.items()}
-        guide = read_guide(args.guide)
-        config = model_settings(args.env_file)
-        complete = completion_client(config)
-        review_config = config
-        if args.review_env_file is not None:
-            if not args.review_env_file.is_file():
-                raise InterviewError('Reviewer environment file was not found.')
-            review_config = model_settings(args.review_env_file, 'REVIEW_LLM_')
-            if review_config.get('LLM_MODEL') == config.get('LLM_MODEL'):
-                raise InterviewError('Use --same-model to review with the respondent model.')
-        elif args.guide is not None and not args.same_model:
-            raise InterviewError('Use --review-env-file for a different reviewer model or --same-model to reuse the respondent model.')
-        review_complete = completion_client(review_config)
-        models = {'respondent': config['LLM_MODEL'], 'reviewer': review_config['LLM_MODEL']}
-        for person_id, path in selected.items():
-            generate_interview(args, person_id, people[person_id], path, stories[person_id], guide,
-                               models, complete, review_complete)
-    except (OSError, ValueError, InterviewError) as error:
-        parser.exit(1, f'{error}\n')
-
-
-if __name__ == '__main__':
-    main()
+def generate_interviews(personas, output_dir, *, seed_manifest=None, resident=None, seed=None,
+                        config, guide=None, max_followups=0, resume=False,
+                        review_env_file=None, same_model=False):
+    """Interview the selected residents once, retaining accepted answers across retries."""
+    selected = select_seeds(personas, seed_manifest, resident, seed)
+    stories = {person_id: read_seed(path) for person_id, path in selected.items()}
+    questions = read_guide(guide)
+    complete = completion_client(config)
+    review_config = config
+    if review_env_file is not None:
+        if not review_env_file.is_file():
+            raise InterviewError('Reviewer environment file was not found.')
+        review_config = model_settings(review_env_file, 'REVIEW_LLM_')
+        if review_config.get('LLM_MODEL') == config.get('LLM_MODEL'):
+            raise InterviewError('Use --same-model to review with the respondent model.')
+    elif guide is not None and not same_model:
+        raise InterviewError('Use --review-env-file for a different reviewer model or --same-model to reuse the respondent model.')
+    review_complete = completion_client(review_config)
+    models = {'respondent': config['LLM_MODEL'], 'reviewer': review_config['LLM_MODEL']}
+    for person_id, path in selected.items():
+        generate_interview(output_dir, person_id, personas[person_id], path, stories[person_id], questions,
+                           models, complete, review_complete, max_followups, resume)

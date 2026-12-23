@@ -1,8 +1,8 @@
 # Resident soul generation with Park-style interviews
 
 Generate a synthetic life interview and a source-linked Markdown Wiki for each
-resident. The workflow takes a world's resident profiles and a seed story per
-resident. It runs outside the simulation and needs only Python 3.10+ and an
+resident. The generator takes a world's resident profiles and a seed story per
+resident. It runs outside the simulation and uses Python 3.10+, `python-dotenv` and an
 OpenAI-compatible Chat Completions endpoint. Each world decides how its agents
 use the resulting records.
 
@@ -25,16 +25,16 @@ Use a base URL reachable from the machine running Python. The generator appends
 
 ## Prepare resident profiles and stories
 
-Point `--people-file` at the world's JSON profile file. It contains a `people`
+Point `--personas-file` at the world's JSON profile file. It contains a `personas`
 array. Each entry needs a stable UUID and a name. `background`, `interests` and
 `relationships` are optional and go to the model with the name. The UUID is
 used in output filenames. Account details stay out of the model requests.
 
-Example `people.json` for a new world:
+Example `personas.json` for a new world:
 
 ```json
 {
-  "people": [
+  "personas": [
     {
       "id": "2f8185b4-e364-4816-b0be-59a3e532cb55",
       "name": "Morgan",
@@ -59,12 +59,12 @@ following as `seeds.json` next to `stories/morgan.txt`:
 ## Run a short interview
 
 The built-in guide has six questions. Each can trigger up to two follow-ups.
-This command assumes your `people.json` and story directory are in the repository
+This command assumes your `personas.json` and story directory are in the repository
 root. Adjust the paths for your world.
 
 ```sh
-python3 workflows/park-style-interviews/generate_interview.py \
-  --people-file people.json --resident Morgan --seed stories/morgan.txt \
+python3 -m emuvista.persona \
+  --personas-file personas.json --resident Morgan --seed stories/morgan.txt \
   --same-model --output-dir .runtime/morgan-trial
 ```
 
@@ -78,11 +78,11 @@ for later runs.
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install 'pdfplumber==0.11.11'
+python -m pip install python-dotenv 'pdfplumber==0.11.11'
 mkdir -p .runtime/park-guide
 curl -fsSL --retry 3 --max-time 60 'https://arxiv.org/pdf/2411.10109v1' \
   -o .runtime/park-guide/park-v1.pdf
-python workflows/park-style-interviews/extract_park_guide.py \
+python -m emuvista.persona.extract_park_guide \
   .runtime/park-guide/park-v1.pdf .runtime/park-guide/guide.json
 ```
 
@@ -91,8 +91,8 @@ the published prompts. A clean run takes at least 219 model requests per residen
 including Wiki compilation.
 
 ```sh
-python workflows/park-style-interviews/generate_interview.py \
-  --people-file people.json --seed-manifest seeds.json \
+python -m emuvista.persona \
+  --personas-file personas.json --seed-manifest seeds.json \
   --guide .runtime/park-guide/guide.json --max-followups 0 --same-model \
   --output-dir .runtime/my-world-interviews --resume
 ```
@@ -111,15 +111,17 @@ what is known. Rejections are sent back for revision before the next question.
 
 ## Use the outputs
 
-Each successful interview produces `<resident-uuid>.json` with accepted turns,
-review outcomes and provenance. Its companion `<resident-uuid>.wiki/` contains
-`raw/interview.md` and `wiki/index.md`. The model compiles the Wiki from the
-completed transcript and links each entry to its source turns.
+The CLI and E99 use the same [interview generator](interview.py).
+Each successful interview produces the following files.
 
-Use the resident UUID to associate these outputs with your world. The JSON and
-Wiki directory use that same identifier.
+| File | Contents |
+| --- | --- |
+| `<UUID>.json` | Accepted turns, reviews and provenance. |
+| `<UUID>.wiki/persona.json` | Profile fingerprint, short overview and topic entries with source question IDs. The compiler labels specific events as `experience` and general self-descriptions as `self-knowledge`. |
+| `<UUID>.wiki/wiki/index.md` | Overview and topic links for browsing. |
+| `<UUID>.wiki/raw/interview.md` | Original accepted questions and answers. |
 
 [E99](../../experiments/E99_virtual_world_with_agents/README.md#generated-personas)
-accepts `--personas path/to/interviews` when compiling its world. It copies each
-resident's Markdown Wiki and original interview into their Agent container. The
-Agent can follow the original links with `persona.read` as needed.
+accepts `--personas path/to/interviews`. Each resident gets their own archive.
+DSH includes the overview in the system prompt. The resident can read the Wiki
+and original answers as needed. AgentSoul learns from events during the simulation.
