@@ -9,15 +9,13 @@ import time
 import types
 import uuid
 from .clock import ClockClient
-from .outcome import ToolOutcomeError
 
 
 class AgentContext:
     def __init__(self, config):
-        self.identity = config['identity']
         self.config = config
         self.persona = config['persona']
-        self.id = self.persona['id']
+        self.identity = self.id = self.persona['id']
         self.name = self.persona.get('name', self.id)
         self.background = self.persona.get('background', '')
         self.accounts = self.persona.setdefault('accounts', {})
@@ -29,7 +27,7 @@ class AgentContext:
         self.tools = ToolRegistry(self)
 
     @classmethod
-    def load(cls, path='/etc/emuvista-agent/config.json'):
+    def load(cls, path=Path.home() / 'emuvista/config.json'):
         return cls(json.loads(Path(path).read_text()))
 
     def emit(self, event, **fields):
@@ -70,7 +68,7 @@ class ToolRegistry:
         try:
             result = self._invoke(name, arguments)
         except Exception as error:
-            result = error.result if isinstance(error, ToolOutcomeError) else {'error': str(error)}
+            result = getattr(error, 'result', {'error': str(error)})
             denied = isinstance(error, PermissionError) or result.get('outcome') == 'rejected'
             self.context.emit('tool_call', **call, status='denied' if denied else 'error',
                               duration_ms=round((time.monotonic() - started) * 1000),

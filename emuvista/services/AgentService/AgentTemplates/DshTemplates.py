@@ -15,16 +15,15 @@ DSH_RESIDENT_INSTRUCTIONS = (
 DshAgentFileTemplates: Dict[str, str] = {}
 
 DshAgentFileTemplates['main.mjs'] = r'''import { receiver } from '../packages/notifications.mjs';
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { createInterface } from 'node:readline';
 import { addAbortListener } from 'node:events';
-import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const config = JSON.parse(readFileSync('/etc/emuvista-agent/config.json', 'utf8'));
+export const root = join(import.meta.dirname, '..');
+export const config = JSON.parse(readFileSync(join(root, 'config.json'), 'utf8'));
 const runId = process.env.EMUVISTA_RUN_ID ?? randomUUID();
 
 // Start the SDK, restore the resident's session, and connect its device notifications.
@@ -33,21 +32,22 @@ async function main() {
     const stop = new AbortController();
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => stop.abort());
 
+    const provider = process.env.LLM_PROVIDER || (process.env.LLM_BASE_URL ? 'emuvista' : 'openai');
+    const model = process.env.LLM_MODEL || (provider === 'deepseek-official' ? 'deepseek-v4-flash' : '');
+    if (!model) throw new Error('Set LLM_MODEL in .env');
+    if (provider === 'emuvista' && !process.env.LLM_BASE_URL) throw new Error('Set LLM_BASE_URL in .env');
+
     await using harness = new DeepSeekHarness({
         profile: 'sdk',
         patches: [fileURLToPath(new URL('./dsh.yml', import.meta.url))],
         cwd: process.env.HOME,
         dshHome: config.framework.state_directory,
-        env: {...process.env, EMUVISTA_RUN_ID: runId},
-        provider: ${llm_provider},
-        model: ${llm_model},
+        env: {...process.env, EMUVISTA_RUN_ID: runId, LLM_PROVIDER: provider, LLM_MODEL: model,
+            NODE_CALLS_PYTHON_IGNORE_SIGINT: '1'},
+        provider, model,
     });
     using shutdown = addAbortListener(stop.signal, () => void harness.close().catch(() => {}));
     const sessionId = config.framework.session_id;
-    // A restored reminder can arrive during start(), before resumeSession returns.
-    const reminders = harness.client.subscribe(event => event.params?.sessionId === sessionId
-        && event.method === 'session.event' && event.params.event.type === 'agent/inbox/spliced');
-    let sources, soul;
     try {
         emit('run_started', {framework: 'dsh'});
         await harness.start();
@@ -58,96 +58,17 @@ async function main() {
                 await session.setWorkingDirectory(process.env.HOME);
             }
         } catch (error) {
-            if (error.name !== 'JsonRpcResponseError' || error.message !== `session "$${sessionId}" not found`) {
+            if (error.name !== 'JsonRpcResponseError' || error.message !== `session "${sessionId}" not found`) {
                 throw error;
             }
             resuming = false;
         }
         emit('resident_started', {mode: 'event-driven', memory: 'dsh-jsonl', resuming});
-        const session = harness.session(sessionId);
-        soul = spawn(join(config.root, 'venv/bin/python'), ['-u', join(config.root, 'resident.py')],
-            {stdio: ['pipe', 'pipe', 'inherit']});
-        soul.on('error', () => emit('soul_error', {error: 'Could not start AgentSoul'}));
-        soul.stdin.on('error', () => soul.kill());
-        using terminate = addAbortListener(stop.signal, () => soul.kill());
-
-        // Coalesce events that arrive during a decision or an action. Never overlap two activities.
-        const inbox = join(config.framework.state_directory, '..', 'inbox.json');
-        const pending = existsSync(inbox) ? JSON.parse(readFileSync(inbox, 'utf8')) : [];
-        function saveInbox() {
-            writeFileSync(inbox + '.tmp', JSON.stringify(pending), {mode: 0o600});
-            renameSync(inbox + '.tmp', inbox);
-        }
-        let batch = 0;
-        function observe() {
-            if (batch || !pending.length || stop.signal.aborted) return;
-            batch = pending.length;
-            soul.stdin.write(JSON.stringify({events: pending}) + '\n');
-        }
-        async function notify({source, type, text, event_id, person}) {
-            stop.signal.throwIfAborted();
-            if (![source, type, text].every(value => typeof value === 'string' && value.trim())) {
-                throw new TypeError('A notification requires source, type and text');
-            }
-            const item = {source, type, text: redact(text.replace(/\s+/g, ' ')).slice(0, 640),
-                event_id: redact(String(event_id ?? randomUUID())), person: redact(person?.trim())};
-            pending.push(item);
-            // The app can advance its own cursor as soon as the device has accepted the message.
-            saveInbox();
-            emit(source === 'schedule' ? 'reminder_received' : 'device_notification', item);
-            observe();
-            return item.event_id;
-        }
-        async function receiveReminders() {
-            for await (const event of reminders) {
-                for (const message of event.params.event.data.inserted ?? []) {
-                    if (message.source?.kind === 'schedule') {
-                        await notify({source: 'schedule', type: 'due', event_id: message.id,
-                            text: textContent(message)});
-                    }
-                }
-            }
-        }
-        async function runDecisions() {
-            let cycle = 0;
-            const backoff = [5000, 15000, 60000];
-            let failures = 0;
-            for await (const line of createInterface({input: soul.stdout})) {
-                const {event, action, retry, ...fields} = JSON.parse(line);
-                if (event) {
-                    emit(event, fields);
-                    continue;
-                }
-                // Only retry an observation. Once an intention is committed, never replay it.
-                if (retry) {
-                    if (failures < backoff.length) {
-                        await delay(backoff[failures++], undefined, {signal: stop.signal});
-                    } else if (pending.length === batch) {
-                        failures = batch = 0;
-                        continue;
-                    }
-                } else {
-                    failures = 0;
-                    pending.splice(0, batch);
-                    saveInbox();
-                }
-                if (action) {
-                    const feedback = await execute(session, action, ++cycle);
-                    soul.stdin.write(JSON.stringify(feedback) + '\n');
-                    emit('resting', {cycle, reason: 'Waiting for the next observation'});
-                }
-                batch = 0;
-                observe();
-            }
-        }
-
-        await notify({source: 'device', type: 'started', text: resuming
-            ? 'Your device restarted. Previous activities may already be complete.'
-            : 'Your device has finished starting up.'});
-        sources = Promise.all(Object.entries(config.framework.notifications).map(([source, entrypoint]) =>
-            listen(source, entrypoint, notify, stop.signal)));
-        await Promise.race([runDecisions(), receiveReminders()]);
-        if (!stop.signal.aborted) throw new Error('AgentSoul or the DSH event stream stopped');
+        // session.run creates the main agent. The SDK remains open for native wakeups.
+        const lifetime = harness.client.subscribe(() => false);
+        await harness.session(sessionId).run(resuming ? 'Your device restarted. Check past outcomes before acting.'
+            : 'Your device is ready. Decide how to spend your time.');
+        await lifetime.next();
     } catch (error) {
         if (!stop.signal.aborted) {
             emit('run_failed', {status: 'failed', error: error.message});
@@ -155,64 +76,61 @@ async function main() {
         }
     } finally {
         stop.abort();
-        soul?.kill();
-        reminders.close();
-        await sources;
         if (!process.exitCode) emit('run_finished', {status: 'complete'});
     }
 }
 
-function textContent(message) {
+export function textContent(message) {
     return message.content.filter(block => block.type === 'text').map(block => block.text).join('');
 }
 
-// Session.run waits for this input's receipt and the following idle boundary.
-async function execute(session, action, cycle) {
-    emit('waking', {cycle, observation_id: action.observation_id});
-    const receipts = [];
-    try {
-        const result = await session.run([{type: 'text', text: action.objective}]);
-        const names = new Map();
-        for (const {type, data} of result.events) {
-            if (type === 'tool/call') names.set(data.callId, data.name);
-            if (type === 'tool/result') {
-                const name = names.get(data.message.toolCallId);
-                if (name?.startsWith('schedule_')) {
-                    receipts.push({tool: name, result: {failed: data.message.isError,
-                        text: redact(textContent(data.message)).slice(0, 800)}});
-                }
-            }
-            if (type === 'turn/end' && data.reason.kind === 'error') throw new Error(data.reason.error.message);
-        }
-        emit('moment_completed', {cycle, message: result.finalResponse});
-        return {outcome: 'Activity ended. Only receipts confirm changes.', receipts};
-    } catch (error) {
-        emit('moment_failed', {cycle, error: error.message});
-        return {outcome: 'Execution interrupted. Verify the outcome before retrying.', receipts};
-    }
+// Use the same message constructor as Schedule, from the installed SDK's dependency tree.
+const sdk = createRequire(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-sdk-client'));
+const {createUserMessage} = await import(pathToFileURL(sdk.resolve('@deepseek-ai/dsh-llm')).href);
+export function deliver(agent, text, source) {
+    agent.followup(createUserMessage({content: [{type: 'text', text}], source}));
 }
 
-// Configure the DSH child before its SDK starts accepting inputs.
-export const inject = ['tools', 'permissionPresets', 'shellEnv'];
+export const inject = ['tools', 'permissionPresets'];
 
 export function apply(ctx) {
-    ctx.shellEnv.register({
-        name: 'emuvista-observation',
-        variables: {DSH_EMUVISTA_RUN_ID: {description: 'Current EmuVista observation run.'}},
-        resolve: () => ({DSH_EMUVISTA_RUN_ID: runId}),
-    });
-    // Native timers keep their schedule. Only AgentSoul may turn a reminder into an action.
-    ctx.on('agent/pre-step', async ({messages}, next) => {
-        const ordinary = message => message.source?.kind !== 'schedule';
-        if (messages.length && !messages.some(ordinary)) return {kind: 'reject'};
-        const step = await next();
-        return step.kind === 'enter' ? {...step, messages: step.messages.filter(ordinary)} : step;
-    });
+    let resident, stop, response = '';
     ctx.on('agent/created', ({agent}) => {
-        // Resumed sessions may still carry the old workspace-write preset.
+        if (agent.session.id !== config.framework.session_id) return;
+        resident = agent;
         ctx.permissionPresets.set(agent.session, 'danger-full-access');
         agent.ctx.tools.restrict({allow: ['skill', 'bash', 'schedule_create', 'schedule_list',
             'schedule_view', 'schedule_edit']});
+        stop = new AbortController();
+        async function notify({source, type, text, event_id, person}) {
+            stop.signal.throwIfAborted();
+            const eventId = String(event_id ?? randomUUID());
+            const origin = {kind: 'emuvista-app', app: source, eventId};
+            if (person) origin.person = person;
+            deliver(agent, '[' + source + '] ' + text, origin);
+            emit('device_notification', {source, type, text, event_id: eventId});
+            return eventId;
+        }
+        for (const [source, entrypoint] of Object.entries(config.framework.notifications)) {
+            void listen(source, entrypoint, notify, stop.signal);
+        }
+    });
+    ctx.on('agent/disposed', ({agent}) => { if (agent === resident) stop.abort(); });
+    ctx.on('dispose', () => stop?.abort());
+
+    ctx.on('session/event', (session, {type, data, surfaceOp}) => {
+        if (session !== resident?.session) return;
+        const cycle = data.turn;
+        if (type === 'turn/start') {
+            response = '';
+            emit('waking', {cycle});
+        }
+        if (type === 'assistant/message' && surfaceOp === 'append') response = textContent(data.message);
+        if (type === 'turn/end') {
+            if (data.reason.kind === 'error') emit('moment_failed', {cycle, error: data.reason.error.message});
+            else emit('moment_completed', {cycle, message: response});
+            emit('resting', {cycle, reason: 'Waiting for the next observation'});
+        }
     });
 }
 
@@ -221,13 +139,13 @@ async function listen(source, entrypoint, notify, signal) {
         if (!signal.aborted) emit('notification_failed', {source, error: error.message});
     };
     try {
-        const location = pathToFileURL(join(config.root, 'packages', source, entrypoint));
+        const location = pathToFileURL(join(root, 'packages', source, entrypoint));
         const {listen} = await import(location.href);
         const account = config.persona.accounts?.[source];
         if (!account) return;
         const directory = join(config.framework.state_directory, '..');
         await listen({...receiver({source, directory, notify, reportError, signal}),
-            directory, identity: config.identity, account, email: account.email ?? config.persona.email, clock: config.clock,
+            directory, identity: config.persona.id, account, clock: config.clock,
             providers: config.tool_config[source]});
     } catch (error) {
         reportError(error);
@@ -235,33 +153,196 @@ async function listen(source, entrypoint, notify, signal) {
 }
 
 export function emit(event, fields = {}) {
-    const details = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, redact(value)]));
-    const observation = {...details, agent: config.identity, event, run_id: runId,
+    const observation = {...fields, agent: config.persona.id, event, run_id: runId,
         timestamp: new Date().toISOString()};
     appendFileSync(config.framework.log_path, JSON.stringify(observation) + '\n');
 }
 
-function secretValues(value) {
-    if (!value || typeof value !== 'object') return [];
-    return Object.entries(value).flatMap(([key, item]) => {
-        if (/password|secret|token|api.?key/i.test(key) && typeof item === 'string') return [item];
-        return secretValues(item);
-    });
-}
-
-const secrets = [process.env.LLM_API_KEY, ...secretValues(config.persona),
-    ...secretValues(config.tool_config)].filter(Boolean).sort((a, b) => b.length - a.length);
-
-function redact(value) {
-    if (typeof value !== 'string') return value;
-    for (const secret of secrets) value = value.replaceAll(secret, '[redacted]');
-    return value.replace(/\b(Bearer|Basic)\s+\S+/gi, '$$1 [redacted]')
-        .replace(/((?:\b(?:verification|security|login|one[- ]time)\s+code|\botp|\bpasscode|验证码|动态码)\s*(?:is\s*|为\s*)?[:：]?\s*)([a-z0-9]{4,12})\b/gi,
-            '$$1[redacted]');
-}
-
 // The SDK profile imports the plugin hooks from this file without restarting the process.
 if (import.meta.main) await main();
+'''
+
+DshAgentFileTemplates['agentsoul.mjs'] = r'''import py from 'node-calls-python';
+import { randomUUID } from 'node:crypto';
+import { globSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { Readable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
+import { config, deliver, emit, root, textContent } from './main.mjs';
+
+// Load the same virtual environment and .pth paths as the resident's Skills.
+const [packages] = globSync(root + '/venv/lib/python*/site-packages');
+await py.call(await py.import('site'), 'addsitedir', packages);
+const agentSoul = await py.import('emuvista.agentsoul');
+
+async function watchClock(agent, advance, signal) {
+    while (!signal.aborted) {
+        try {
+            const response = await fetch(config.clock + '/ticks', {signal});
+            if (!response.ok) throw new Error('Clock HTTP ' + response.status);
+            for await (const line of createInterface({input: Readable.fromWeb(response.body)})) {
+                const {time} = JSON.parse(line);
+                const {stimulus, needs} = await advance(time);
+                if (stimulus && !signal.aborted && agent.status === 'idle') {
+                    deliver(agent, stimulus, {kind: 'emuvista-need', needs});
+                    emit('soul_stimulus', {simulation_time: time, needs});
+                }
+            }
+        } catch (error) {
+            if (!signal.aborted) emit('notification_failed', {source: 'clock', error: error.message});
+        }
+        await delay(5000, undefined, {signal}).catch(() => {});
+    }
+}
+
+function notice(message) {
+    const {kind, app, person, eventId} = message.source;
+    if (kind !== 'schedule' && kind !== 'emuvista-app') return;
+    const source = app ?? 'schedule';
+    const text = textContent(message);
+    if (kind === 'schedule') emit('reminder_received', {text, source, event_id: message.id});
+    return {source, id: eventId ?? message.id, records: [
+        person ? {source, person, content: text} : {source, text},
+    ]};
+}
+
+// Forward the action name and original result, excluding shell commands and Skill instructions.
+function receipt(call, message) {
+    const action = {source: call.name, person: 'self', origin: 'previous_actions',
+        content: '尝试执行 ' + call.name};
+    let result = textContent(message);
+    if (call.name === 'bash') {
+        let command;
+        try { command = JSON.parse(call.arguments)?.command; }
+        catch { return; }
+        if (typeof command !== 'string') return;
+        const match = command.match(/scripts\/([\w-]+)\.py\s+([\w-]+)/);
+        if (!match) return;
+        call.name = match[1] + '.' + match[2];
+        action.source = match[1];
+        action.content = '尝试执行 ' + call.name;
+        try { result = JSON.parse(result); }
+        catch { /* Keep the output of non-JSON commands. */ }
+    }
+    return {source: 'tool', id: message.toolCallId, records: [action,
+        {tool: call.name, result: {failed: message.isError, output: result}}]};
+}
+
+export const inject = ['systemPrompt'];
+
+export async function apply(ctx) {
+    let soul, seen;
+    async function restore() {
+        soul = await py.create(agentSoul, 'create');
+        const progress = await py.call(soul, 'load', config.soul);
+        seen = progress.seen ?? [];
+    }
+    await restore();
+    let resident, stop, reference = '';
+    const calls = new Map();
+    const pending = [];
+    ctx.systemPrompt.context({
+        name: 'emuvista-cognition', order: 1000, required: true, interpolate: false,
+        text: ({session}) => session === resident?.session ? reference : '',
+    });
+
+    // Serialize clock ticks and steps, including the fresh clock read for each step.
+    let queue = Promise.resolve();
+    function run(operation) {
+        const result = queue.then(operation).catch(async error => {
+            // Discard partial observations and their uncommitted event IDs together.
+            await restore();
+            throw error instanceof Error ? error : new Error(errorName(error));
+        });
+        queue = result.catch(() => {});
+        return result;
+    }
+
+    function errorName(error) {
+        return String(error).trim().split('\n').at(-1).split(':')[0];
+    }
+
+    async function update(time, events) {
+        const records = [];
+        for (const event of events) {
+            if (seen.some(([source, id]) => source === event.source && id === event.id)) continue;
+            seen.push([event.source, event.id]);
+            records.push(...event.records);
+        }
+        seen = seen.slice(-512);
+        const observe = () => py.call(soul, 'update', time, records.length ? records : null);
+        let prompt, retried = false;
+        try {
+            prompt = await observe();
+        } catch (error) {
+            // An unfinished observation can only resume with the same time and input.
+            if (errorName(error) !== 'ValueError') throw error;
+            retried = true;
+            prompt = await observe();
+        }
+        await py.call(soul, 'save', config.soul, {seen});
+        return {time, prompt, records: records.length, retried};
+    }
+
+    ctx.on('agent/created', ({agent}) => {
+        if (agent.session.id !== config.framework.session_id) return;
+        resident = agent;
+        stop = new AbortController();
+        const advance = time => run(async () => {
+            const state = await py.call(soul, 'advance', time, agent.status === 'idle');
+            if (state.first || state.stimulus) await py.call(soul, 'save', config.soul, {seen});
+            return state;
+        });
+        void watchClock(agent, advance, stop.signal);
+    });
+    ctx.on('agent/disposed', ({agent}) => { if (agent === resident) stop.abort(); });
+    ctx.on('dispose', () => stop?.abort());
+
+    ctx.on('session/event', (session, {type, data, surfaceOp}) => {
+        if (session !== resident?.session) return;
+        if (type === 'tool/call' && data.name !== 'skill') calls.set(data.callId, data);
+        if (type === 'tool/result' && surfaceOp === 'append') {
+            const id = data.message.toolCallId;
+            const call = calls.get(id);
+            calls.delete(id);
+            if (call) {
+                const item = receipt({...call}, data.message);
+                if (item) pending.push(item);
+            }
+        }
+    });
+
+    // The runtime context provider is refreshed after pre-step, just before request admission.
+    ctx.on('agent/pre-step', async ({agent, messages, turn, step, signal}, next) => {
+        const decision = await next();
+        if (agent !== resident || decision.kind === 'reject') return decision;
+        signal.throwIfAborted();
+        const notices = messages.map(notice).filter(Boolean);
+        pending.push(...notices);
+        const events = pending.slice();
+        const meta = {observation_id: randomUUID(), turn, step,
+            sources: [...new Set(notices.map(item => item.source))],
+            feedback_count: events.filter(item => item.source === 'tool').length};
+        emit('soul_observing', meta);
+        reference = '';
+        try {
+            const {time, prompt, records, retried} = await run(async () => {
+                const response = await fetch(config.clock + '/time', {
+                    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+                });
+                if (!response.ok) throw new Error('Clock HTTP ' + response.status);
+                const {time} = await response.json();
+                return update(time, events);
+            });
+            pending.splice(0, events.length);
+            reference = prompt;
+            emit('soul_updated', {...meta, simulation_time: time, records, retried});
+        } catch (error) {
+            emit('soul_error', {...meta, error: error.message});
+        }
+        return decision;
+    });
+}
 '''
 
 DshAgentFileTemplates['dsh.yml'] = r'''# E99 configuration for the official SDK profile.
@@ -274,15 +355,30 @@ DshAgentFileTemplates['dsh.yml'] = r'''# E99 configuration for the official SDK 
 - id: time-context
   disabled: true
 
-- id: ${model_plugin}
+- id: llm-deepseek
+  disabled: !!js process.env.LLM_PROVIDER !== 'deepseek-official'
   config:
-${model_config}
+    apiKeyEnv: LLM_API_KEY
+    baseURL: !!js process.env.LLM_BASE_URL || undefined
 
 - id: agent-loop
   config:
     maxParallelToolCalls: 1
 
 - insert:
+    - id: emuvista-provider
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      disabled: !!js process.env.LLM_PROVIDER === 'deepseek-official'
+      config:
+        provider: !!js process.env.LLM_PROVIDER
+        apiKeyEnv: LLM_API_KEY
+        baseURL: !!js process.env.LLM_BASE_URL || undefined
+        api: !!js "process.env.LLM_PROVIDER === 'emuvista' ? 'openai-completions' : undefined"
+        models: !!js "process.env.LLM_PROVIDER === 'emuvista' ? [{id: process.env.LLM_MODEL}] : undefined"
+
     - id: emuvista-main
       name: ./main.mjs
+
+    - id: agentsoul
+      name: ./agentsoul.mjs
 '''

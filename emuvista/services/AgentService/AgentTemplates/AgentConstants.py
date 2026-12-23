@@ -1,32 +1,21 @@
 """Agent deployment paths and the pinned DSH system profile."""
 
-from pathlib import Path
-
 from seedemu.compiler import DockerImage, Platform
-from seedemu.core import BaseSystem, Option, OptionMode, OptionRegistry, SystemProfile
+from seedemu.core import BaseSystem, SystemProfile
 
-ROOT = '/opt/emuvista-agent'
-CONFIG = '/etc/emuvista-agent/config.json'
-DATA = '/var/lib/emuvista-agent/state'
-LOG = str(Path(DATA).with_name('agent.log'))
-
-
-class LLM_API_KEY(Option):
-    """The key supplied by the process starting the agent containers."""
-
-    value_type = str
-
-    @classmethod
-    def defaultMode(cls):
-        return OptionMode.RUN_TIME
-
-
-MODEL_API_KEY_OPTION = OptionRegistry().llm_api_key('${LLM_API_KEY:-}')
+HOME = '/home/node'
+ROOT = HOME + '/emuvista'
+CONFIG = ROOT + '/config.json'
+ENV_FILE = HOME + '/.env'
+DATA = ROOT + '/state'
+LOG = ROOT + '/agent.log'
 
 DSH_VERSION = '0.2.3-alpha.4'
 DSH_INSTALL_COMMAND = (
-    'npm install --global '
-    '--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,@google/genai,protobufjs '
+    f'cd {ROOT} && '
+    'echo "allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,@google/genai,protobufjs,node-calls-python" > .npmrc && '
+    'npm_package_config_node_gyp_nodedir=/usr/local npm install --save-exact '
+    'node-calls-python@1.13.0 '
     f'@deepseek-ai/dsh-sdk-client@{DSH_VERSION}'
 )
 DSH_PROFILE = SystemProfile('emuvista-dsh', subset=BaseSystem.DEFAULT)

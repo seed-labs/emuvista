@@ -9,6 +9,7 @@ import signal
 import threading
 from typing import TypedDict
 
+from dotenv import load_dotenv
 from langchain.agents import AgentState, create_agent
 from langchain.agents.middleware import ModelCallLimitMiddleware, SummarizationMiddleware, wrap_model_call
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -20,7 +21,7 @@ from langgraph.graph import END, START, StateGraph
 from resident import ObservationFailed, Resident
 from emuvista_agent.events import JsonEvents
 from emuvista_agent.persona import build_system_prompt, number
-from emuvista_agent.runtime import AgentContext, ToolOutcomeError
+from emuvista_agent.runtime import AgentContext
 
 
 class ConversationState(AgentState):
@@ -73,14 +74,8 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
                     return observation(context.tools.invoke(actual, arguments))
                 except ResidentStopped:
                     raise
-                except ToolOutcomeError as error:
-                    result = context.observer.clean(error.result) if context.observer else error.result
-                    return observation(result)
                 except Exception as error:
-                    value = str(error)
-                    if context.observer:
-                        value = context.observer.clean(value)
-                    return json.dumps({'error': value})
+                    return observation(getattr(error, 'result', {'error': str(error)}))
             return dispatch
 
         translated.append(StructuredTool.from_function(
@@ -111,7 +106,7 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
                                                   keep=('messages', min(20, summary_trigger // 2))))
     middleware.append(model_observation)
     conversation = create_agent(
-        model, tools=translated, system_prompt=build_system_prompt(context.persona, context.observer.clean),
+        model, tools=translated, system_prompt=build_system_prompt(context.persona),
         middleware=middleware, state_schema=ConversationState,
     )
 
@@ -207,8 +202,9 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
 
 
 def main():
+    load_dotenv(Path.home() / '.env', interpolate=False, override=True)
     context = AgentContext.load()
-    context.observer = JsonEvents(context.identity, context.config)
+    context.observer = JsonEvents(context.identity)
     context.emit('run_started', framework='langchain')
     stop = threading.Event()
     previous_signals = {}
