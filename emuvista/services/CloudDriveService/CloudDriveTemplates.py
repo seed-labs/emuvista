@@ -124,14 +124,15 @@ done
 cd /var/www/html/lib
 
 if ! php /var/www/html/occ status 2>/dev/null | grep -q 'installed: true'; then
+    # Keep a leading dash in a generated password from starting another occ option.
     php /var/www/html/occ maintenance:install \
-        --database pgsql \
-        --database-host {db_host_q} \
-        --database-name {db_name_q} \
-        --database-user {db_user_q} \
-        --database-pass {db_password_q} \
-        --admin-user {admin_user_q} \
-        --admin-pass {admin_password_q}
+        --database=pgsql \
+        --database-host={db_host_q} \
+        --database-name={db_name_q} \
+        --database-user={db_user_q} \
+        --database-pass={db_password_q} \
+        --admin-user={admin_user_q} \
+        --admin-pass={admin_password_q}
 fi
 
 php /var/www/html/occ config:system:delete trusted_domains >/dev/null 2>&1 || true
