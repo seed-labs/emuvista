@@ -62,7 +62,7 @@ docker compose -f examples/H24_stock_market/output/docker-compose.yml logs -f h2
 
 The reset removes Stock and QuantReplay demo state and reinitializes H24 Bank's customer/transaction databases and Redis from the seeded balances. It retains the Bank configuration and credentials plus Email mailbox data, refreshes and rebuilds only the H24 controller and agent images, then starts the deployment without rebuilding BankBundle or Mailu. This restores the same starting cash and zero holdings for each agent. Live prices and LLM-selected limits can differ between runs. Wait for the runner to report `Ready`, then use **Start agent actions** on the dashboard.
 
-To choose another QuantReplay image tag, pass `--quantreplay-tag TAG` to `scenario.py`. Use `--output PATH` or `--host-port PORT` to change the generated directory or dashboard port. Recompile H24 to start with a fresh temporary Stock database.
+H24 uses the three [StockBundle image digests](../../emuvista/bundles/StockBundle/StockBundle.py) by default. Recompile to pick up these pins if your existing Compose file refers to `:main`. For compatibility testing only, `--quantreplay-tag TAG` overrides all three images. Use `--output PATH` for a separate deployment or `--host-port PORT` to change the dashboard port. Recompiling H24 creates a fresh temporary Stock database.
 
 ## Optional direct Alpaca route on macOS
 

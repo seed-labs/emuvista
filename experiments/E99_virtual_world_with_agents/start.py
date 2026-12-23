@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
-"""Read the compiled world, wait for infrastructure, then start residents."""
+"""Start the compiled world, residents and local Play when EmuVistaSim is enabled."""
 
 import argparse
+from http.server import ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import time
 
 import yaml
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
+
+from emuvista.services.EmuVistaSim.plugins.play.background import READY_FD, announce_ready, manage
+from emuvista.services.EmuVistaSim.plugins.play.deployment import SIM, project_name
+
 AGENT_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.'
 
 RESET_DATA = '''import json
+import os
 import pathlib
 import shutil
 import sys
@@ -203,6 +212,34 @@ class Startup:
             print('Residents remain stopped. Start them with: python3 start.py --agents-only', flush=True)
 
 
+def serve_play(output, port, name):
+    from emuvista.services.EmuVistaSim.plugins.physical_world import online_play
+    from emuvista.services.EmuVistaSim.plugins.play.client import SimConnection
+    from emuvista.services.EmuVistaSim.plugins.play.compose import Compose
+
+    if not (output / 'sim').is_dir():
+        raise RuntimeError('Play requires a world compiled with EmuVistaSim.')
+    services = Compose(output / 'docker-compose.yml').services()
+    handler = online_play(output, services, HERE / '.runtime', name, 'E99')
+    with ThreadingHTTPServer(('127.0.0.1', port), handler) as server:
+        announce_ready(f'E99 Play → http://127.0.0.1:{port}/')
+        # Compose can leave api.sock behind after the simulator stops.
+        server.timeout = 3
+        next_check = time.monotonic() + server.timeout
+        while True:
+            server.handle_request()
+            if time.monotonic() < next_check:
+                continue
+            connection = SimConnection(output, timeout=1)
+            try:
+                connection.connect()
+            except (FileNotFoundError, ConnectionRefusedError):
+                return
+            finally:
+                connection.close()
+            next_check = time.monotonic() + server.timeout
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=HERE / 'output')
@@ -211,12 +248,47 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--infrastructure-only', action='store_true')
     group.add_argument('--agents-only', action='store_true')
+    group.add_argument('--play-only', action='store_true', help='Start Play for an already running world')
+    group.add_argument('--stop-play', action='store_true', help='Stop only background Play')
+    play = parser.add_mutually_exclusive_group()
+    play.add_argument('--no-play', action='store_true', help='Skip the local Play server')
+    play.add_argument('--play-port', type=int, default=8088, help='Local Play port (default 8088)')
+    parser.add_argument('--name', default='玩家', help='Play name (only the default player has a wallet)')
+    parser.add_argument('--foreground', action='store_true', help='With --play-only, serve until Ctrl+C')
     args = parser.parse_args()
+    args.output = args.output.expanduser().resolve()
+    args.name = args.name.strip()
+    if not 1 <= len(args.name) <= 80 or not args.name.isprintable():
+        parser.error('name must be 1 to 80 printable characters')
+    if args.no_play and (args.play_only or args.stop_play):
+        parser.error('--no-play conflicts with --play-only and --stop-play')
+    if args.foreground and not args.play_only and READY_FD not in os.environ:
+        parser.error('--foreground requires --play-only')
     if args.timeout < 1:
         parser.error('timeout must be positive')
+    if not 1 <= args.play_port <= 65535:
+        parser.error('play port must be between 1 and 65535')
     try:
-        Startup(args.output, args.timeout).run(args.infrastructure_only, args.agents_only)
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        # manage() re-enters this script with --foreground. Never start the world twice.
+        if args.foreground:
+            serve_play(args.output, args.play_port, args.name)
+            return
+        if not (args.play_only or args.stop_play):
+            startup = Startup(args.output, args.timeout)
+            startup.run(args.infrastructure_only, args.agents_only)
+            if args.no_play or args.agents_only or SIM not in startup.infrastructure:
+                return
+        try:
+            manage(HERE / '.runtime', project_name('E99', args.output), stop=args.stop_play)
+        except (OSError, RuntimeError) as error:
+            if args.play_only or args.stop_play:
+                raise
+            print(f'The world is running, but Play could not start: {error}\n'
+                  'Retry start.py --play-only with the same --output and an available --play-port.',
+                  file=sys.stderr)
+    except KeyboardInterrupt:
+        parser.exit(130)
+    except (OSError, KeyError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, str(error) + '\n')
 
 

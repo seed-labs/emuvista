@@ -42,7 +42,7 @@ def minor(value, *, allow_zero=False):
 def product_view(item, *, detail=False):
     result = {'product': item['id'], 'title': item['title'], 'store': item['store'],
               'price': amount(item['priceMinor']), 'currency': item['currency'],
-              'delivery': 'text download' if item['downloadable'] else 'unavailable',
+              'delivery': 'text download' if item['downloadable'] else item.get('delivery', 'unavailable'),
               'available': item['available']}
     if item.get('ownStore'):
         result['ownStore'] = True
@@ -50,7 +50,8 @@ def product_view(item, *, detail=False):
         result['status'] = 'withdrawn' if item['status'] == 'draft' else 'listed'
     if item.get('purchased'):
         result['purchased'] = True
-        result['hint'] = f"Already yours. Read the latest version with read_download {item['id']}."
+        if item['downloadable']:
+            result['hint'] = f"Already yours. Read the latest version with read_download {item['id']}."
     if detail:
         result['description'] = item['description']
     else:

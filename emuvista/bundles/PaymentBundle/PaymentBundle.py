@@ -243,6 +243,12 @@ class PaymentBundle(ContainerBundle):
                         return _identifier('account', user['email'], group)
         raise ValueError('wallet is not defined in the initial payment configuration')
 
+    def getInitialAccountEmails(self, group):
+        """Resolve simulator recipients at compile time without exposing a directory to agents."""
+        return {_identifier('account', user['email'], group): user['email']
+                for community in (self._initial_configuration or {}).get('groups', [])
+                if community['code'] == group for user in community['users']}
+
     def getMerchantWallets(self, group):
         """Return the wallet display name and public numbers for preconfigured recipients."""
         for community in (self._initial_configuration or {}).get('groups', []):

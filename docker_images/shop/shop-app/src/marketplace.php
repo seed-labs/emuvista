@@ -132,12 +132,13 @@ function em_write_content($product, $text) {
         throw new Exception('The shop could not save the download.');
     }
 }
-function em_create_product($data) {
+// Only a server-side initializer can select another delivery method. REST sellers publish downloads.
+function em_create_product($data, bool $download = true) {
     $store = em_owned_store();
     em_require_wallet();
     $product = new WC_Product_Simple();
     em_product_fields($product, $data);
-    em_write_content($product, $data['content'] ?? '');
+    if ($download) em_write_content($product, $data['content'] ?? '');
     $product->set_status('publish');
     $product->set_virtual(true);
     $product->update_meta_data('multivendorx_store_id', $store);
@@ -168,6 +169,14 @@ function em_has_content($product) {
     return $download->get_enabled() && str_ends_with($filename, '.txt') && is_readable($path)
         && filesize($path) <= 65536 && preg_match('/\S/u', file_get_contents($path));
 }
+function em_external_delivery($product) {
+    // Never substitute another delivery method for a missing or damaged download.
+    if ($product->is_downloadable()) return [];
+    return apply_filters('emuvista_external_delivery', [], $product);
+}
+function em_can_deliver($product) {
+    return em_has_content($product) || em_external_delivery($product);
+}
 function em_owns_product($product, $buyer) {
     $store = (int) $product->get_meta('multivendorx_store_id');
     return $buyer && $store && (int) \MultiVendorX\Store\StoreUtil::get_primary_owner($store) === (int) $buyer;
@@ -177,7 +186,7 @@ function em_purchased($product, $buyer) {
 }
 // Apply the same purchase restrictions to WooCommerce carts and the storefront.
 add_filter('woocommerce_is_purchasable', function ($allowed, $product) {
-    return $allowed && !em_owns_product($product, get_current_user_id()) && em_has_content($product);
+    return $allowed && !em_owns_product($product, get_current_user_id()) && em_can_deliver($product);
 }, 20, 2);
 function em_units_sold($store, $product) {
     // Count only paid vendor orders. WooCommerce also records a parent order for each purchase.
@@ -201,9 +210,10 @@ function em_product_result($product) {
     $buyer = get_current_user_id();
     $own = $buyer && $buyer === (int) $owner;
     $downloadable = em_has_content($product);
+    $delivery = em_external_delivery($product);
     $available = !empty(em_shop_config()['payment']) && $owner && get_user_meta($owner, 'em_payment_wallet', true)
         && $store->get('status') === 'active'
-        && em_listed($product) && $downloadable && $product->is_virtual()
+        && em_listed($product) && ($downloadable || $delivery) && $product->is_virtual()
         && $product->is_in_stock() && (float) $product->get_price() > 0;
     $result = ['id' => $product->get_id(), 'title' => $product->get_name(),
         'description' => wp_strip_all_tags($product->get_short_description()),
@@ -212,7 +222,7 @@ function em_product_result($product) {
         'downloadable' => $downloadable, 'available' => $available, 'ownStore' => $own,
         'purchased' => em_purchased($product, $buyer)];
     if ($own) $result['sold'] = em_units_sold($store->get_id(), $product->get_id());
-    return $result;
+    return $result + $delivery;
 }
 function em_catalog($r, $seller = false) {
     $page = max(1, (int) ($r['page'] ?? 1));
@@ -248,7 +258,7 @@ function em_product_owner($product, $buyer = 0) {
     if (!$store || $store->get('status') !== 'active') throw new Exception('This store is not accepting orders.');
     $owner = \MultiVendorX\Store\StoreUtil::get_primary_owner($store->get_id());
     if ($buyer && (int) $owner === (int) $buyer) throw new Exception('You cannot buy from your own store.');
-    if (!em_has_content($product)) throw new Exception('The product has no available download.');
+    if (!em_can_deliver($product)) throw new Exception('The product has no available download.');
     $wallet = get_user_meta($owner, 'em_payment_wallet', true);
     if (!$wallet) throw new Exception('Seller must connect a Payment wallet before accepting orders');
     return ['wallet' => $wallet, 'name' => $store->get('name')];
@@ -496,7 +506,10 @@ add_action('rest_api_init', function () {
             throw new Exception('Provide a new title, description, price or download text.');
         }
         em_product_fields($product, $data);
-        if (isset($data['content'])) em_write_content($product, $data['content']);
+        if (isset($data['content'])) {
+            if (em_external_delivery($product)) throw new Exception('This product does not support downloads.');
+            em_write_content($product, $data['content']);
+        }
         $product->save();
         return em_product_result($product);
     });
@@ -510,7 +523,7 @@ add_action('rest_api_init', function () {
     $register('/products/(?P<id>\d+)/relist', 'POST', function ($r) {
         $product = em_owned_product($r['id']);
         em_require_wallet();
-        if (!em_has_content($product)) throw new Exception('Provide non-empty download text.');
+        if (!em_can_deliver($product)) throw new Exception('Provide non-empty download text.');
         $product->set_status('publish');
         $product->save();
         return em_product_result($product);

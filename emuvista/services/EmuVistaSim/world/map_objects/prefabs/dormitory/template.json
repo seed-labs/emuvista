@@ -1,0 +1,32 @@
+{
+  "bedspace": [
+    {"type": "bed", "name": "床"},
+    {"type": "desk", "name": "书桌"},
+    {"type": "chair", "name": "椅子", "seats": 1},
+    {"type": "wardrobe", "name": "衣柜"}
+  ],
+  "shared": [
+    {"type": "air_conditioner", "name": "空调"},
+    {"type": "bin", "name": "垃圾桶"}
+  ],
+  "layouts": [
+    "书桌沿窗排开，衣柜靠近门口。",
+    "床铺分列两侧，中间留出一条通道。",
+    "书桌两两相对，靠窗处留有一块空地。",
+    "衣柜沿墙排列，书桌紧挨各自的床铺。"
+  ],
+  "common": {
+    "大厅": [
+      {"type": "bench", "name": "长椅", "seats": 4},
+      {"type": "board", "name": "公告栏", "description": "离开洗衣房前请带走衣物。"}
+    ],
+    "宿管室": [
+      {"type": "desk", "name": "值班桌"},
+      {"type": "chair", "name": "值班椅", "seats": 1}
+    ],
+    "洗衣房": [
+      {"type": "washer", "name": "洗衣机"},
+      {"type": "dryer", "name": "烘干机"}
+    ]
+  }
+}

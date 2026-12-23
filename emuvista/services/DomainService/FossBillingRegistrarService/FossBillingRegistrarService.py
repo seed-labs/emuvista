@@ -1,4 +1,5 @@
 """Install the FOSSBilling registrar on an existing host."""
+from copy import deepcopy
 import json
 import shlex
 import secrets
@@ -34,6 +35,7 @@ FossBillingRegistrarFileTemplates = {
         'payment-adapter.php',
         'payment-endpoint.php',
         'configure-wallet-gateway.php',
+        'import-domains.php',
         'start-database.sh',
         'start-web.sh',
     )
@@ -73,6 +75,7 @@ class FossBillingRegistrarServer(Server):
         self._configuration = None
         self._email = None
         self._payment = None
+        self._imported_domains = []
         self._state_path = None
         self._merchant_secret = secrets.token_urlsafe(32)
         self._settings = {
@@ -148,6 +151,15 @@ class FossBillingRegistrarServer(Server):
         """Use an existing DNS hosting pair for this registrar's local product."""
         self._dns_hosting = hosting
         self._dns_product_id = product_id
+        return self
+
+    def getRegistry(self):
+        """Return the selected Registry virtual node."""
+        return self._registry
+
+    def importDomains(self, records):
+        """Queue customer and domain service data; do not trigger EPP purchases."""
+        self._imported_domains.extend(deepcopy(records))
         return self
 
     def setPaymentService(self, virtual_node):
@@ -355,6 +367,10 @@ class FossBillingRegistrarServer(Server):
                      'configure-epp-registrar.php', 'create-client.php'):
             node.setFile('/opt/fossbilling/' + name, FossBillingRegistrarFileTemplates[name])
         node.appendStartCommand('python3 /opt/fossbilling/initialize-fossbilling.py > /var/log/fossbilling-initialize.log 2>&1')
+        if self._imported_domains:
+            node.setFile('/opt/fossbilling/import-domains.json', json.dumps(self._imported_domains) + '\n')
+            node.setFile('/opt/fossbilling/import-domains.php', FossBillingRegistrarFileTemplates['import-domains.php'])
+            node.addBuildCommandAtEnd('chmod 600 /opt/fossbilling/import-domains.json')
 
     def _installDnsHosting(self, node):
         """Install the extension and configure its product after local initialization."""
@@ -419,6 +435,10 @@ class FossBillingRegistrarService(Service):
                 payment_node = emulator.getBindingFor(server._payment_service)
                 server._configureFakePayment(payment, payment_node, host)
         super().configure(emulator)
+
+    @staticmethod
+    def getAgentTools():
+        return {'name': 'domain_purchase', 'source': Path(__file__).parent / 'tools'}
 
     def _createServer(self):
         """Create a registrar instance."""

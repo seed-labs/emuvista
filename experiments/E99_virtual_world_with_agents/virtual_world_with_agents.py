@@ -47,7 +47,14 @@ def main():
                                   model_settings=agents.model_settings)
     except (InterviewError, ValueError, OSError) as error:
         parser.error(str(error))
+    if args.services is None or 'emuvistasim' in args.services:
+        custom = HERE / 'map.json'
+        world_options['map_path'] = custom if custom.exists() else HERE / 'example.json'
+        print(f"EmuVistaSim map: {world_options['map_path']}", flush=True)
     emu, systems = createworld(args.state, extra_asns=(AGENT_ASN,), **world_options)
+    physical_world = systems.get('emuvistasim')
+    if physical_world:
+        physical_world.enable_play(HERE / '.runtime', 'E99')
     initialize_accounts(personas, systems)
 
     agents.setClock(emu.getLayer('ClockService'))
@@ -59,12 +66,17 @@ def main():
     for index, persona in enumerate(personas, 1):
         agent = agents.createagent(persona, framework=args.framework)
         node = network.createHost(agent.vnode).joinNetwork('net0', address=prefix + str(79 + index))
+        if physical_world:
+            physical_world.register(persona, node)
         if args.state:
             node.setLabel('org.emuvista.agent.state-root', str(args.state.resolve()))
         emu.addBinding(Binding(agent.vnode, filter=Filter(asn=AGENT_ASN, nodeName=agent.vnode)))
     emu.addLayer(agents)
     emu.render()
     emu.compile(createcompiler(emu, systems), str(args.output.resolve()), override=True)
+    if physical_world:
+        (args.output / 'sim').mkdir(mode=0o700)
+        physical_world.install_play(args.output)
 
 
 if __name__ == '__main__':

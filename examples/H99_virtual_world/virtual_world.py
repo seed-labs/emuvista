@@ -33,29 +33,32 @@ BUNDLE_TYPES = {
     'stock': StockBundle,
     'social': SocialNetworkBundle,
 }
-_CONFIGURATION = json.loads((HERE / 'world.json').read_text())
+_SERVICES = json.loads((HERE / 'world.json').read_text())
+_CONFIGURATION = {name: settings for name, settings in _SERVICES.items() if name != 'emuvistasim'}
 _REQUIRED_CONNECTIONS = {
     'south-bank': ('email',),
     'north-bank': ('email',),
     'stock': ('email',),
     'shop': ('payment',),
+    'emuvistasim': ('shop',),
     'domains': ('payment',),
 }
 
 
-def add_world_arguments(parser):
+def add_world_arguments(parser, *, choices=tuple(_SERVICES)):
     parser.add_argument('--topology', choices=TOPOLOGIES, default='full')
-    parser.add_argument('--services', nargs='*', choices=tuple(_CONFIGURATION),
+    parser.add_argument('--services', nargs='*', choices=choices,
+                        type=lambda name: 'emuvistasim' if name == 'emuvista' else name,
                         help='Application systems to install (default: all)')
     parser.add_argument('--social-strategy', metavar='NAME',
                         help='Override the social recommendation strategy in world.json')
 
 
-def parse_world_arguments(parser):
+def parse_world_arguments(parser, *, choices=tuple(_SERVICES)):
     """Share deployment options between H99 and experiments built on it."""
     parser.add_argument('--output', type=Path, default=Path('output'))
     parser.add_argument('--state', type=Path, help='Preserve state in this directory')
-    add_world_arguments(parser)
+    add_world_arguments(parser, choices=choices)
     args = parser.parse_args()
     if args.state and args.state.resolve().is_relative_to(args.output.resolve()):
         parser.error('state must be outside output')
@@ -66,17 +69,17 @@ def parse_world_arguments(parser):
 
 def _select_configuration(services):
     if services is None:
-        return _CONFIGURATION
+        return _SERVICES
     selected = set(services)
     pending = list(selected)
     while pending:
         name = pending.pop()
         for kind in _REQUIRED_CONNECTIONS.get(name, ()):
-            for partner in _CONFIGURATION[name]['connections'][kind]:
+            for partner in _SERVICES[name]['connections'][kind]:
                 if partner not in selected:
                     selected.add(partner)
                     pending.append(partner)
-    return {name: _CONFIGURATION[name] for name in _CONFIGURATION if name in selected}
+    return {name: _SERVICES[name] for name in _SERVICES if name in selected}
 
 
 def create_cloud(emu, settings, state=None):
@@ -150,9 +153,11 @@ def create_domains(emu, settings, state=None):
     return registrar
 
 
-def createworld(state=None, *, topology='full', services=None, extra_asns=(), social_strategy=None):
+def createworld(state=None, *, topology='full', services=None, extra_asns=(), social_strategy=None, map_path=None):
     """Return the native emulator and its installed application systems."""
     state = Path(state).resolve() if state else None
+    if services is None and map_path is None:
+        services = _CONFIGURATION
     configuration = _select_configuration(services)
     service_asns = {*extra_asns, *(settings['asn'] for settings in configuration.values())}
     if 'domains' in configuration:
@@ -180,7 +185,7 @@ def createworld(state=None, *, topology='full', services=None, extra_asns=(), so
         systems['shop'] = shop.install('shop')
         emu.addLayer(shop)
         asn = configuration['shop']['asn']
-        emu.getLayer('Base').getAutonomousSystem(asn).createHost('shop').joinNetwork(
+        shop_host = emu.getLayer('Base').getAutonomousSystem(asn).createHost('shop').joinNetwork(
             'net0', address=f'10.{asn}.0.10')
         emu.addBinding(Binding('shop', filter=Filter(asn=asn, nodeName='shop')))
 
@@ -208,6 +213,10 @@ def createworld(state=None, *, topology='full', services=None, extra_asns=(), so
         systems['cloud'] = create_cloud(emu, configuration['cloud'], state)
     if 'chat' in configuration:
         systems['chat'] = create_chat(emu, configuration['chat'], state)
+    if 'emuvistasim' in configuration:
+        from emuvista.services.EmuVistaSim.plugins.physical_world import PhysicalWorld
+
+        systems['emuvistasim'] = PhysicalWorld(emu, systems, map_path, shop_host)
 
     for name, settings in configuration.items():
         for email in settings.get('connections', {}).get('email', []):
@@ -242,7 +251,7 @@ def createcompiler(emu, systems):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    args, world_options = parse_world_arguments(parser)
+    args, world_options = parse_world_arguments(parser, choices=tuple(_CONFIGURATION))
     emu, systems = createworld(args.state, **world_options)
     emu.render()
     emu.compile(createcompiler(emu, systems), str(args.output.resolve()), override=True)
