@@ -3,11 +3,11 @@ from collections import Counter
 from dataclasses import dataclass
 from math import atan2, degrees, hypot, isfinite
 
-from ..assets.building_asset import BuildingAsset
-from ..models.building import Building
-from ..models.identifiers import available_id
-from ..models.road import Road
-from ..models.transform import Rotation, Transform
+from ..assets import BuildingAsset
+from ..identifiers import available_id
+from ..places.building import Building
+from ..places.road import Road
+from ..transform import Rotation, Transform
 
 
 class BuildingCapacityError(ValueError):

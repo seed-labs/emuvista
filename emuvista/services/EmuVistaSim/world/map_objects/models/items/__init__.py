@@ -1,1 +1,0 @@
-"""Specialized item models."""

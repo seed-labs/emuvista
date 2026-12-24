@@ -1,10 +1,12 @@
 """Small WGS84 neighborhoods in EmuVistaSim's east/north XY plane."""
 
-from math import cos, radians, sin, sqrt
+from math import cos, inf, radians, sin, sqrt
 
 
 class LocalMap:
-    def __init__(self, lat, lon, radius):
+    """Project the entire input unless a caller explicitly requests a circular crop."""
+
+    def __init__(self, lat, lon, radius=inf):
         if not (-90 < lat < 90 and -180 <= lon <= 180 and radius > 0):
             raise ValueError("需要有效的纬度、经度和正半径（米）。")
         self.lat, self.lon, self.radius = lat, lon, radius
@@ -20,6 +22,8 @@ class LocalMap:
 
     def clip(self, start, end):
         """Intersect a road segment with the disk, even if both endpoints are outside."""
+        if self.radius == inf:
+            return [(*start, 0), (*end, 0)] if start != end else None
         x, y = start
         dx, dy = end[0] - x, end[1] - y
         a = dx * dx + dy * dy

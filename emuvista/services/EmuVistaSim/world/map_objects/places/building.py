@@ -2,13 +2,13 @@ from dataclasses import dataclass, field
 from math import cos, isfinite, radians, sin
 from typing import TYPE_CHECKING
 
-from .identifiers import assign_ids, available_id, bind_items, name_id
+from ..identifiers import assign_ids, available_id, bind_items, name_id
+from ..transform import Transform, Vector3
 from .road import Road
 from .room import Room, SpatialRoom
-from .transform import Transform, Vector3
 
 if TYPE_CHECKING:
-    from ..assets.building_asset import BuildingAsset
+    from ..assets import BuildingAsset
 
 
 class HasRooms:

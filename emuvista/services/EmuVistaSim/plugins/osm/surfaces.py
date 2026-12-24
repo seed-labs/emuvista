@@ -3,7 +3,7 @@
 from math import hypot
 
 from emuvista.services.EmuVistaSim.world.map_objects import Surface
-from emuvista.services.EmuVistaSim.world.map_objects.models.surface import contains_point
+from emuvista.services.EmuVistaSim.world.map_objects.places.surface import contains_point
 
 from .geometry import center, outlines
 

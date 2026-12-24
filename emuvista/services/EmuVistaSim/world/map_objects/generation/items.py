@@ -2,11 +2,11 @@ import random
 from collections.abc import Sequence
 from math import atan2, degrees, dist, hypot
 
-from ..assets.item_asset import ItemAsset
-from ..models.building import Building
-from ..models.item import Item
-from ..models.road import Road
-from ..models.transform import Rotation, Transform
+from ..assets import ItemAsset
+from ..item import Item
+from ..places.building import Building
+from ..places.road import Road
+from ..transform import Rotation, Transform
 
 
 def _distance_to_outline(x, y, outline):

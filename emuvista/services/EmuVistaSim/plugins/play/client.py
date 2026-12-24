@@ -14,10 +14,13 @@ from time import monotonic
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
-from emuvista.services.EmuVistaSim.plugins.play.coordinates import osm_avatars, osm_scene
-from emuvista.services.EmuVistaSim.world.server import (
-    ResponseHandler,
-    load_game,
+from emuvista.services.EmuVistaSim.plugins.play.coordinates import (
+    osm_avatars,
+    osm_scene,
+)
+from emuvista.services.EmuVistaSim.world.game import load_game
+from emuvista.services.EmuVistaSim.world.server import ResponseHandler
+from emuvista.services.EmuVistaSim.world.views import (
     play_location,
     render_players_map,
     scene_map,
@@ -132,9 +135,7 @@ def game_handler(path=None, actions=None, *, online=None, osm=False, monitor=Non
         def local_agents():
             with lock:
                 player.advance(world, monotonic())
-                avatar = {"id": "player", "name": player.name, "position": player.position}
-                if walk := player.walk_info(include_path=True):
-                    avatar["walk"] = walk
+                avatar = {"id": "player", "name": player.name, **player.state.snapshot(include_path=True)}
                 if player.room_id:
                     avatar.update(room_id=player.room_id, room_kind=player.current_room(world).kind)
                 if not player.in_virtual_room(world) and (speech := player.bubble()):
@@ -163,10 +164,8 @@ def game_handler(path=None, actions=None, *, online=None, osm=False, monitor=Non
                     return online.request("/api/world")
                 with lock:
                     player.advance(world, monotonic())
-                    avatar = {"id": "player", "name": player.name, "position": player.position, **play_location(world, player),
-                              "inventory": [item.name for item in player.inventory]}
-                    if walk := player.walk_info():
-                        avatar["walk"] = walk
+                    avatar = {"id": "player", "name": player.name, **player.state.snapshot(),
+                              **play_location(world, player), "inventory": [item.name for item in player.inventory]}
                     return {"world": world.name, "unit": world.unit, "agents": [avatar], "map": local_map()}
             if self.path == "/api/state" and monitor:
                 return monitor.state()
@@ -208,7 +207,7 @@ def game_handler(path=None, actions=None, *, online=None, osm=False, monitor=Non
                             state = online.snapshot()
                         else:
                             player.advance(world, monotonic())
-                            state = {"position": player.position, "walk": player.walk_info(), "map": local_map(),
+                            state = {"walk": None, **player.state.snapshot(), "map": local_map(),
                                      **play_location(world, player)}
                 except RuntimeError as exc:
                     self.respond_json({"error": str(exc)})
@@ -228,6 +227,8 @@ def game_handler(path=None, actions=None, *, online=None, osm=False, monitor=Non
                     player.advance(world, monotonic())
                     walking = player.walking
                     location = "我的位置 · " + play_location(world, player)["location_name"]
+                    if activity := player.state.session:
+                        location += " · " + activity.role(player)
                     name, username = world.name, player.name
                     entries = list(history)
                     street_map = local_map()

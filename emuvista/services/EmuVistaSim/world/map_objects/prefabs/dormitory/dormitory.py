@@ -4,10 +4,10 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from ...assets.catalog import read_object
-from ...models.building import Building
-from ...models.item import Item
-from ...models.room import Room
+from ...assets import read_object
+from ...item import Item
+from ...places.building import Building
+from ...places.room import Room
 from .layout import bedroom
 
 

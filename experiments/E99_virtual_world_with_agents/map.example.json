@@ -24,5 +24,15 @@
         }
       }]
     }]
+  }, {
+    "id": "rest_house",
+    "name": "休息室",
+    "transform": {"base_center": [0, -8, 0]},
+    "entrance": [0, -4, 0],
+    "rooms": [{
+      "id": "main",
+      "name": "公共寝室",
+      "items": [{"id": "bed_1", "type": "bed", "name": "1号床"}]
+    }]
   }]
 }

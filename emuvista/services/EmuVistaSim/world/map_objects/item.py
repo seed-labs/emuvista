@@ -1,18 +1,19 @@
 from collections.abc import Sequence
+from copy import copy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .action import ActionResult, ItemActions
+from .actions import ActionResult, ItemActions
 from .identifiers import available_id, name_id
-from .road import Road
+from .places.road import Road
 from .transform import Transform
 
 if TYPE_CHECKING:
-    from ...world_map import WorldMap
-    from ..assets.item_asset import ItemAsset
-    from .building import Building
-    from .items.cash_register import Listing
-    from .player import Player
+    from ..world_map import WorldMap
+    from .assets import ItemAsset
+    from .places.building import Building
+    from .players.player import Player
+    from .prefabs.items import Listing
 
 
 def item_category(item_id: str, explicit_type: str | None) -> str:
@@ -47,20 +48,28 @@ class Item(ItemActions):
 
     @classmethod
     def create(cls, **fields) -> "Item":
-        """Resolve the item type for both catalog instances and saved items."""
+        """Resolve the item type for placement templates and saved items."""
+        if cls is Item and fields.get("type") == "podium":
+            from .prefabs.classroom import Podium
+
+            return Podium(**fields)
+        if cls is Item and fields.get("type") == "bed":
+            from .prefabs.items import Bed
+
+            return Bed(**fields)
         if cls is Item and fields.get("type") == "food":
-            from .items.food import Food
+            from .prefabs.items import Food
 
             return Food(**fields)
         if (
             cls is Item
             and item_category(fields.get("code") or fields.get("id") or "", fields.get("type")) == "checkout"
         ):
-            from .items.cash_register import CashRegister
+            from .prefabs.items import CashRegister
 
             return CashRegister(**fields)
         if cls is Item and (fields.get("type") in ("chair", "bench") or fields.get("seats")):
-            from .items.chair import Chair
+            from .prefabs.items import Chair
 
             # Preserve the category of legacy seating (e.g. a sofa with no explicit type).
             fields.setdefault("type", None)
@@ -74,6 +83,13 @@ class Item(ItemActions):
         fields.pop("kind", None)  # Legacy item category.
         transform = Transform.pop_from(fields)
         return cls.create(**fields, transform=transform)
+
+    def clone(self) -> "Item":
+        """Copy a fixture for a new room, retaining its registered action handlers."""
+        obj = copy(self)
+        obj._room = None
+        obj._item_ids = None
+        return obj
 
     @property
     def local_code(self) -> str:
@@ -107,7 +123,7 @@ class Item(ItemActions):
         validate_seats(self.seats)
         if self.seats:
             # Also support legacy Python maps that construct Item(name=..., seats=N) directly.
-            from .items.chair import Chair
+            from .prefabs.items import Chair
 
             Chair.register(self)
         if type(self.pickable) is not bool:
@@ -169,6 +185,6 @@ class Item(ItemActions):
         seed: int | None = None,
     ) -> list["Item"]:
         """Place new items along street edges, reserving space around existing anchors."""
-        from ..generation.items import place_items
+        from .generation.items import place_items
 
         return place_items(cls, roads, buildings, assets, existing=existing, seed=seed)

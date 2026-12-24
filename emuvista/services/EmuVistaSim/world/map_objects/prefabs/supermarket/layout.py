@@ -3,7 +3,7 @@
 import random
 from dataclasses import replace
 
-from ...models.room import Room, SpatialRoom
+from ...places.room import Room, SpatialRoom
 
 
 def _arrange(rooms: tuple[Room, ...], positions: dict[str, tuple[float, float]]) -> tuple[Room, ...]:

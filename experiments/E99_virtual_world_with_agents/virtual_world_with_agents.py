@@ -49,7 +49,7 @@ def main():
         parser.error(str(error))
     if args.services is None or 'emuvistasim' in args.services:
         custom = HERE / 'map.json'
-        world_options['map_path'] = custom if custom.exists() else HERE / 'example.json'
+        world_options['map_path'] = custom if custom.exists() else HERE / 'map.example.json'
         print(f"EmuVistaSim map: {world_options['map_path']}", flush=True)
     emu, systems = createworld(args.state, extra_asns=(AGENT_ASN,), **world_options)
     physical_world = systems.get('emuvistasim')

@@ -1,15 +1,13 @@
-from copy import copy, deepcopy
 from dataclasses import dataclass, field, replace
 from math import isfinite
 from typing import TYPE_CHECKING
 
-from .identifiers import assign_ids, available_id, bind_items, name_id
-from .item import Item
-from .items.cash_register import CashRegister, Listing
-from .transform import Transform, Vector3
+from ..identifiers import assign_ids, available_id, bind_items, name_id
+from ..item import Item
+from ..transform import Transform, Vector3
 
 if TYPE_CHECKING:
-    from ..assets.item_asset import ItemAsset
+    from ..assets import ItemAsset
 
 
 @dataclass
@@ -36,6 +34,8 @@ class Room:
         items = [Item.from_dict(item) for item in records if item.get("price_minor") is None]
         # Older maps stored products alongside fixtures. Import only their catalog data.
         if len(items) != len(records):
+            from ..prefabs.items import CashRegister, Listing
+
             register = next((item for item in items if isinstance(item, CashRegister)), None)
             if register is None:
                 raise ValueError("旧地图的商品需要同一房间内的收银台。")
@@ -120,12 +120,9 @@ class Room:
     def _copy_items(self, *, placed=False) -> list[Item]:
         copies = []
         for item in self.items:
-            obj = copy(item)
-            obj._item_ids = None
+            obj = item.clone()
             if placed and not item._auto_base:
                 obj.code = item.local_code
-            if isinstance(item, CashRegister):
-                obj.catalog = deepcopy(item.catalog)
             copies.append(obj)
         return copies
 

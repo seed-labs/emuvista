@@ -1,7 +1,7 @@
 """Edible items, including individual units delivered by a shop."""
 
-from ..action import ActionResult
-from ..item import Item
+from ...actions import ActionResult
+from ...item import Item
 
 
 class Food(Item):
