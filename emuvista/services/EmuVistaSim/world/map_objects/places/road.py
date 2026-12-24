@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from math import dist, hypot
 
-from .transform import Vector3
+from ..transform import Vector3
 
 
 @dataclass

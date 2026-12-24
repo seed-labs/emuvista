@@ -12,8 +12,9 @@ def public_result(result):
     # Keep instance IDs in the Sim API for renderers and legacy clients.
     if isinstance(result, dict):
         result.pop('item_id', None)
-        if isinstance(result.get('seated_on'), dict):
-            result['seated_on'].pop('id', None)
+        for key in ('seated_on', 'sleeping_on'):
+            if isinstance(result.get(key), dict):
+                result[key].pop('id', None)
     return result
 
 

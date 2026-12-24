@@ -1,14 +1,37 @@
+"""Templates for building and item placement, and strict JSON loading for map inputs."""
+
+import json
 import random
 from collections.abc import Callable
 from dataclasses import dataclass
 from math import cos, isfinite, radians, sin
+from pathlib import Path
 
-from ..models.building import HasRooms
-from ..models.room import Room
-from ..models.transform import Transform
-from .catalog import load_record
+from .item import Item, validate_seats
+from .places.building import HasRooms
+from .places.room import Room
+from .transform import Transform
 
 Layout = Callable[[tuple[Room, ...], random.Random], tuple[Room, ...]]
+
+
+def _unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"重复的键 {key!r}")
+        result[key] = value
+    return result
+
+
+def read_object(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique)
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise TypeError(f"{path} 需要以 JSON 对象保存数据。")
+    return data
 
 
 # Placement quotas belong to individual loads, even for identical templates.
@@ -33,24 +56,13 @@ class BuildingAsset(HasRooms):
 
     @classmethod
     def load(cls, key: str, *, layout: str | Layout | None = None, **overrides) -> "BuildingAsset":
-        """Load an independent template and select its interior layout for this experiment."""
-        from ..prefabs import BUILDING_PREFABS
+        """Load a registered building prefab by name."""
+        from .prefabs import BUILDING_PREFABS
 
-        if key in BUILDING_PREFABS:
-            return BUILDING_PREFABS[key].load(layout=layout, **overrides)
-
-        fields = load_record("buildings", key)
-        layout_key = fields.pop("layout", None)
-        if not callable(layout):
-            if layout_key is not None:
-                if layout_key not in BUILDING_PREFABS:
-                    raise ValueError(f"未知的建筑布局 {layout_key!r}。")
-                layout = BUILDING_PREFABS[layout_key].resolve_layout(layout)
-            elif layout in (None, "standard"):
-                layout = None
-            else:
-                raise ValueError(f"建筑素材 {key!r} 不支持 {layout!r} 模式。")
-        return cls.from_dict(fields, layout=layout, **overrides)
+        prefab = BUILDING_PREFABS.get(key)
+        if prefab is None:
+            raise ValueError(f"未知的建筑预制件 {key!r}。")
+        return prefab.load(layout=layout, **overrides)
 
     @classmethod
     def from_dict(cls, record: dict, **overrides) -> "BuildingAsset":
@@ -115,3 +127,40 @@ class BuildingAsset(HasRooms):
                 (-self.depth / 2, self.width / 2),
             )
         ]
+
+
+@dataclass
+class ItemAsset:
+    """Item definition and placement count for a generated map."""
+
+    name: str
+    count: int
+    radius: float  # reserved ground radius in map units
+    pickable: bool = False
+    asset_path: str | None = None
+    description: str | None = None
+    seats: int = 0
+    id: str | None = None
+    type: str | None = None
+
+    def create(self, **overrides) -> Item:
+        fields = {
+            "id": self.id,
+            "name": self.name,
+            "pickable": self.pickable,
+            "seats": self.seats,
+            "type": self.type,
+            "asset_path": self.asset_path,
+            "description": self.description,
+        }
+        if not self.seats and self.type in ("chair", "bench"):
+            fields.pop("seats")  # Use the model's default capacity unless overridden.
+        fields.update(overrides)
+        return Item.create(**fields)
+
+    def __post_init__(self):
+        validate_seats(self.seats)
+        if type(self.count) is not int or self.count < 0:
+            raise ValueError("物品数量必须是非负整数。")
+        if not isfinite(self.radius) or self.radius <= 0:
+            raise ValueError("物品占地半径必须是正的有限数值。")

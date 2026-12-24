@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from math import dist, isfinite
 
-from .transform import Vector3
+from ..transform import Vector3
 
 Ring = list[list[float]]
 

@@ -5,6 +5,10 @@ Vector3 = tuple[float, float, float]
 BaseCenter = Vector3
 
 
+def format_coords(point: Vector3) -> str:
+    return "(" + ", ".join(str(value).removesuffix(".0") for value in point) + ")"
+
+
 @dataclass(frozen=True)
 class Rotation:
     """UE rotation angles in degrees."""

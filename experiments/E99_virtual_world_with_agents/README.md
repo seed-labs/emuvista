@@ -11,8 +11,10 @@ residents decide whether to buy. E99 uses the official DeepSeek Harness SDK Prof
 Pass `--framework langchain` to use LangChain instead.
 
 With EmuVistaSim enabled, compilation uses this directory's `map.json` if present.
-Otherwise it mounts E99's own [example.json](example.json). The example has one
-street, a spawn point and a supermarket selling bottled water, milk and bread.
+Otherwise it mounts E99's own [map.example.json](map.example.json). The example has one
+street, a spawn point, a supermarket and a rest house. Use `eat 全麦面包` after
+buying bread to consume one portion. Use `enter 休息室`, then `sleep 1号床`
+on arrival and `wake` to get up.
 For a campus with dorms, [prepare the Yuquan map](#prepare-the-yuquan-map) before compiling.
 Switching maps requires recompilation because the deployment mounts the selected file by path.
 
@@ -58,27 +60,50 @@ python3 virtual_world_with_agents.py --topology compact --services emuvistasim
 
 ## Prepare the Yuquan map
 
-From [Overpass Turbo](https://overpass-turbo.eu/), run the
-[Yuquan query](../../examples/H40_build_map_from_realworld/data/yuquan.overpassql)
-and export the raw OSM JSON to `examples/H40_build_map_from_realworld/data/yuquan.json`
-relative to the repository root. See the [H40 tutorial](../../examples/H40_build_map_from_realworld/)
-for the export format and model settings.
+If you need a base map, follow the [H40 data guide](../../examples/H40_build_map_from_realworld/data/README.md)
+for 玉泉. To reuse E99's model settings, append
+`--env-file ../../../experiments/E99_virtual_world_with_agents/.env` to the build command
+when running it from H40's `data/` directory.
 
-After installing dependencies and configuring E99's `.env`, run these commands
-from the E99 directory. The first builds a base map and uses the model for missing
-attributes. The second applies the example housing plan, supermarket and spawn point.
+From `experiments/E99_virtual_world_with_agents/`, run [customize.example.py](customize.example.py)
+offline to create E99's `map.json` while keeping the H40 base map intact.
 
 ```sh
-H40=../../examples/H40_build_map_from_realworld
-python3 "$H40/build_map.py" --input "$H40/data/yuquan.json" --center 30.26655 120.11692 \
-    --radius 700 --name 浙江大学玉泉校区 --env-file .env --output "$H40/map_yuquan.json"
-python3 "$H40/customize.example.py" --base-map "$H40/map_yuquan.json" --output map.json
+python3 customize.example.py --input ../../examples/H40_build_map_from_realworld/map_yuquan.json --output map.json
 ```
 
-Git ignores the downloaded data and both generated maps. To change assignments, reuse the base map and pass
-`--annotations housing.json` to the second command using the structure of
-[`HOUSING`](../../examples/H40_build_map_from_realworld/customize.example.py).
-Recompile E99 to update the residents' initial knowledge.
+The script reads only the names in [personas.json](personas.json) to check that
+each resident has exactly one housing assignment. Run `python3 customize.example.py`
+to update an existing `map.json` in the experiment directory. With `--input` alone, it updates the named
+file in place. It replaces the target only after a successful save. The small
+[map.example.json](map.example.json) works for running the experiment without
+a campus. Campus customization requires the Yuquan buildings and roads.
+
+- `HOUSING` maps each resident's name to a room, bed and personal item. Use
+  `--annotations housing.json` to supply your own assignments.
+- `CLASSROOMS` customizes rooms 101 and 102 in 第五教学大楼. Use
+  `--classrooms room_changes.json` to replace those defaults. Room edits
+  preserve unspecified fields. A file containing `{}` skips classroom edits.
+- `setup_supermarket` places the checkout and products. `setup_spawn` sets
+  the starting location. Check building and road IDs before adapting the
+  script to another area.
+
+For example, this `room_changes.json` adjusts two existing rooms by building ID
+and room number. Use a resident's exact name for a restricted podium or
+`public` for one anyone can use.
+
+```json
+{
+  "osm_way_288873567": {
+    "101": {"seats": 12, "equipment": ["投影仪"]},
+    "102": {"teacher": "public", "description": "可供小组讨论。"}
+  }
+}
+```
+
+Room edits also support `name`. To create missing rooms, use the
+[H40 building template format](../../examples/H40_build_map_from_realworld/README.md#教学楼).
+Recompile the experiment after changing assignments to update residents' initial knowledge.
 
 ## Physical world and Play
 
@@ -283,8 +308,11 @@ default. Run `python3` or `python` to use the same packages as the installed Ski
 
 The dashboard filters known credentials for display. Original messages and
 tool results may contain passwords or verification codes. Use test accounts only.
-Closing the observer leaves the world running. Use `--port 8091` if the default
-port is occupied.
+Monitor reads containers from its selected `output/` directory. When switching
+experiments, stop the previous Monitor with Ctrl+C and start it in the new
+experiment directory. Closing Monitor leaves the world running. To keep both
+dashboards open, use a free port such as `python3 monitor.py --port 8092`
+and open <http://127.0.0.1:8092/>.
 
 ## Generated personas
 
@@ -391,11 +419,17 @@ Earlier checkpoints have a different layout. Shop orders are business records.
 Internal service domains are `payment.com`, `mail.com`, `southbank.com` and
 `northbank.com`. Administrator credentials are fixed by the Bundles.
 
-Assembly keeps people and infrastructure independent:
+The default [experiment script](virtual_world_with_agents.py) includes EmuVistaSim.
+It passes a map to H99, registers each resident's host and installs the Play client
+after compilation. The following excerpt shows the setup for a fresh deployment.
 
 ```python
 personas = createpersonas(HERE / 'personas.json')
-emu, systems = createworld()  # Optionally pass args.state.
+custom = HERE / 'map.json'
+map_path = custom if custom.exists() else HERE / 'map.example.json'
+emu, systems = createworld(extra_asns=(171,), map_path=map_path)
+physical_world = systems['emuvistasim']
+physical_world.enable_play(HERE / '.runtime', 'E99')
 initialize_accounts(personas, systems)
 agents = AgentService(HERE / '.env')
 agents.setClock(emu.getLayer('ClockService'))
@@ -404,11 +438,15 @@ for system in systems.values():
 network = emu.getLayer('Base').getAutonomousSystem(171)
 for index, persona in enumerate(personas, 1):
     agent = agents.createagent(persona)
-    network.createHost(agent.vnode).joinNetwork('net0', address=f'10.171.0.{79+index}')
+    node = network.createHost(agent.vnode).joinNetwork('net0', address=f'10.171.0.{79+index}')
+    physical_world.register(persona, node)
     emu.addBinding(Binding(agent.vnode, filter=Filter(asn=171, nodeName=agent.vnode)))
 emu.addLayer(agents)
 emu.render()
-emu.compile(createcompiler(emu, systems), "output", override=True)
+output = HERE / 'output'
+emu.compile(createcompiler(emu, systems), str(output), override=True)
+(output / 'sim').mkdir(mode=0o700)
+physical_world.install_play(output)
 ```
 
 `createpersonas` loads stable UUIDs, names and backgrounds. IDs are saved in
@@ -433,7 +471,8 @@ registration at runtime. At startup Mailu creates mailboxes before each bank
 registers its customers and sends verification codes from its own mailbox.
 The stable person UUID is the bank's external customer identifier. Payment and
 bank balances/cards retain their configured values. Each Agent's generated runtime
-configuration contains its personal metadata; the observer reads it inside the container.
+configuration contains its personal metadata. Monitor discovers residents from the
+compiled files in `output/` and reads live activity from the matching containers.
 
 Each application that needs a login address reads it from `accounts.email.email`.
 ShopServer loads the owner's `possessions.shop` inventory and resolves the receiving

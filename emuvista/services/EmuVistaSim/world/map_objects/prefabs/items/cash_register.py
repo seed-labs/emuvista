@@ -1,11 +1,12 @@
 """Quote catalog entries and instantiate each purchased unit only on delivery."""
 
+from copy import deepcopy
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
-from ..identifiers import bind_items, display_names, name_id
-from ..item import Item
+from ...identifiers import bind_items, display_names, name_id
+from ...item import Item
 
 
 @dataclass
@@ -67,6 +68,12 @@ class CashRegister(Item):
             self.type = "checkout"
         self.catalog = {code: Listing(**entry) if isinstance(entry, dict) else entry
                         for code, entry in self.catalog.items()}
+
+    def clone(self) -> "CashRegister":
+        """Each placed store has its own stock and prices."""
+        obj = super().clone()
+        obj.catalog = deepcopy(self.catalog)
+        return obj
 
     def add_product(self, code, name, *, price, stock=None, **details) -> Listing:
         code = code if code is not None else name_id(name, "product")

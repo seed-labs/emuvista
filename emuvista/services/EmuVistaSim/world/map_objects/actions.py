@@ -2,12 +2,13 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
-    from ...world_map import WorldMap
+    from ..world_map import WorldMap
     from .item import Item
-    from .player import Player
+    from .players.player import Player
 
 BUILTIN_COMMANDS = frozenset(
-    ["look", "rooms", "move", "stop", "enter", "exit", "inspect", "get", "stand", "inventory", "buy", "eat", "status", "say", "listen"]
+    ["look", "rooms", "move", "stop", "enter", "exit", "inspect", "get", "stand", "inventory", "buy", "eat",
+     "wake", "status", "say", "listen", "attend", "leave_activity"]
 )
 
 

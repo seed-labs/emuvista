@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass
 
-from ..action import ActionResult
-from ..item import Item
+from ...actions import ActionResult
+from ...item import Item
 
 
 @dataclass
@@ -17,7 +17,7 @@ class Chair(Item):
 
     @staticmethod
     def seat_obstacle(player, seat, world) -> ActionResult | None:
-        if world.seat_for(player) is seat:
+        if player.state.seat is seat:
             return ActionResult("unchanged", f"你已经坐在{seat.name}上。")
         if len(world.occupants(seat)) >= seat.seats:
             return ActionResult("denied", f"{seat.name}的座位已满。")

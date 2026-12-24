@@ -1,7 +1,0 @@
-{
-  "apple":  {"name": "红苹果", "radius": 0.05},
-  "banana": {"name": "香蕉", "radius": 0.1},
-  "loaf":   {"name": "全麦面包", "radius": 0.15},
-  "milk":   {"name": "鲜牛奶", "radius": 0.06},
-  "water":  {"name": "瓶装水", "radius": 0.05}
-}

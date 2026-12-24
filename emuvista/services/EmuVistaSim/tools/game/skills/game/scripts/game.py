@@ -3,9 +3,9 @@
 
 import argparse
 import json
+import os
+import sys
 from pathlib import Path
-
-from skills.game.scripts.client import buy_from_shop, public_result, send_command
 
 
 def buy(settings, game, text):
@@ -13,6 +13,7 @@ def buy(settings, game, text):
     if not game.get('shop') or not {'payment', 'shop'}.issubset(providers):
         return {'action_status': 'denied', 'result': '当前居民未启用商城购物。'}
 
+    from skills.game.scripts.client import buy_from_shop
     from skills.payment.scripts import client as payment_client
     from skills.shop.scripts.client import Shop
 
@@ -20,6 +21,8 @@ def buy(settings, game, text):
 
 
 def main():
+    from skills.game.scripts.client import public_result, send_command
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['command'])
     parser.add_argument('--args', required=True, type=json.loads)
@@ -42,4 +45,8 @@ def main():
 
 
 if __name__ == '__main__':
+    # Explicit "python3 game.py" bypasses the shebang and the device's Skill paths.
+    python = '/home/node/emuvista/venv/bin/python'
+    if sys.executable != python and Path(python).is_file():
+        os.execv(python, [python, '-Es', *sys.argv])
     raise SystemExit(main())
