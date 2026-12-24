@@ -4,7 +4,7 @@
 import argparse
 from collections import deque
 import errno
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, wait
 from datetime import datetime, timezone
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,7 +14,6 @@ import math
 import os
 from pathlib import Path
 import re
-import shlex
 import socket
 import subprocess
 import threading
@@ -22,6 +21,8 @@ from time import monotonic
 from urllib.parse import urlencode, urlsplit
 
 import zstandard
+
+from skill_calls import display_calls
 
 HERE = Path(__file__).resolve().parent
 PROJECT_DIR_LABEL = 'com.docker.compose.project.working_dir'
@@ -32,7 +33,9 @@ CGROUP_ROOT = Path('/sys/fs/cgroup')
 DOCKER_CGROUP = re.compile(r'docker-([a-f0-9]{64})\.scope|([a-f0-9]{64})')
 SOUL_FIELDS = {'event', 'timestamp', 'run_id', 'agent', 'observation_id', 'simulation_time',
                'sources', 'feedback_count', 'records', 'turn', 'step', 'needs', 'retried',
-               'decision', 'objective', 'error'}
+               'decision', 'objective', 'error', 'elapsed_ms'}
+REQUEST_FIELDS = {'event', 'timestamp', 'run_id', 'request_id', 'stage', 'background', 'status',
+                  'input_chars', 'elapsed_ms', 'completed_at', 'http_status', 'finish_reason', 'error'}
 
 
 def scrub(value):
@@ -132,42 +135,8 @@ def session_calls(data, resident):
     return list(calls)
 
 
-def display_call(call):
-    """Keep the native command. Label a single recognizable Skill for business views."""
-    call = dict(call)
-    try:
-        arguments = json.loads(call['arguments'])
-    except ValueError:
-        arguments = {'raw': call['arguments']}
-    call['arguments'] = arguments
-    if call['status'] == 'error':
-        call['error'] = call['result']
-    if call['tool'] != 'bash' or not isinstance(arguments, dict):
-        return call
-    try:
-        words = shlex.split(arguments.get('command') or '')
-        output = json.loads(call['result'])
-    except (ValueError, AttributeError):
-        return call
-    scripts = [i for i, word in enumerate(words[:-1]) if re.search(r'(?:^|/)scripts/[\w-]+\.py$', word)]
-    if len(scripts) != 1 or not isinstance(output, (dict, list)):
-        return call
-    index, = scripts
-    action = words[index + 1]
-    if not re.fullmatch(r'[\w-]+', action):
-        return call
-    call['tool'] = Path(words[index]).stem + '.' + action
-    call['result'] = output
-    for key, value in zip(words[index + 2:], words[index + 3:]):
-        if key.startswith('--') and not value.startswith('--'):
-            arguments[key[2:].replace('-', '_')] = value
-    if isinstance(output, dict) and output.get('error'):
-        call.update(status='error', error=str(output['error']))
-    return call
-
-
 COLLECT = r'''
-import fcntl, glob, json, pathlib, socket, struct, sys
+import glob, json, pathlib, sys
 root = pathlib.Path(sys.argv[1]).parent
 p = root / 'agent.log'
 text = ''
@@ -189,18 +158,6 @@ for path in glob.glob('/proc/[0-9]*/cmdline'):
             break
     except OSError:
         pass
-address = None
-for _, interface in socket.if_nameindex():
-    if interface == 'lo':
-        continue
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            address = socket.inet_ntoa(fcntl.ioctl(
-                s.fileno(), 0x8915, struct.pack('256s', interface.encode()[:15]))[20:24])
-        break
-    except OSError:
-        pass
-
 # Send the session tail only when the file changed since the last poll.
 session = b''
 version = ''
@@ -215,7 +172,7 @@ if framework['name'] == 'dsh':
             with path.open('rb') as stream:
                 stream.seek(max(0, info.st_size - 2**21))
                 session = stream.read(2**21)
-print(json.dumps({'log': text, 'process_running': running, 'address': address, 'version': version}), flush=True)
+print(json.dumps({'log': text, 'process_running': running, 'version': version}), flush=True)
 sys.stdout.buffer.write(session)
 '''
 
@@ -243,6 +200,9 @@ def read_observation(raw, resident, secrets, previous):
             for secret in secrets:
                 for field in ('arguments', 'result'):
                     call[field] = call[field].replace(secret, '[redacted]')
+        copies = {}
+        observation['calls'] = [scrub(item) for call in observation['calls']
+                                for item in display_calls(call, copies)][-150:]
     for secret in secrets:
         observation['log'] = observation['log'].replace(secret, '[redacted]')
     return observation
@@ -277,6 +237,13 @@ def parse_events(log):
             continue
         if isinstance(event, dict) and event.get('event') and event.get('timestamp'):
             # Keep model prompts, private memory and intermediate reasoning out of the API.
+            if event['event'] == 'soul_request':
+                request = scrub({k: v for k, v in event.items() if k in REQUEST_FIELDS})
+                for key in ('input_tokens', 'output_tokens'):
+                    if isinstance(event.get(key), int):
+                        request[key] = event[key]
+                events.append(request)
+                continue
             if str(event['event']).startswith('soul_'):
                 event = {key: value for key, value in event.items() if key in SOUL_FIELDS}
             events.append(scrub(event))
@@ -284,19 +251,27 @@ def parse_events(log):
     run = next((event['run_id'] for event in reversed(events) if event.get('run_id')), None)
     if run:
         events = [event for event in events if event.get('run_id') == run]
-    return events[-500:]
+    return events
 
 
 def summarize(metadata, container, observation=None, error=None):
     observation = observation or {}
-    calls = [scrub(display_call(call)) for call in observation.get('calls', [])]
+    calls = observation.get('calls', []).copy()
     events = []
     phase, terminal, last_error = 'starting', None, None
     cycle, reply, rest_reason, wake_at = None, '', '', None
     latest = {}
+    requests = {}
+    step = {}
     for event in parse_events(observation.get('log', '')):
-        latest = event
         kind = event['event']
+        if kind == 'soul_request':
+            key = event['request_id']
+            if key not in requests:
+                requests[key] = {} if event.get('background') else step.copy()
+            requests[key].update(event)
+            continue
+        latest = event
         if kind == 'tool_call':
             calls.append(event)
             continue
@@ -304,6 +279,7 @@ def summarize(metadata, container, observation=None, error=None):
         events.append(event)
         cycle = event.get('cycle', cycle)
         if kind == 'soul_observing':
+            step = {k: event.get(k) for k in ('observation_id', 'turn', 'step')}
             phase, wake_at, rest_reason, last_error = 'deciding', None, '', None
         elif kind == 'soul_updated':
             phase, last_error = 'running', None
@@ -344,18 +320,20 @@ def summarize(metadata, container, observation=None, error=None):
         last_error = last_error or 'Process ended before emitting a completion event. Inspect the local startup log.'
     else:
         status = 'starting'
-    address = observation.get('address')
+    networks = container.get('NetworkSettings', {}).get('Networks', {})
+    address = next((net['IPAddress'] for net in networks.values() if net.get('IPAddress')), None)
     if not address:
         name = next(iter(container.get('Names', [])), '')
         match = re.search(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b', name)
         address = match[0] if match else None
     return {**metadata, 'status': status, 'container_state': container_state, 'address': address,
+            'model_requests': list(requests.values())[-100:],
             'sales': paid_orders(calls, metadata.get('shop', 'shop')),
             'run_id': latest.get('run_id'), 'last_update': latest.get('timestamp'),
             'cycle': cycle, 'rest_reason': rest_reason, 'wake_at': wake_at,
             'events': events[-150:], 'reply': reply, 'error': error or last_error,
             'calls': calls[-150:], 'tool_count': len(calls),
-            'failure_count': sum(call['status'] != 'success' for call in calls)}
+            'failure_count': sum(call['status'] in ('denied', 'error') for call in calls)}
 
 
 class DockerConnection(HTTPConnection):
@@ -407,6 +385,7 @@ class Observer:
             raise ValueError('E99 Monitor requires a local Docker Unix socket.')
         self.lock = threading.Lock()
         self.observations = {}
+        self.collectors = {}
         self.stop = threading.Event()
         self.resources = None
         self.resource_inventory = {}
@@ -416,9 +395,9 @@ class Observer:
         self.snapshot = {'updated': None, 'error': None,
                          'agents': [summarize(a, {}) for a in self.agents]}
 
-    def docker(self, *args):
+    def docker(self, *args, timeout=10):
         command = ['docker', *args]
-        result = subprocess.run(command, cwd=self.output, capture_output=True, timeout=10)
+        result = subprocess.run(command, cwd=self.output, capture_output=True, timeout=timeout)
         if result.returncode:
             raise RuntimeError(
                 scrub(result.stderr.decode(errors='replace').strip()[-350:]) or 'Docker observation command failed')
@@ -440,34 +419,59 @@ class Observer:
         finally:
             connection.close()
 
+    def collect(self, agent, container, previous):
+        directory = container['Labels'][AGENT_LABEL + 'state-directory']
+        user = ['--user', 'node'] if agent['framework'] == 'dsh' else []
+        # Killing the Docker CLI on timeout leaves its in-container process running.
+        raw = self.docker('exec', *user, container['Id'], 'python3', '-I', '-S', '-c',
+                          COLLECT, directory, previous.get('version', ''), timeout=None)
+        return read_observation(raw, agent['name'], self.secrets[agent['service']], previous)
+
+    def start_collection(self, agent, container):
+        key = container['Id']
+        if key in self.collectors:
+            return
+        future = self.collectors[key] = Future()
+        previous = self.observations.get(agent['service'], {})
+
+        def read():
+            try:
+                future.set_result(self.collect(agent, container, previous))
+            except Exception as error:
+                future.set_exception(error)
+
+        threading.Thread(target=read, daemon=True).start()
+
     def refresh(self):
         try:
             current, secrets = discover(self.output)
             if current:
                 self.agents, self.secrets = current, secrets
             containers = {item['Labels'][SERVICE_LABEL]: item for item in self.list_containers(agents=True)}
+            running = {c['Id'] for c in containers.values() if c['State'] == 'running'}
+            self.collectors = {k: v for k, v in self.collectors.items() if k in running}
+            for agent in self.agents:
+                container = containers.get(agent['service'])
+                if container and container['Id'] in running:
+                    self.start_collection(agent, container)
 
-            def collect(agent):
-                container = containers.get(agent['service'], {})
-                if container.get('State') != 'running':
-                    return summarize(agent, container, self.observations.get(agent['service']))
-                try:
-                    state_directory = container['Labels'][AGENT_LABEL + 'state-directory']
-                    user = ['--user', 'node'] if agent['framework'] == 'dsh' else []
-                    previous = self.observations.get(agent['service'], {})
-                    raw = self.docker('exec', *user, container['Id'], 'python3', '-I', '-S', '-c',
-                                      COLLECT, state_directory, previous.get('version', ''))
-                    observation = read_observation(raw, agent['name'], self.secrets[agent['service']], previous)
-                    self.observations[agent['service']] = observation
-                    return summarize(agent, container, observation)
-                except subprocess.TimeoutExpired:
-                    return summarize(agent, container, self.observations.get(agent['service']),
-                                     error='Timed out reading agent status. Observation will retry.')
-                except (OSError, ValueError, RuntimeError, zstandard.ZstdError) as error:
-                    return summarize(agent, container, self.observations.get(agent['service']), error=str(error))
-
-            with ThreadPoolExecutor(max_workers=min(8, len(self.agents))) as pool:
-                agents = list(pool.map(collect, self.agents))
+            # Poll existing work instead of starting another exec for a blocked resident.
+            wait(self.collectors.values(), timeout=2)
+            agents = []
+            for agent in self.agents:
+                service = agent['service']
+                container = containers.get(service, {})
+                future = self.collectors.get(container.get('Id'))
+                problem = None
+                if future and not future.done():
+                    problem = 'Still reading this resident. Showing the last available data.'
+                elif future:
+                    del self.collectors[container['Id']]
+                    try:
+                        self.observations[service] = future.result()
+                    except (OSError, ValueError, RuntimeError, zstandard.ZstdError) as error:
+                        problem = str(error)
+                agents.append(summarize(agent, container, self.observations.get(service), error=problem))
             error = None
         except (OSError, ValueError, KeyError, RuntimeError, HTTPException) as exception:
             error = 'Docker status lookup timed out. Observation will retry.' if isinstance(
@@ -570,7 +574,10 @@ def make_handler(observer):
             self.send_header('Content-Security-Policy',
                              "default-src 'self'; connect-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
             self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # The dashboard was closed or refreshed during a response.
 
         def log_message(self, *args):
             pass

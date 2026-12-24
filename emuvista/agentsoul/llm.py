@@ -35,8 +35,13 @@
     Schema 给模型说明字段要求。各业务模块仍要自己检查取值范围、来源编号和字段间的关系。
 """
 
+from datetime import datetime, timezone
 import json
 import os
+from threading import current_thread
+from time import monotonic
+import traceback
+from uuid import uuid4
 from typing import Callable, Optional, Sequence
 
 
@@ -78,6 +83,24 @@ class LLM:
         return result
 
 
+def _request_stage():
+    """Name the AgentSoul operation that called the shared model client."""
+    for frame, _ in traceback.walk_stack(None):
+        module = frame.f_globals.get('__name__', '')
+        if module.startswith(__package__ + '.') and module != __name__ and frame.f_code.co_name != 'ask':
+            return module.removeprefix(__package__ + '.') + '.' + frame.f_code.co_name
+    return 'llm'
+
+
+def _record_request(path, event):
+    # Never write prompts, generated text, headers or exception messages.
+    try:
+        with open(path, 'a', encoding='utf-8') as stream:
+            stream.write(json.dumps(event) + '\n')
+    except OSError:
+        pass  # Diagnostics must not turn a successful request into a failed observation.
+
+
 def resident_llm():
     """使用宿主提供的模型配置发送 AgentSoul 的 JSON 请求。"""
     import requests
@@ -92,12 +115,41 @@ def resident_llm():
 
     def generate(messages, *, response_format):
         url = os.environ.get('LLM_BASE_URL') or endpoints[os.environ['LLM_PROVIDER']]
-        response = client.post(
-            url.rstrip('/') + '/chat/completions', timeout=120,
-            headers={'Authorization': 'Bearer ' + os.environ['LLM_API_KEY']},
-            json={'model': os.environ['LLM_MODEL'], 'messages': messages, 'response_format': response_format},
-        )
-        response.raise_for_status()
-        return response.json()['choices'][0]['message']['content']
+        log = os.environ.get('EMUVISTA_AGENT_LOG')
+        if log:
+            event = {
+                'event': 'soul_request', 'run_id': os.environ['EMUVISTA_RUN_ID'],
+                'timestamp': datetime.now(timezone.utc).isoformat(), 'request_id': uuid4().hex,
+                'stage': _request_stage(), 'background': current_thread().name.startswith('soul-memory'),
+                'input_chars': sum(len(m['content']) for m in messages), 'status': 'running',
+            }
+            _record_request(log, event)
+        start = monotonic()
+        try:
+            response = client.post(
+                url.rstrip('/') + '/chat/completions', timeout=120,
+                headers={'Authorization': 'Bearer ' + os.environ['LLM_API_KEY']},
+                json={'model': os.environ['LLM_MODEL'], 'messages': messages, 'response_format': response_format},
+            )
+            if log:
+                event['http_status'] = response.status_code
+            response.raise_for_status()
+            data = response.json()
+            choice = data['choices'][0]
+            content = choice['message']['content']
+            if log:
+                usage = data.get('usage') or {}
+                event.update(status='success', finish_reason=choice.get('finish_reason'),
+                             input_tokens=usage.get('prompt_tokens'), output_tokens=usage.get('completion_tokens'))
+            return content
+        except Exception as error:
+            if log:
+                event.update(status='error', error=type(error).__name__)
+            raise
+        finally:
+            if log:
+                event.update(elapsed_ms=round((monotonic() - start) * 1000),
+                             completed_at=datetime.now(timezone.utc).isoformat())
+                _record_request(log, event)
 
     return LLM(generate)

@@ -1,7 +1,7 @@
 import random
 from math import isfinite
 
-from ..models.road import Road, RoadSurface
+from ..places.road import Road, RoadSurface
 
 
 def layout_roads(

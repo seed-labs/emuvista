@@ -130,7 +130,7 @@ class EmuVistaSimServer(Server):
             else:
                 node.importFile(str(self._map), '/opt/world/map.json')
             objects = world / 'map_objects'
-            files = [world / 'server.py', world / 'world_map.py', world / 'navigation.py',
+            files = [*sorted(world.glob('*.py')),
                      *sorted(objects.rglob('*.py')), *sorted(objects.rglob('*.json'))]
             for path in files:
                 node.importFile(str(path), '/opt/world/' + path.relative_to(world).as_posix())

@@ -1,10 +1,11 @@
-"""只读导入 Overpass JSON，在内存中补全建筑和地表描述、生成宿舍室内，生成 EmuVistaSim 地图。"""
+"""导入 Overpass JSON，补全建筑和地表描述，生成宿舍和教室。"""
 
 import argparse
 import hashlib
 import json
 import os
 import sys
+from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
@@ -25,12 +26,30 @@ from emuvista.services.EmuVistaSim.plugins.osm.enrichment import (
     parse_surface_descriptions,
     surface_inputs,
 )
-from emuvista.services.EmuVistaSim.world.map_objects import Dormitory, Surface
+from emuvista.services.EmuVistaSim.world.map_objects import (
+    Classroom,
+    Dormitory,
+    Surface,
+)
+from emuvista.services.EmuVistaSim.world.map_objects.assets import read_object
 from emuvista.services.EmuVistaSim.world.world_map import WorldMap
 
-DEFAULT_RADIUS = 700
 DEFAULT_ENV = HERE / ".env"
 MAX_REPAIRS = 2
+
+
+def first_coordinate(elements):
+    """按输入顺序取第一个可用于地图投影的坐标。"""
+    for element in elements:
+        for part in chain((element,), element.get("members", ())):
+            for point in chain((part,), part.get("geometry", ())):
+                if not point:
+                    continue
+                lat, lon = point.get("lat"), point.get("lon")
+                if (type(lat) in (int, float) and -90 < lat < 90
+                        and type(lon) in (int, float) and -180 <= lon <= 180):
+                    return lat, lon
+    raise ValueError("找不到有效的地图坐标，请检查 Overpass 数据是否使用 out geom; 导出。")
 
 
 def settings(env_file):
@@ -201,12 +220,52 @@ def setup_dormitories(world: WorldMap):
     return len(dorms)
 
 
+def setup_classrooms(world: WorldMap, plans: dict | None = None):
+    """默认按楼名识别空教学楼，也可显式指定建筑 ID 或唯一楼名。"""
+    if plans is None or plans.keys() & Classroom.PLAN_FIELDS:
+        # OSM 的 university 也包括院系办公楼、科研楼等。
+        defaults = plans or {}
+        plans = {
+            b.id: defaults for b in world.all_buildings
+            if not b.rooms and ("教学楼" in b.name or "教学大楼" in b.name)
+        }
+        if defaults and not plans:
+            raise ValueError("没有可套用模板的空教学楼。请在生成底图时传入 --classrooms，或按建筑 ID 指定教室。")
+    selected = []
+    for building, plan in teaching_buildings(world, plans):
+        if not isinstance(plan, dict) or plan.keys() - Classroom.PLAN_FIELDS:
+            raise ValueError(f"{building.name} 的配置只能包含 rooms_per_floor、rooms、seats 和 teacher。")
+        try:
+            Classroom(building).generate_rooms(**plan)
+        except ValueError as exc:
+            raise ValueError(f"{building.name}：{exc}") from exc
+        selected.append(building)
+    return selected
+
+
+def teaching_buildings(world: WorldMap, plans: dict):
+    """按 ID 或唯一楼名定位建筑，拒绝同一栋楼的重复配置。"""
+    selected = set()
+    for key, plan in plans.items():
+        building = world.building(key)
+        if building is None:
+            matches = [b for b in world.all_buildings if b.name == key]
+            if not matches:
+                raise ValueError(f"找不到教学楼 {key!r}，请检查建筑 ID 或名称。")
+            if len(matches) > 1:
+                raise ValueError(f"有多栋建筑名为 {key!r}，请改用建筑 ID：{', '.join(b.id for b in matches)}")
+            building = matches[0]
+        if building.id in selected:
+            raise ValueError(f"{building.name} 的教室配置重复。")
+        selected.add(building.id)
+        yield building, plan
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--center", required=True, nargs=2, type=float, metavar=("LAT", "LON"), help="WGS84 纬度 经度")
-    parser.add_argument("--radius", type=int, default=DEFAULT_RADIUS, help="半径，单位米，默认 %(default)s")
     parser.add_argument("--name", help="地图名称")
     parser.add_argument("--input", required=True, type=Path, help="本地 Overpass JSON（out geom）")
+    parser.add_argument("--classrooms", type=Path, help="通用教学楼模板或按建筑 ID、楼名指定的教室配置 JSON")
     parser.add_argument("--output", "--map", type=Path, default=HERE / "map.json")
     parser.add_argument("--region", help="给模型的区域背景，自定义数据默认使用 --name")
     parser.add_argument("--batch-size", type=int, default=8, help="每批建筑或地表的数量，默认 %(default)s")
@@ -216,20 +275,25 @@ def main():
     if args.batch_size < 1:
         parser.error("--batch-size 必须为正整数。")
     source = args.input.expanduser().resolve()
-    if args.output == source:
+    if args.output == source or (args.classrooms and args.output == args.classrooms.resolve()):
         parser.error("地图输出路径不能指向输入文件。")
     if args.output.is_dir():
         parser.error("--output 请指定地图文件路径。")
-    center = tuple(args.center)
-    name = args.name or f"街区 {center[0]}, {center[1]}"
     region = args.region or args.name or ""
     try:
-        area = osm.LocalMap(*center, args.radius)
+        classrooms = read_object(args.classrooms) if args.classrooms else None
         data = osm.read_overpass(source)
+        lat, lon = first_coordinate(data["elements"])
+        area = osm.LocalMap(lat, lon)
+        name = args.name or f"街区 {lat}, {lon}"
+        print(f"地图原点取首个有效坐标（{lat}, {lon}）。", flush=True)
         count = process(data, region, args.env_file, args.batch_size, HERE / ".runtime/buildings")
         world = osm.build_map(data["elements"], area, name)
         surface_count = describe_surfaces(world, data["elements"], region, args.env_file, args.batch_size)
         dorm_count = setup_dormitories(world)
+        teaching_buildings = setup_classrooms(world, classrooms)
+        if teaching_buildings:
+            setup_entrances(world, teaching_buildings)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=args.output.parent) as directory:
             staged = Path(directory) / args.output.name
@@ -240,7 +304,8 @@ def main():
     if count or surface_count:
         print(f"已补全 {count} 条建筑记录、{surface_count} 条地表描述。")
     print(f"{world.name} · {len(world.roads)} 段道路，{len(world.buildings)} 条建筑记录，{dorm_count} 栋宿舍，"
-          f"{len(world.sites or [])} 处场所范围，{len(world.ground_surfaces)} 块地表 → {args.output}")
+          f"{len(teaching_buildings)} 栋教学楼，{len(world.sites or [])} 处场所范围，"
+          f"{len(world.ground_surfaces)} 块地表 → {args.output}")
     print("© OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright")
 
 

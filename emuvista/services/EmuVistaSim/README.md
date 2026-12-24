@@ -3,58 +3,90 @@
 EmuVistaSim runs a multiplayer Python world, with optional SEED deployment and Unreal Engine integration.
 
 - [`world/`](world/) contains the map, players, interactions, chat and HTTP server. Run `python3 world/server.py --map MAP.json --agents ROSTER.json` from this directory with Python 3.10 or later. The base world uses only the standard library. A minimal local roster is `[{"id":"alice","name":"Alice","address":"127.0.0.1"}]`.
-- [`plugins/play/`](plugins/play/) serves the shared browser client used by [H40](../../../examples/H40_build_map_from_realworld/), [E40](../../../experiments/E40_emuvistasim/) and [E41](../../../experiments/E41_yuquan/). Omit `--agents` when starting a world with only browser players.
-- [`tools/game/handlers.py`](tools/game/handlers.py) uses the resident’s Shop or Payment tools to buy merchandise.
+- [`plugins/play/`](plugins/play/) serves the shared browser client used by [H40](../../../examples/H40_build_map_from_realworld/) and [E99](../../../experiments/E99_virtual_world_with_agents/). Omit `--agents` when starting a world with only browser players.
+- DSH uses the [game Skill](tools/game/skills/game/SKILL.md) and [game.py](tools/game/skills/game/scripts/game.py). LangChain exposes [`game.command`](tools/game/tools.json) through [handlers.py](tools/game/handlers.py). Both use the [shared client](tools/game/skills/game/scripts/client.py) to send commands to Sim.
 - [`EmuVistaSimService.py`](EmuVistaSimService.py) declares the SEED layer dependencies and creates an `EmuVistaSimServer` for each virtual node.
 - [`EmuVistaSimServer.py`](EmuVistaSimServer.py) configures the node, installs the Python world, and sets the startup command for [`world/server.py`](world/server.py). [`tools/game/`](tools/game/) exposes the resident command API to agents.
 
+## World code guide
+
+[server.py](world/server.py) handles HTTP, the Play socket and startup.
+[game.py](world/game.py) loads the world, identifies players and serializes multiplayer
+commands and purchases. [views.py](world/views.py) builds the scene and SVG map.
+[world_map.py](world/world_map.py) owns map data, shared occupancy and spatial queries.
+[navigation.py](world/navigation.py) computes routes.
+
+A command goes from `Player.execute_local()` to [commands.py](world/map_objects/players/commands.py).
+[targets.py](world/map_objects/players/targets.py) resolves names. If the player needs to
+approach a target, [Walk](world/map_objects/players/walk.py) keeps the pending command until
+arrival. The dispatcher then rechecks the interaction. Edit [look.py](world/map_objects/players/look.py)
+for text observations and [actions.py](world/map_objects/actions.py) for item action bindings.
+
+### Player state
+
+Read [player.state](world/map_objects/players/state.py) for the three dimensions of a player's
+current state. These values are derived from the walk, seat, bed and shared session.
+
+| Situation | `movement` | `posture` | `activity` |
+| --- | --- | --- | --- |
+| Walking outside | `walking` | `standing` | `idle` |
+| Waiting in a seat | `idle` | `sitting` | `idle` |
+| Attending class | `idle` | `sitting` | `attending` |
+| Teaching | `idle` | `standing` | `teaching` |
+| Sleeping | `idle` | `lying` | `sleeping` |
+
+Use commands to change state so the world can enforce capacity and activity membership.
+`player.state.snapshot()` supplies the existing `walk`, `seated_on`, `sleeping_on` and
+`activity` fields to Play and multiplayer clients. Runtime state stays out of saved maps.
+
 ## Running an experiment
 
-H40, E40 and E41 share the [Play launcher](plugins/play/launcher.py) and [deployment helpers](plugins/play/deployment.py). From the experiment directory, run `python3 experiment.py` to compile the deployment, `docker compose -f output/docker-compose.yml build` to prepare its images, then `python3 start.py` to start the network. Stop it with `python3 start.py --stop`. For a custom `--output`, point Compose at the generated `docker-compose.yml` in that directory. Use BuildKit and Compose with support for `additional_contexts`. Prepare the application images listed in the [E40](../../../experiments/E40_emuvistasim/README.md) or [E41](../../../experiments/E41_yuquan/README.md) instructions before building the nodes. After recompiling, rebuild the images. For a restart, run only `python3 start.py`. Use `python3 start.py play` for a local preview and `python3 start.py play --stop` to stop that preview. Previews are identified by `--port`. Either mode accepts `--foreground` for interactive use with Ctrl+C.
+For a single-player preview, run `python3 start.py play` in [H40](../../../examples/H40_build_map_from_realworld/). Stop it with `python3 start.py play --stop`. Use `--map` to select a map and `--port` to select the preview port. The local preview needs only the Python standard library.
 
-The launcher reserves the requested loopback port before starting containers with `--no-build --pull never`. E40 and E41 start their residents after the required services are ready. Running either experiment online can incur model charges. The local preview uses only the Python standard library.
+For a world with residents, follow the [E99 deployment instructions](../../../experiments/E99_virtual_world_with_agents/README.md#physical-world-and-play). E41 uses the same commands from its own directory. Compile with `python3 virtual_world_with_agents.py`, build the generated images, then use `python3 start.py`. Running residents can incur model charges.
 
 ## Play and Unreal Engine
 
-Play serves the browser, the E40 resident dashboard and the UE viewer on `127.0.0.1:8088`. E41 and [E99](../../../experiments/E99_virtual_world_with_agents/README.md#physical-world-and-play) use an independent Monitor on `127.0.0.1:8090`. The editor and packaged game fetch `/api/map` on scene entry and retry until the server responds with a valid map. They never read a local map. Restart the scene to load a different map. For a custom Play port, pass the same port to UE with `-PlayPort` (for example, `-PlayPort=18088`).
+Play serves the browser and the UE viewer on `127.0.0.1:8088`. E41 and [E99](../../../experiments/E99_virtual_world_with_agents/README.md#physical-world-and-play) use an independent Monitor on `127.0.0.1:8090`. The editor and packaged game fetch `/api/map` on scene entry and retry until the server responds with a valid map. They never read a local map. Restart the scene to load a different map. For a custom Play port, pass the same port to UE with `-PlayPort` (for example, `-PlayPort=18088`).
 
 | Play route | Data |
 | --- | --- |
 | `/api/map` | Static geometry captured when Sim or the local preview loaded the map. |
-| `/api/agents` | Live avatar positions, appearance, walking paths and active speech bubbles for local previews and E40/E41/E99. |
+| `/api/agents` | Live avatar positions, appearance, walking paths and active speech bubbles for local previews and E41/E99. |
 | `/api/world` | World name, positions in simulation coordinates, inventories and the SVG map. |
-| `/api/state` | E40 dashboard data for the page and UE Tab panel. H40, E41 and E99 supply player names with empty call lists. |
+| `/api/state` | Player identities and empty call lists in H40, E41 and E99. For tool calls, use the separate Monitor’s `/api/state` on port 8090 by default. |
 
-These GET requests do not join a player. Opening the online browser page joins one through `/live`. The browser, UE and Sim HTTP calls share one host port. Host Play uses the private `sim/api.sock` Unix socket in the deployment directory to reach the same request handler as the container's TCP port 8088. No Sim TCP ports are published by Docker in H40, E40, E41 or E99. Keep the deployment on a Linux filesystem that supports Unix sockets.
+These GET requests do not join a player. Opening the online browser page joins one through `/live`. The browser, UE and Sim HTTP calls share one host port. Host Play uses the private `sim/api.sock` Unix socket in the deployment directory to reach the same request handler as the container's TCP port 8088. No Sim TCP ports are published by Docker in H40, E41 or E99. Keep the deployment on a Linux filesystem that supports Unix sockets.
 
 External players can POST JSON to `/join` and `/command` through online Play. Generate a private UUIDv4 and send it as `Authorization: Bearer <uuid>` on both requests. Join with `{"name":"Visitor"}`, then send commands such as `{"command":"look"}`. Each key identifies a separate player. The browser form uses its own identity. Shop callbacks remain internal.
 
-H40 stores east, north and up in metres in `map.json`. Browser coordinates, `/live` and `move` use those same axes. For Unreal's left-handed world, Play in H40, E41 and E99 converts both `/api/map` and `/api/agents` to east, south and up in metres. For a north-up overhead view, use pitch −90° and yaw −90°. E40 keeps its native UE axes.
+H40 stores east, north and up in metres in `map.json`. Browser coordinates, `/live` and `move` use those same axes. For Unreal's left-handed world, Play in H40, E41 and E99 converts both `/api/map` and `/api/agents` to east, south and up in metres. For a north-up overhead view, use pitch −90° and yaw −90°.
 
 After the map loads, the UE map generator requests `/api/agents` directly, with one request in flight and a 0.2 s delay after each successful response. The editor and packaged game display named avatars for outdoor players and spatial rooms. Virtual rooms hide their occupants. Changing the session replaces the previous avatars. Failed requests retry after one second and stale avatars are cleared after five seconds without a valid snapshot. The fixed `-E20WalkPreview` demonstration skips live synchronization.
 
-The default camera frames the initial group once if the viewer has not moved. Press **F** to move the camera to the next visible resident. **Tab** opens the monitor. Changing the map requires re-entering the scene.
+The default camera frames the initial group once if the viewer has not moved. Press **F** to move the camera to the next visible resident. **Tab** opens the player list. Changing the map requires re-entering the scene.
 
 During a walk, `/api/agents` includes `walk.id` and `walk.path`. The path starts at the current foot position and lists the remaining turns and destination in metres. The simulation controls the route, speed and arrival.
 
-With Play on the default port, double-click the packaged UE executable to see speech bubbles. E40, E41 and E99 enable speech during deployment. Host Play automatically reads `speech.key` from the selected output directory and uses it over the private Sim socket. Local clients of Play can read active speech without a key. Direct requests to Sim inside the emulated network still need the read-only bearer key for speech.
+With Play on the default port, double-click the packaged UE executable to see speech bubbles. E41 and E99 enable speech during deployment. Host Play automatically reads `speech.key` from the selected output directory and uses it over the private Sim socket. Local clients of Play can read active speech without a key. Direct requests to Sim inside the emulated network still need the read-only bearer key for speech.
 
 In a local preview, type `say Hello` in Play to test a bubble without running agents. UE shows the latest utterance for up to six seconds when the camera is within ten metres and has a clear line of sight to the speaker.
 
 ## SEED deployment
 
 - Import `EmuVistaSim` from `emuvista.services.EmuVistaSim`. Call `install(vnode)` and bind the vnode to an emulator host.
-- On the returned server, `setMap(path)` copies the map into the image by default. E40, E41 and E99 use `setMap(path, mount=True)` to bind-mount the host file read-only at `/opt/world/map.json`. Keep the source file outside the compilation output. The game loads it at startup, so restart the game container after editing the file. Use `setWorldDirectory(path)` to mount a custom implementation read-only.
+- On the returned server, `setMap(path)` copies the map into the image by default. H40, E41 and E99 use `setMap(path, mount=True)` to bind-mount the host file read-only at `/opt/world/map.json`. Keep the source file outside the compilation output. The game loads it at startup, so restart the game container after editing the file. Use `setWorldDirectory(path)` to mount a custom implementation read-only.
 - `setResidents(roster)` registers resident IDs, names and network addresses. `setHostname(address)` configures the game URL exported by `agents.addToolsFrom(server)`.
 - Resident nodes use port 8088 for state and commands. Use `enablePlay()` for host Play and create a private `sim/` directory (mode 0700) under the compiled output. For a standalone deployment without Play, `enableHostAccess(port)` publishes the Sim API directly on loopback (default 8088).
-- Call `connectPayment(payment, wallets)` before `agents.addToolsFrom(game)`. Map resident IDs to public Payment account IDs in `wallets`. Install the Payment tools with `agents.addToolsFrom(payment)` and allow `payment.balance`, `payment.transfer` and `payment.receipt`.
-- Set the cash register owner to the merchant’s name. Add products to its catalog with `register.add_product("bread", "面包", price=3, type="food")`. Direct wallet transfers support up to USD 100 per unit. In spatial rooms, `buy <code>` moves the buyer within 1.5 m of the register in Python. Virtual rooms only require the buyer to be in the room.
-- With Payment alone, the register supplies the seller, price and transfer UUID. The agent tool checks the committed receipt against the UUID, payer, payee, amount and currency before calling `/purchase/confirm`. The game trusts the deployed tool with a shared confirmation token and delivers once per pending transfer. This flow is for trusted simulation nodes. The game has no independent access to the wallet ledger.
-- For one supermarket with online and in-store checkout, call `game.connectShop(shop, building_id, delivery_key)` after `connectPayment`. [E40](../../../experiments/E40_emuvistasim/experiment.py) installs the corresponding [Shop loader](plugins/shop.php) and exports listings with `Supermarket.shop_store(building)`. Allow `shop.catalog`, `shop.order`, `shop.pay`, `shop.orders`, `payment.balance` and `payment.banks`. Use `game.command` with `buy <code>` at the register. For online purchases, agents use `shop.catalog`, pass numeric product IDs and a unique request ID to `shop.order`, then call `shop.pay` with the order ID. Shop verifies payment and sends a keyed request to `/shop/deliver`. Only the game and Shop receive the delivery key.
+- Call `connectPayment(payment, wallets)` before `agents.addToolsFrom(game)`. Map resident IDs to public Payment account IDs in `wallets`. Install the Payment tools with `agents.addToolsFrom(payment)`.
+- Set the cash register owner to the merchant’s name. Add products to its catalog with `register.add_product("bread", "面包", price=3, type="food")`. Direct wallet transfers support up to USD 100 per unit. In spatial rooms, `buy <product name>` moves the buyer within 1.5 m of the register in Python. Virtual rooms only require the buyer to be in the room.
+- For Payment-only purchases, the LangChain handler requires `payment.balance`, `payment.transfer` and `payment.receipt`. The register supplies the seller, price and transfer UUID. The handler checks the committed receipt against the UUID, payer, payee, amount and currency before calling `/purchase/confirm`. The game trusts the deployed tool with a shared confirmation token and delivers once per pending transfer. This flow is for trusted simulation nodes. The game has no independent access to the wallet ledger.
+- For in-store and online purchases, call `game.connectShop(shop, building_id, delivery_key)` after `connectPayment`. The [physical world plugin](plugins/physical_world.py) installs the [Shop loader](plugins/shop.php) and exports listings with `Supermarket.shop_store(building)`. DSH requires both Shop and Payment for in-store purchases. For LangChain, allow `game.command`, `payment.balance`, `shop.order`, `shop.checkout`, `shop.pay` and `shop.orders`.
+- In the store, use `look` to find product names and send `buy 全麦面包` once. For online purchases with [LangChain’s Shop tools](../ShopService/app/tools/tools.json), find numeric product IDs with `shop.catalog`, pass an `items` list to `shop.order`, review the order with `shop.checkout` and confirm with `shop.pay`. Shop verifies payment and sends a keyed request to `/shop/deliver`.
 
 Use `game.command` with `say <message>` to speak a single line of up to 120 characters. Only listeners within 10 m at that instant can hear it. Both players must be outdoors or in the same room. New speech is delivered in the next ordinary command’s `heard` array. `listen` returns the last ten messages received by this player and `look` lists who can currently hear them.
 
-The [E40_emuvistasim experiment](../../../experiments/E40_emuvistasim/README.md) includes the topology, sample map, generator, browser preview and monitor.
+See [H40](../../../examples/H40_build_map_from_realworld/) for map generation and single-player preview, and [E99](../../../experiments/E99_virtual_world_with_agents/README.md#physical-world-and-play) for agents and Monitor.
 
 ### Walking
 
@@ -68,7 +100,7 @@ The server samples elapsed time when processing commands and snapshots. Movement
 
 `look` shows building entrances and lists the available `enter <building name> [room name]` commands for up to six rooms. Larger buildings show a `rooms <building name>` hint. This command also works while walking. Inside a building, `rooms` lists the current building's destinations. Buildings need a unique name on the map and rooms need a unique name within their building for selection by name. IDs remain valid and disambiguate duplicate names. A single room can be selected by building name alone. Buildings without rooms only support an outdoor approach.
 
-`enter`, `exit`, `get`, `sit` and custom item commands return `walking` when an approach is needed. On arrival the game rechecks the interaction and runs it once. Query `status` for the outcome. A successful redirect or `stop` cancels the pending action. Spatial rooms use the indoor entry point and outdoor doorway. Virtual rooms keep the player's position at the doorway while the avatar is hidden.
+`enter`, `exit`, `get`, `sit`, `sleep` and custom item commands return `walking` when an approach is needed. On arrival the game rechecks the interaction and runs it once. Query `status` for the outcome. A successful redirect or `stop` cancels the pending action. Spatial rooms use the indoor entry point and outdoor doorway. Virtual rooms keep the player's position at the doorway while the avatar is hidden.
 
 For in-store purchases the agent tool and Play automatically resume `buy` after the approach. A direct HTTP client receiving `checkout_walk_id` should wait for the indicated duration and repeat the same command with that ID and its budget. The game verifies the walk and register proximity before issuing a quote. Polling game state never initiates payment.
 
@@ -76,7 +108,7 @@ For in-store purchases the agent tool and Play automatically resume `buy` after 
 
 ### Dormitories
 
-[H40](../../../examples/H40_build_map_from_realworld/build_map.py) uses [Dormitory](world/map_objects/prefabs/dormitory/) to furnish all dormitory buildings. The [H40 customization example](../../../examples/H40_build_map_from_realworld/customize.example.py) assigns existing beds and personal items to residents. Customization runs offline using the built-in housing plan or a local JSON file supplied with `--annotations`.
+[H40](../../../examples/H40_build_map_from_realworld/build_map.py) uses [Dormitory](world/map_objects/prefabs/dormitory/) to furnish all dormitory buildings. The [E99 customization script](../../../experiments/E99_virtual_world_with_agents/customize.example.py) assigns existing beds and personal items to residents. Customization runs offline using the built-in housing plan or a local JSON file supplied with `--annotations`.
 
 ```python
 dorm = Dormitory(building)
@@ -87,9 +119,54 @@ dorm.assign("301", "Alice", bed=1)
 
 Numbered virtual rooms use the floor followed by a two-digit index. The bed, desk, chair and wardrobe share the assigned resident's name in `owner`. A pickable item of type `personal` with a non-public owner checks the player's name on pickup. This is a simulation rule. Room entry remains open.
 
+### Classrooms and activities
+
+Use the [teaching building template](world/map_objects/prefabs/classroom/template.json)
+to furnish an existing building before saving the map. The default is two virtual
+classrooms per floor, six seats per room and a public podium. The floor count comes
+from `building_profile.levels` and defaults to one.
+
+```python
+from emuvista.services.EmuVistaSim.world.map_objects import Classroom
+
+Classroom(building).generate_rooms()
+```
+
+For a single room, use `Classroom(building).add_room("101", seats=6)` on an empty
+building. For a custom layout, `generate_rooms(rooms_per_floor=[2, 1], seats=24)`
+creates rooms 101, 102 and 201. [H40](../../../examples/H40_build_map_from_realworld/README.md#教学楼)
+selects teaching buildings by name and accepts a local template or a per-building plan
+with `--classrooms`. The first standing player to use the public podium starts
+the class. Pass `teacher="张老师"` to restrict it by player name, following the bed ownership
+convention. This is a simulation rule. Classes start and end manually.
+
+Use two players in the same multiplayer world. Each sends `enter 第五教学大楼 101`
+and waits for arrival. A single-player preview can try the teacher commands.
+
+| Player | Commands in order |
+| --- | --- |
+| Teacher | `teach 讲台` then `write 黑板 第一讲 TCP` |
+| Student | `sit 座位01` then `attend` |
+| Either | `look` shows the room and board. `status` shows the current activity. |
+| Student | `leave_activity` stops attending and keeps the seat. Standing or changing seats also stops attendance. |
+| Teacher | `leave_activity` ends class for everyone and clears the board. |
+
+While participating, command replies, `/api/world` and `/api/agents` include an
+`activity` object with a shared `id`, `kind` (`class`), `role` (`授课` or `听课`),
+`leader` and a `participants` count including the teacher. The field is absent when idle.
+
+[Activity](world/map_objects/session.py) models a stationary group with a leader.
+For example, a custom action can call
+`world.activities.start(Activity(room, player, "meeting", "主持", "参会"))`.
+Use `in_room(room)` to find the activity, `join(player, activity)` to participate,
+`current(player)` to check membership and `leave(player)` to stop. Each room and player
+can have one active session. Moving, switching rooms, changing seats or sleeping ends
+participation. The leader's departure ends the session for everyone. Sessions and board
+text stay in memory and are excluded from saved maps.
+
 ## OpenStreetMap import
 
-The [OSM plugin](plugins/osm/) converts Overpass JSON with `out geom;` into a `WorldMap`. It uses the Python standard library and runs before deployment. First follow [H40](../../../examples/H40_build_map_from_realworld/) to export the [Zijingang query](../../../examples/H40_build_map_from_realworld/data/zijingang.overpassql) as raw OSM JSON. Then run the following from the repository root.
+The [OSM plugin](plugins/osm/) converts Overpass JSON with `out geom;` into a `WorldMap`. It uses the Python standard library and runs before deployment. First follow the [H40 data guide](../../../examples/H40_build_map_from_realworld/data/README.md) to export the [Zijingang query](../../../examples/H40_build_map_from_realworld/data/zijingang.overpassql) as raw OSM JSON. Then run the following from the repository root.
 
 ```python
 from emuvista.services.EmuVistaSim.plugins import osm
@@ -101,7 +178,7 @@ world = osm.load_map(
 world.save("/tmp/zijingang-map.json")
 ```
 
-The importer requires a local `source` file. The center is a WGS84 latitude and longitude pair. The radius is in metres. The importer projects the neighborhood onto a local east/north plane, groups places by building, marks named gates as passable fixed items and selects an outdoor spawn. See [H40](../../../examples/H40_build_map_from_realworld/README.md) for conversion limits and OpenStreetMap attribution.
+The Python call above selects a disk around a WGS84 latitude and longitude, with the radius in metres. The [H40 build script](../../../examples/H40_build_map_from_realworld/README.md) imports all supported features in the file and uses the first valid coordinate as its origin. Both project the neighborhood onto a local east/north plane, group places by building, mark named gates as passable fixed items and select an outdoor spawn.
 
 Researchers supply their own data. The [example Overpass QL query](../../../examples/H40_build_map_from_realworld/data/zijingang.overpassql) shows the feature filters used for H40. Replace every `(around:700,30.306,120.08075)` with your radius in metres, latitude and longitude. Keep `[out:json]` and `out geom;` to include geometry. Save the raw JSON with its `elements` array and pass the file path as `source`. The importer runs offline and does not read the query file.
 
@@ -115,7 +192,7 @@ The optional `sites` list stores closed places such as campuses and clinics with
 
 ### Ground surfaces
 
-Maps can set `default_ground` and add an ordered `ground_surfaces` list. Both fields are optional. H40 uses `concrete` for unmarked ground. The OSM importer keeps complete polygons whose bounding box centers are within the query radius. It skips indoor pitches and underground parking. Play draws the surfaces in list order beneath roads and buildings.
+Maps can set `default_ground` and add an ordered `ground_surfaces` list. Both fields are optional. H40 uses `concrete` for unmarked ground. The OSM importer keeps complete polygons and skips indoor pitches and underground parking. Play draws the surfaces in list order beneath roads and buildings.
 
 Outdoor `look` includes nearby ground polygons and their optional `description`. The default sight radius is 50 m. An explicit `player.look_radius` overrides it. Distances use the nearest point on each polygon at Z = 0, including the edges of holes. Overlapping surfaces are listed separately. For roads sharing a name, the text shows the segment count and the closest segment. Hearing remains at 10 m and physical interaction at 1.5 m.
 
@@ -130,7 +207,7 @@ pond = Surface(
 assert pond.contains((2, 2)) and not pond.contains((5, 5))
 ```
 
-Each [Surface](world/map_objects/models/surface.py) uses absolute world XY coordinates in metres. The outer ring and each hole close automatically. Use `type` for the feature (e.g. `pitch`), `material` for an optional finish (e.g. `acrylic`) and `asset_path` for an optional UE material reference. The map API preserves all three fields.
+Each [Surface](world/map_objects/places/surface.py) uses absolute world XY coordinates in metres. The outer ring and each hole close automatically. Use `type` for the feature (e.g. `pitch`), `material` for an optional finish (e.g. `acrylic`) and `asset_path` for an optional UE material reference. The map API preserves all three fields.
 
 In the UE project, `JsonGroundSurfaces.cpp` triangulates the polygons with their holes. On the level's map generator, **Ground → Surface Materials** maps finish and feature names to materials. A valid `/Game/...` material path on a patch takes precedence. Include custom assets in the packaged build. H40 uses Premium Concrete for paving, GrassMat on lawns and WaterMaterials on flat water. **Woodland Tree** selects the instanced tree for `wood` areas. Tree locations are estimated from the woodland outline. Ground meshes and trees leave collision and pathfinding unchanged, including across water. Maps without ground settings retain the original floor.
 
@@ -138,26 +215,34 @@ For an existing H40 Docker deployment, stop it, then run `python3 experiment.py 
 
 ## Map objects
 
-Use the [public imports](world/map_objects/__init__.py) to define buildings directly in Python, load a prefab or select items by catalog ID. Each placement produces a `Building` or `Item` with its own state.
+Use the [public imports](world/map_objects/__init__.py) to define building and item templates directly in Python or load a prefab. Each placement produces a `Building` or `Item` with its own state.
 
 ```python
 from emuvista.services.EmuVistaSim.world.map_objects import BuildingAsset, ItemAsset, Room, Supermarket
 
 hall = BuildingAsset(name="社区活动中心", width=8, depth=6, count=1, rooms=(Room("main", "大厅"),))
 market = Supermarket.load(min_count=1, max_count=2, layout="random")
-benches = ItemAsset.load("bench", count=3)
+benches = ItemAsset(id="bench", name="街边长椅", count=3, radius=1.2, seats=2)
 ```
 
-| Directory | Responsibility | Examples |
+| Module or directory | Responsibility | Examples |
 | --- | --- | --- |
-| [`models/`](world/map_objects/models/) | Objects in the running world, their state and interactions | `building.py`, `room.py`, `item.py`, `player.py` |
-| [`models/items/`](world/map_objects/models/items/) | Subclasses of `Item` | [`CashRegister`](world/map_objects/models/items/cash_register.py), [`Food`](world/map_objects/models/items/food.py) |
-| [`assets/`](world/map_objects/assets/) | Reusable asset definitions and catalog loading | `building_asset.py`, `item_asset.py` |
-| [`assets/catalog/`](world/map_objects/assets/catalog/) | Item templates grouped by category | `items/furniture.json`, `items/groceries.json` |
-| [`prefabs/`](world/map_objects/prefabs/) | Complete presets with fixtures, layouts and configuration methods | [`supermarket/`](world/map_objects/prefabs/supermarket/) |
+| [`places/`](world/map_objects/places/) | Indoor and outdoor spaces | `building.py`, `room.py`, `road.py`, `surface.py` |
+| [`item.py`](world/map_objects/item.py) | Shared item model, loading and interaction hooks | `Item` |
+| [`prefabs/items/`](world/map_objects/prefabs/items/) | Reusable items for different locations | `chair.py`, `bed.py`, `food.py`, `cash_register.py` |
+| [`players/`](world/map_objects/players/) | Player state, movement, commands and observations | `player.py`, `state.py`, `commands.py`, `look.py` |
+| [`session.py`](world/map_objects/session.py) | Shared session membership and lifecycle | `Activity`, `ActivityManager` |
+| [`assets.py`](world/map_objects/assets.py) | Placement templates and JSON input validation | `BuildingAsset`, `ItemAsset`, `read_object` |
+| [`prefabs/`](world/map_objects/prefabs/) | Presets with layouts, fixtures and place-specific rules | [`classroom/`](world/map_objects/prefabs/classroom/), [`supermarket/`](world/map_objects/prefabs/supermarket/) |
 | [`generation/`](world/map_objects/generation/) | Seeded road layout and placement algorithms | `roads.py`, `buildings.py`, `items.py` |
 
-The [room module](world/map_objects/models/room.py) defines both `Room` and its subclass `SpatialRoom`. The map loader recognizes a spatial room by `kind="spatial"` and a cash register by `type="checkout"` or a local ID such as `checkout` or `checkout_2`. The explicit type takes precedence. In Python, use `CashRegister("counter", "收银台", Transform((3, 2, 0)))` to create a register with a custom ID. The object supports inspection and custom actions even when Payment is disabled.
+For example, [the classroom prefab](world/map_objects/prefabs/classroom/classroom.py) places furniture,
+[the podium](world/map_objects/prefabs/classroom/podium.py) binds `teach`, and
+[ClassSession](world/map_objects/prefabs/classroom/session.py) handles participation and board text.
+Common [identifiers](world/map_objects/identifiers.py) and [transforms](world/map_objects/transform.py)
+live at the package root. External scripts should import from `world.map_objects` directly.
+
+The [room module](world/map_objects/places/room.py) defines both `Room` and its subclass `SpatialRoom`. The map loader recognizes a spatial room by `kind="spatial"` and a cash register by `type="checkout"` or a local ID such as `checkout` or `checkout_2`. The explicit type takes precedence. In Python, use `CashRegister("counter", "收银台", Transform((3, 2, 0)))` to create a register with a custom ID. The object supports inspection and custom actions even when Payment is disabled.
 
 ### Object IDs and movement
 
@@ -182,7 +267,7 @@ clinic = BuildingAsset(
 
 Each placement has independent rooms and items. Coordinates in a template are local to the building. The room's `placed()` method transforms spatial coordinates into world coordinates. The map assigns unique item IDs when it collects the placed rooms.
 
-`WorldMap.load(path)` reads JSON and passes the result to `WorldMap.from_dict(data)`. Each [map model](world/map_objects/models/) parses its own fields with `from_dict()`. Both building templates and saved buildings use `Room.from_dict()` for interiors. `Item.from_dict()` and `ItemAsset.create()` share `Item.create()` to select the item subclass.
+`WorldMap.load(path)` reads JSON and passes the result to `WorldMap.from_dict(data)`. Each [map object](world/map_objects/) parses its own fields with `from_dict()`. Both building templates and saved buildings use `Room.from_dict()` for interiors. `Item.from_dict()` and `ItemAsset.create()` share `Item.create()` to select the item subclass.
 
 [`WorldMap.generate()`](world/world_map.py) coordinates the three generation steps. The individual entry points remain `Road.generate_roads()`, `Building.generate_buildings()` and `Item.generate_items()`. Experiment-specific owners, prices and product lists stay in the experiment.
 
@@ -205,14 +290,14 @@ market.add_product("milk", "鲜牛奶", display="fridge_1", price=2.50)
 
 The register holds a catalog keyed by store-local codes. Omit the code to derive it from the name. Each entry contains the name, price in cents, optional stock and delivery details. A display is optional and supplies descriptive text. Catalog entries have no map position or item ID. Use `look` or `inspect 收银台` to see prices and stock.
 
-Only confirmed delivery creates a separate inventory item for each unit. Use `type="food"` to deliver a `Food` instance. After `buy 梨`, run `inventory` and then `eat 梨` to consume one. Use `eat 梨2` to select a specific unit when that label appears. Eating leaves the store inventory unchanged and has no satiety effect.
+Only confirmed delivery creates a separate inventory item for each unit. Use `type="food"` to deliver a `Food` instance. After `buy 梨`, run `inventory` and then `eat 梨` to consume one. Use `eat 梨2` to select a specific unit when that label appears. Eating consumes one carried item and leaves store inventory unchanged. Sim applies no fixed hunger reduction. [AgentSoul](../../agentsoul/character_state/needs/appraisal.py) can reassess hunger if the meal becomes a new or updated event.
 
 ### Customizing instances in Python
 
 Each call to `load()` returns a separate, editable template. Use `count=1` and distinct ID prefixes when an experiment needs two specific shops. Generated IDs still receive unique suffixes when prefixes coincide.
 
 ```python
-from emuvista.services.EmuVistaSim.world.map_objects import Item, ItemAsset, Room, Supermarket, Transform
+from emuvista.services.EmuVistaSim.world.map_objects import Item, Room, Supermarket, Transform
 from emuvista.services.EmuVistaSim.world.world_map import WorldMap
 
 alice = Supermarket.load(count=1, id_prefix="alice_market")
@@ -223,8 +308,8 @@ alice.add_room(Room("warehouse", "仓库"))
 floor = alice.get_room("sales_floor")
 floor.add_item(Item("safe", "保险柜", Transform((3, 2, 0))))
 shelf = floor.get_item("produce")
-shelf.add_item(ItemAsset.load("apple"), count=20, price=1.25)
-shelf.add_item(ItemAsset.load("banana"), count=10, price=2.50)
+shelf.add_item(id="apple", name="红苹果", count=20, price=1.25)
+shelf.add_item(id="banana", name="香蕉", count=10, price=2.50)
 
 bob = Supermarket.load(count=1, id_prefix="bob_market", owner="Bob")
 bob.description = "今天刚开业的生鲜店。"
@@ -238,19 +323,26 @@ For per-instance randomization pass a callable as `layout`. The function receive
 ```python
 def stock_shelves(rooms, rng):
     floor = next(room for room in rooms if room.id == "sales_floor")
-    for shelf in floor.get_items(type="shelf"):
-        for code in rng.sample(["apple", "banana", "milk", "loaf", "water"], k=3):
-            shelf.add_item(ItemAsset.load(code), count=rng.randint(5, 30), price=rng.randint(100, 500) / 100)
+    register = floor.get_item("checkout")
+    products = [("apple", "红苹果"), ("banana", "香蕉"), ("milk", "鲜牛奶"), ("loaf", "全麦面包"), ("water", "瓶装水")]
+    for code, name in rng.sample(products, k=3):
+        register.add_product(code, name, stock=rng.randint(5, 30), price=rng.randint(100, 500) / 100)
     return rooms
 ```
 
-This callable replaces the preset layout. The display helper adds entries to the room’s register. Each placement has its own catalog. Prices use USD with up to two decimal places. Set `count` to limit the units for sale, or omit it for unlimited supply. With Payment alone, a pending purchase reserves a unit. Retrying it checks the existing transfer UUID first. With direct transfers, stock and reservations live in the game session. Shop manages its own stock and reservations when connected.
+This callable replaces the preset layout. Each placement has its own register and product catalog. Prices use USD with up to two decimal places. Set `stock` on `add_product` to limit the units for sale, or omit it for unlimited supply. With Payment alone, a pending purchase reserves a unit. Retrying it checks the existing transfer UUID first. With direct transfers, stock and reservations live in the game session. Shop manages its own stock and reservations when connected.
+
+### Building inspection
+
+Use `inspect 求是生活超市` to read the building description, owner when applicable, entrance, distance and entry options. Outdoors, choose a building shown by `look`, including buildings with no open rooms. Indoors, you can inspect the building you are in. Inspection leaves any current walk in progress. Visible and carried items take precedence over buildings with the same name. For duplicate buildings, choose one of the numbered commands shown with its distance.
 
 ### Item commands
 
 Use the names shown by `look` and `inventory`, for example `inspect 篮球`, `get 篮球` and `sit 1号椅子`. Names can contain spaces. Duplicate names in the current view and bag get numbered labels such as `书1` and `书2`. Use the current labels after a change. Automatic approaches remember the chosen instance and recheck it on arrival. Item IDs remain available to scripts and legacy clients.
 
-A [`Chair`](world/map_objects/models/items/chair.py) supplies the `sit` action. Use `Chair(name="椅子")` for a single seat or `Chair(name="长椅", type="bench", seats=4)` for a bench. The loader also recognizes older furniture with a positive `seats` count. The action checks capacity before walking and again on arrival. The world tracks occupants for the current session. The player can use `stand` without naming the chair.
+A [`Chair`](world/map_objects/prefabs/items/chair.py) supplies the `sit` action. Use `Chair(name="椅子")` for a single seat or `Chair(name="长椅", type="bench", seats=4)` for a bench. The loader also recognizes older furniture with a positive `seats` count. The action checks capacity before walking and again on arrival. The world tracks occupants for the current session. The player can use `stand` without naming the chair.
+
+A [Bed](world/map_objects/prefabs/items/bed.py) supplies `sleep`. Use `Bed(name="1号床", owner="Alice")` or set `type="bed"` in map data. Each bed sleeps one person. An assigned bed checks its owner, and anyone can use an unoccupied public bed. Use `sleep 1号床`, check `status` if approaching, and use `wake` to release the bed. The server reports `sleeping_on` while asleep and blocks most actions until the player wakes. The current [AgentSoul integration](../../agentsoul/cognition/cognition.py) does not pass this flag to `CharacterState.update()`, so occupying a bed does not activate the fatigue recovery formula.
 
 Use `@item.action("open")` to register a command on a particular object. A callback receives the player, the actual target instance and the world. It returns an `ActionResult` or a string. Commands appear in `look` and `inspect` and use the same approach and proximity checks as other physical interactions.
 

@@ -13,6 +13,7 @@
       <a class="brand" href="/"><span class="brand-mark">ev</span><span>EmuVista<span class="brand-sub">VIRTUAL WORLD LAB</span></span></a>
       <div class="nav-caption">OBSERVATION</div>
       <div class="nav-item"><span class="nav-symbol">◉</span><span>Agent activity</span><span class="nav-count" id="nav-count">—</span></div>
+      <a class="nav-item payment-link hidden" id="payment-link" href="#shop-panel"><span class="nav-symbol">$</span>Payments<span class="nav-count" id="payment-count"></span></a>
       <div class="world-note"><span class="world-dot"></span><div>E99 virtual world</div></div>
       <div class="sidebar-bottom"><span class="read-only">READ ONLY</span><p>Observe agent execution.<br>Your world keeps running when you close this page.</p></div>
     </aside>
@@ -57,8 +58,33 @@
           </table>
         </div>
       </section>
+      <details class="panel soul-activity hidden" id="model-panel">
+        <summary>AgentSoul model requests <span id="model-count" class="count-badge"></span></summary>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Started</th><th>Resident</th><th>Turn / Step</th><th>Stage</th><th>Input chars</th><th>Tokens in</th><th>Tokens out</th><th>Duration</th><th>Status</th><th>HTTP / Finish</th></tr></thead>
+            <tbody id="model-requests"></tbody>
+          </table>
+        </div>
+      </details>
       <div class="section-heading"><h2>World activity</h2><span>Tool observations from the retained log window, not live account polling</span></div>
       <section id="systems" class="systems" aria-label="Application activity"></section>
+      <section id="shop-panel" class="panel shop-activity hidden" aria-labelledby="payments-title">
+        <div class="panel-heading">
+          <div><h2 id="payments-title">Payments · Paid orders</h2>
+            <p>Supermarket and marketplace receipts in the current log window. Times are local.</p>
+          </div>
+          <label class="filter-label" for="buyer-filter">Buyer<select id="buyer-filter"></select></label>
+        </div>
+        <div class="purchase-summary">
+          <strong id="sale-total"></strong><span id="sale-count"></span><div id="sale-products"></div>
+        </div>
+        <div class="table-scroll" id="sale-list">
+          <table><thead><tr><th>Observed</th><th>Buyer</th><th>Product</th><th>Store</th><th class="number">Amount</th><th>Status</th><th>Order</th></tr></thead>
+            <tbody id="sales"></tbody>
+          </table>
+        </div>
+      </section>
       <section class="panel shop-activity" id="notifications-panel">
         <div class="panel-heading">
           <div><h2>Device notifications</h2><p>Delivery, reminders and subsequent activity in the current log window</p></div>
@@ -66,7 +92,6 @@
         </div>
         <div class="business-feed" id="notifications"></div>
       </section>
-      <section id="shop-panel" class="panel shop-activity"><div class="panel-heading"><div><h2>Verified sales</h2><p>Marketplace orders confirmed by Payment</p></div><span id="sale-count" class="count-badge">0 sales</span></div><div id="sales" class="sales-list"></div></section>
       <div id="business-panels" class="business-grid">
         <section id="chat-panel" class="panel"><div class="panel-heading"><div><h2>Chat activity</h2><p>Messages, friend requests and contact changes</p></div></div><div id="chat-activity" class="business-feed"></div></section>
         <section id="cloud-panel" class="panel"><div class="panel-heading"><div><h2>Cloud drive activity</h2><p>Account access, file operations and sharing</p></div></div><div id="cloud-activity" class="business-feed"></div></section>
@@ -82,7 +107,7 @@
       </section>
       <div class="workspace">
         <section class="panel activity">
-          <div class="panel-heading"><div><h2>Tool activity</h2><p>Calls from the current run of each agent</p></div><span id="call-count" class="count-badge">0 calls</span></div>
+          <div class="panel-heading"><div><h2>Tool activity</h2><p>Arrows indicate commands with shared output. Shared times cover the whole shell call.</p></div><span id="call-count" class="count-badge">0 calls</span></div>
           <div class="filters"><label class="filter-label" for="agent-filter">Agent<select id="agent-filter"><option value="">All agents</option></select></label><label class="filter-label" for="service-filter">System<select id="service-filter"><option value="">All systems</option></select></label><label class="filter-label" for="tool-filter">Tool<select id="tool-filter"><option value="">All tools</option></select></label><label class="check-label"><input type="checkbox" id="errors-only"> Failures only</label></div>
           <div class="table-scroll"><table><thead><tr><th>Completed</th><th>Agent</th><th>Tool</th><th>Status</th><th class="number">Duration</th></tr></thead><tbody id="calls"></tbody></table></div>
           <div id="empty-calls" class="empty"><div class="empty-icon">↗</div><strong>No tool calls yet</strong><p>Calls appear when a tool finishes.</p></div>

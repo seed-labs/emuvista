@@ -2,10 +2,9 @@
 
 from pathlib import Path
 
-from ...assets.building_asset import BuildingAsset, Layout
-from ...assets.catalog import read_object
-from ...models.building import Building
-from ...models.items.cash_register import Listing
+from ...assets import BuildingAsset, Layout, read_object
+from ...places.building import Building
+from ..items import Listing
 from .layout import compact, randomize
 
 

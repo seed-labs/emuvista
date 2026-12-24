@@ -6,7 +6,7 @@ import secrets
 from emuvista.services.EmuVistaSim.plugins.play import deployment
 from emuvista.services.EmuVistaSim.plugins.play.client import OnlinePlayer, game_handler
 from emuvista.services.EmuVistaSim.plugins.play.wallet import PlayWallet, install_play_client, player_key
-from emuvista.services.EmuVistaSim.world.server import bearer_identity
+from emuvista.services.EmuVistaSim.world.game import bearer_identity
 from emuvista.services.EmuVistaSim.world.world_map import WorldMap
 
 PAYMENT = 'payment-gateway'
@@ -36,7 +36,7 @@ def assign_homes(people, world):
                 if item.type == 'bed' and item.owner in by_name:
                     name, destination = world.entry_names(building, room)
                     by_name[item.owner]['knowledge']['home'] = (
-                        f'你住在{building.name}的{room.name}，使用{item.name}。回家用 enter {name} {destination}。'
+                        f'你住在{building.name}的{room.name}，使用{item.name}。回家用 enter {name} {destination}，睡觉用 sleep {item.name}，起床用 wake。'
                     )
 
 

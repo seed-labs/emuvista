@@ -5,6 +5,7 @@ from pathlib import Path
 
 if __package__:
     from .map_objects import (
+        ActivityManager,
         Building,
         BuildingAsset,
         BuildingCapacityError,
@@ -17,10 +18,11 @@ if __package__:
         Surface,
         Vector3,
     )
-    from .map_objects.models.identifiers import assign_ids, bind_items
+    from .map_objects.identifiers import assign_ids, bind_items
     from .navigation import Navigation
 else:
     from map_objects import (
+        ActivityManager,
         Building,
         BuildingAsset,
         BuildingCapacityError,
@@ -33,7 +35,7 @@ else:
         Surface,
         Vector3,
     )
-    from map_objects.models.identifiers import assign_ids, bind_items
+    from map_objects.identifiers import assign_ids, bind_items
     from navigation import Navigation
 
 
@@ -132,8 +134,10 @@ class WorldMap:
         if self.sites and len({s.id for s in self.sites}) != len(self.sites):
             raise ValueError("场所 ID 重复。")
         self._navigation: Navigation | None = None
-        # Session state. Only seat capacities belong in the saved map.
-        self._seating: list[tuple[Player, Item]] = []
+        # Live interactions never enter the saved map.
+        self.activities = ActivityManager(self)
+        # Reverse lookups only. PlayerState holds the actual seat or bed.
+        self._resting: dict[int, Player] = {}
         if any(item.transform is None for item in self.items):
             raise ValueError("街道上的物品需要坐标。")
         buildings = self.all_buildings
@@ -158,20 +162,44 @@ class WorldMap:
             self.build_navigation()
         return self._navigation
 
+    def bed_for(self, player: Player) -> Item | None:
+        return player.state.bed
+
+    def sleeper(self, bed: Item) -> Player | None:
+        return next((p for p in self._resting.values() if p.state.bed is bed), None)
+
+    def start_sleep(self, player: Player, bed: Item) -> None:
+        self.leave_position(player)
+        player.state.bed = bed
+        self._resting[id(player)] = player
+
+    def wake(self, player: Player) -> None:
+        if player.state.bed:
+            player.state.bed = None
+            self._resting.pop(id(player), None)
+
     def seat_for(self, player: Player) -> Item | None:
-        return next((item for occupant, item in self._seating if occupant is player), None)
+        return player.state.seat
 
     def occupants(self, item: Item) -> list[str]:
-        return [player.name for player, seat in self._seating if seat is item]
+        return [p.name for p in self._resting.values() if p.state.seat is item]
+
+    def leave_position(self, player: Player) -> None:
+        """Moving, changing seats or going to bed interrupts stationary activities."""
+        self.activities.leave(player)
+        self.release_seat(player)
 
     def release_seat(self, player: Player) -> None:
-        self._seating = [(occupant, item) for occupant, item in self._seating if occupant is not player]
+        if player.state.seat:
+            player.state.seat = None
+            self._resting.pop(id(player), None)
 
     def try_take_seat(self, player: Player, item: Item) -> bool:
-        if len(self.occupants(item)) >= item.seats:
+        if player.state.bed or self.sleeper(item) or len(self.occupants(item)) >= item.seats:
             return False
-        self.release_seat(player)
-        self._seating.append((player, item))
+        self.leave_position(player)
+        player.state.seat = item
+        self._resting[id(player)] = player
         return True
 
     def building(self, building_id: str) -> Building | None:

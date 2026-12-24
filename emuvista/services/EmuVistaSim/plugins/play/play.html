@@ -113,7 +113,8 @@
                aria-describedby="hint" autocomplete="off" spellcheck="false" autofocus>
         <button type="submit">执行</button>
       </div>
-      <p id="hint" class="hint"><code>move 建筑名</code> 走到入口 · <code>move 10 18 0</code> 按坐标步行或改道 · <code>status</code> 查看进度 · <code>stop</code> 停下 · <code>look</code> 观察 · <code>say 你好</code> 说话 · <code>listen</code> 回听 · <code>rooms 建筑名</code> 房间目录 · <code>enter 建筑名 [房间名]</code> 进入或切换房间 · <code>exit</code> 出门 · <code>inspect 物品名</code> 查看描述 · <code>get 物品名</code> 拾取身边物品 · <code>sit 物品名</code> 坐下 · <code>stand</code> 起身 · <code>inventory</code> 查看背包 · <code>eat 食物名</code> 进食</p>
+      <p id="hint" class="hint"><code>move 建筑名</code> 走到入口 · <code>move 10 18 0</code> 按坐标步行或改道 · <code>status</code> 查看进度或活动 · <code>stop</code> 停下 · <code>look</code> 观察 · <code>say 你好</code> 说话 · <code>listen</code> 回听 · <code>rooms 建筑名</code> 房间目录 · <code>enter 建筑名 [房间名]</code> 进入或切换房间 · <code>exit</code> 出门 · <code>inspect 物品名或建筑名</code> 查看描述 · <code>get 物品名</code> 拾取身边物品 · <code>sit 物品名</code> 坐下 · <code>stand</code> 起身 · <code>inventory</code> 查看背包 · <code>eat 食物名</code> 进食 · <code>sleep 床名</code> 入睡 · <code>wake</code> 起床</p>
+      <p class="hint"><code>teach 讲台</code> 开课 · <code>write 黑板 内容</code> 写板书 · 坐下后 <code>attend</code> 听课 · <code>leave_activity</code> 退出或下课</p>
       <p class="hint" $shopping><code>balance</code> 余额 · <code>buy 商品名</code> 到店购买 · <code>buy_online $online_item</code> 网购 · <code>orders</code> 订单</p>
     </form>
     <p id="error" role="alert"></p>
@@ -144,6 +145,10 @@
         const me = online ? state.agents.find(p => p.id === state.me) : state;
         const coords = p => p.position.map(x => +x.toFixed(2)).join(", ");
         function place(p) {
+          const location = placeName(p);
+          return p.activity ? location + " · " + p.activity.role : location;
+        }
+        function placeName(p) {
           if (p.location_name) return p.location_name;
           if (!p.room_id) return "室外";
           return [p.building_name, p.room_name].filter(Boolean).join(" / ") || "室内";

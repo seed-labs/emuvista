@@ -8,7 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from emuvista.services.EmuVistaSim.world.server import bearer_identity
+from emuvista.services.EmuVistaSim.world.game import bearer_identity
 
 ROOT = Path(__file__).resolve().parents[4]
 

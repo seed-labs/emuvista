@@ -2,8 +2,8 @@
 
 from random import Random
 
-from ...models.item import Item
-from ...models.room import Room
+from ...item import Item
+from ...places.room import Room
 
 
 def bedroom(building_id, number, beds, template, seed):

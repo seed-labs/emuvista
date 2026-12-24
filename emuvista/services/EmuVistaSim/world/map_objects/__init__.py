@@ -1,34 +1,40 @@
 """Public imports for maps, game services and experiments."""
 
-from .assets.building_asset import BuildingAsset
-from .assets.item_asset import ItemAsset
+from .actions import ActionResult
+from .assets import BuildingAsset, ItemAsset
 from .generation.buildings import BuildingCapacityError
-from .models.action import ActionResult
-from .models.building import Building
-from .models.item import Item
-from .models.items.cash_register import CashRegister, Purchase
-from .models.items.chair import Chair
-from .models.items.food import Food
-from .models.player import Player
-from .models.road import Road, RoadSurface
-from .models.room import Room, SpatialRoom
-from .models.surface import Surface
-from .models.transform import BaseCenter, Rotation, Transform, Vector3
-from .prefabs import Dormitory, Supermarket
+from .item import Item
+from .places.building import Building
+from .places.road import Road, RoadSurface
+from .places.room import Room, SpatialRoom
+from .places.surface import Surface
+from .players.player import Player
+from .players.state import PlayerState
+from .prefabs import Classroom, Dormitory, Supermarket
+from .prefabs.classroom import Podium
+from .prefabs.items import Bed, CashRegister, Chair, Food, Purchase
+from .session import Activity, ActivityManager
+from .transform import BaseCenter, Rotation, Transform, Vector3
 
 __all__ = [
     "ActionResult",
+    "Activity",
+    "ActivityManager",
     "BaseCenter",
+    "Bed",
     "Building",
     "BuildingAsset",
     "BuildingCapacityError",
     "CashRegister",
     "Chair",
+    "Classroom",
     "Dormitory",
     "Food",
     "Item",
     "ItemAsset",
     "Player",
+    "PlayerState",
+    "Podium",
     "Purchase",
     "Road",
     "RoadSurface",

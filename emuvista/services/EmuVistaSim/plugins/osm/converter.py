@@ -10,7 +10,7 @@ from emuvista.services.EmuVistaSim.world.map_objects import (
     Road,
     Transform,
 )
-from emuvista.services.EmuVistaSim.world.map_objects.models.surface import contains_point
+from emuvista.services.EmuVistaSim.world.map_objects.places.surface import contains_point
 from emuvista.services.EmuVistaSim.world.navigation import obstacles
 from emuvista.services.EmuVistaSim.world.world_map import WorldMap
 

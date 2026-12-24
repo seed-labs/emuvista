@@ -153,11 +153,14 @@ class DshAgentServer(AgentServer):
             'notifications': notifications,
         }
         node.setFile(CONFIG, json.dumps(config, indent=2, allow_nan=False) + '\n')
-        node.addBuildCommandAtEnd(f'chown node:node {ROOT} {CONFIG} && chmod 700 {ROOT} && chmod 600 {CONFIG}')
+        node.addBuildCommandAtEnd(f'chown node:node {HOME} {ROOT} {CONFIG} && chmod 700 {ROOT} && chmod 600 {CONFIG}')
         node.setLabel('org.emuvista.agent.id', self._persona['id'])
         node.setLabel('org.emuvista.agent.state-directory', DATA)
 
-        shell = 'cd "$HOME" && exec ' + shlex.join(command) + f' >> {LOG} 2>&1'
+        # The SDK inherits PATH. Login shells reset it in /etc/profile before loading ~/.profile.
+        path = f'export PATH="{ROOT}/venv/bin:$PATH"'
+        node.addBuildCommandAtEnd(f'echo {shlex.quote(path)} >> {HOME}/.profile')
+        shell = f'cd "$HOME" && {path} && exec ' + shlex.join(command) + f' >> {LOG} 2>&1'
         launch = shlex.join([
             'env', 'DSH_AGENTS_HOME=' + HOME + '/.agents',
             'DSH_PERMISSION_MODE=danger-full-access', 'runuser', '-u', 'node', '--', 'sh', '-c', shell,

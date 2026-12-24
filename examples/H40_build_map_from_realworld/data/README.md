@@ -1,56 +1,114 @@
-# 下载街区数据并生成地图
+# 下载街区数据并生成底图
 
-**以下命令都在 `examples/H40_build_map_from_realworld/data/` 目录执行。** [H40](../map.example.json) 和 [E99](../../../experiments/E99_virtual_world_with_agents/example.json) 各自附带示例地图，可直接运行。需要为 E99 搭建真实校园时选玉泉校区。已有原始 JSON 时可以跳过下载，已有底图时可以直接定制。
+使用 Python 3.10+。下文的命令都在 H40 的 `data/` 目录执行。在 H40 目录下运行 `cd data` 即可进入。如果从仓库根目录开始，请运行以下命令。
 
-## 1. 用 Overpass Turbo 下载原始 JSON
+```bash
+cd examples/H40_build_map_from_realworld/data
+```
+
+已有 Overpass 原始 JSON 时，可跳到[模型配置](#模型配置)或[生成底图](#生成底图)。
+
+## 下载原始数据
+
+打开 Overpass Turbo（<https://overpass-turbo.eu/>），按下列两种方式之一准备查询。
+
+### 查询任意街区
+
+搜索目标地点，平移和缩放地图，让视野覆盖目标街区。首次尝试建议只选几条街道。把下面的查询粘贴到编辑器中，`{{bbox}}` 会使用当前地图视野。导出时将文件保存为 `area.json`。
+
+```text
+[out:json][timeout:25];
+(
+  way[highway]({{bbox}});
+  wr[natural~"^(water|wetland|wood|grassland|scrub|sand|beach)$"]({{bbox}});
+  wr[landuse~"^(grass|meadow|forest)$"]({{bbox}});
+  wr[leisure~"^(park|garden|pitch|track)$"]({{bbox}});
+  wr[surface]({{bbox}});
+  wr["area:highway"]({{bbox}});
+  wr[waterway=riverbank]({{bbox}});
+  node[barrier=gate]({{bbox}});
+  nwr[building][building!=no]({{bbox}});
+  nwr[shop]({{bbox}});
+  nwr[amenity]({{bbox}});
+  nwr[tourism~"^(hotel|hostel|museum|guest_house)$"]({{bbox}});
+  nwr[office]({{bbox}});
+);
+out geom;
+```
+
+### 查询指定校区
+
+打开表中的查询文件，复制全文到编辑器。查询使用固定的中心和半径，无需调整地图视野。
 
 | 校区 | 查询文件 | 中心纬度、经度 | 半径 | 在本目录保存为 |
 | --- | --- | --- | --- | --- |
-| 玉泉（E99） | [yuquan.overpassql](yuquan.overpassql) | `30.26655 120.11692` | 700 米 | `yuquan.json` |
+| 玉泉 | [yuquan.overpassql](yuquan.overpassql) | `30.26655 120.11692` | 700 米 | `yuquan.json` |
 | 紫金港 | [zijingang.overpassql](zijingang.overpassql) | `30.306 120.08075` | 700 米 | `zijingang.json` |
 
-1. 打开表中的查询文件，复制全文，包含开头的 `[out:json]` 和末尾的 `out geom;`。
-2. 打开 [Overpass Turbo](https://overpass-turbo.eu/)，用复制的内容替换编辑器中的查询，点击「运行」。
-3. 查询完成后，点击「导出」，下载**原始 OSM 数据**，按表中的文件名保存。建图脚本读取 Overpass JSON，无法直接导入 GeoJSON。
-4. 确认文件顶层有 `elements` 数组，道路和建筑轮廓有 `geometry` 坐标。若文件含非空的 `remark`，请检查查询错误并重新下载。
+要查询其他圆形区域，复制一份查询文件，替换其中所有的范围表达式。例如 `(around:700,30.26655,120.11692)` 中的三个数字依次是半径（米）、WGS84 纬度、经度。
 
-要查询其他街区，复制一份查询文件，把其中**所有** `(around:700,30.26655,120.11692)`（以玉泉为例）替换为目标范围。三个数字依次是半径（米）、WGS84 纬度、经度。建图时使用相同的中心和半径。
+### 导出和检查
 
-## 2. 生成底图
+1. 点击「运行」。查询超时可缩小范围后重试。
+2. 点击「导出」，下载**原始 OSM 数据**，按上文的文件名存入当前目录。建图脚本无法直接导入 GeoJSON。
+3. 确认文件顶层有 `elements` 数组，道路和建筑轮廓有 `geometry` 坐标。若文件含非空的 `remark`，请检查查询错误并重新下载。
 
-使用 Python 3.10+。如果原始数据缺少建筑属性或地表描述，[build_map.py](../build_map.py) 会调用文本模型补全。请设置 `LLM_BASE_URL`、`LLM_MODEL` 和 `LLM_API_KEY` 环境变量，或将它们写入上一级目录的 `../.env`。读取配置文件需要 `python-dotenv`。已有 E99 配置时，可在下方命令末尾加 `--env-file ../../../experiments/E99_virtual_world_with_agents/.env`。详见[模型配置](../README.md#模型配置)。
+## 模型配置
 
-根据下载的校区选择一条命令。脚本只读原始 JSON，重复运行会替换指定的输出文件。
+如果原始数据缺少建筑属性或地表描述，[build_map.py](../build_map.py) 会调用文本模型补全。输入数据已完整时可跳过本节。
+
+首次配置时，复制[配置模板](../.env.example)到 H40 目录并安装 [python-dotenv](../../../requirements.txt)。已有 `../.env` 时无需再次复制。
 
 ```bash
+cp -n ../.env.example ../.env
+python3 -m pip install python-dotenv
+```
+
+在 `../.env` 中填写接口地址 `LLM_BASE_URL`、模型名 `LLM_MODEL` 和密钥 `LLM_API_KEY`。脚本会在地址后追加 `/chat/completions`，接口需支持 JSON 对象响应。请勿提交密钥。
+
+- 可用 `--env-file 路径` 指定其他配置文件。同名环境变量优先。
+- 模型会收到区域背景、地物标识、相关标签、已有属性和尺寸等摘要。脚本不会发送完整几何或图片。`--region` 可指定区域背景，默认使用 `--name`。
+- 建筑和地表分批处理，`--batch-size` 默认为 8。完整批次缓存在 `../.runtime/buildings/` 和 `../.runtime/surfaces/`。校验失败时每批最多补问两次。中断后可重跑原命令，复用已完成的批次。
+
+## 生成底图
+
+按输入文件选择一条命令。只有 `--input` 必填。默认输出为 H40 目录的 `map.json`。要保留多份底图，请用 `--output` 指定不同文件名。
+
+```bash
+# 任意街区
+python3 ../build_map.py --input area.json
+
 # 玉泉
-python3 ../build_map.py --input yuquan.json --center 30.26655 120.11692 \
-    --radius 700 --name 浙江大学玉泉校区 --output ../map_yuquan.json
+python3 ../build_map.py --input yuquan.json \
+    --name 浙江大学玉泉校区 --output ../map_yuquan.json
 
 # 紫金港
-python3 ../build_map.py --input zijingang.json --center 30.306 120.08075 \
-    --radius 700 --name 浙江大学紫金港校区 --output ../map.json
+python3 ../build_map.py --input zijingang.json \
+    --name 浙江大学紫金港校区 --output ../map.json
 ```
 
-预览玉泉底图时运行下方命令，打开 <http://127.0.0.1:8088/>。预览紫金港时把地图路径换成 `../map.json`。
+如果已按[教学楼说明](../README.md#教学楼)在 H40 目录准备了 `classrooms.json`，可以在建图时应用教室配置。
 
 ```bash
-python3 ../start.py play --map ../map_yuquan.json
-# 预览结束后停止服务
-python3 ../start.py play --stop
+python3 ../build_map.py --input area.json --classrooms ../classrooms.json --output ../school.json
 ```
 
-## 3. 为 E99 定制玉泉地图
+脚本只读原始 JSON，生成成功后才替换输出文件，并打印坐标原点、地物数量和底图路径。完成后执行 `cd ..`，按[快速预览](../README.md#快速预览)检查地图。
 
-只预览底图时可跳过此步。[customize.example.py](../customize.example.py) 读取玉泉底图和 [E99 居民名单](../../../experiments/E99_virtual_world_with_agents/personas.json)，离线分配床位和私人物品，设置求是生活超市与出生点。
+## 转换规则
 
-```bash
-python3 ../customize.example.py --base-map ../map_yuquan.json \
-    --output ../../../experiments/E99_virtual_world_with_agents/map.json
-```
+查询范围只用于下载。脚本以原始 JSON 中第一个有效经纬度为原点，转换所有支持的地物，保留延伸到查询范围外的完整道路和轮廓。重新导出后，地物顺序变化可能导致同一地点的地图坐标改变。
 
-完成后按 [E99 README](../../../experiments/E99_virtual_world_with_agents/README.md) 编译实验。日常启动可复用现有地图。调整住宿、商品或出生点时，按 [H40 定制说明](../README.md#3-为-e99-定制玉泉地图可选) 修改本地副本，复用底图重新定制并编译即可。
+[OSM 导入器](../../../emuvista/services/EmuVistaSim/plugins/osm/) 使用适合街区尺度的局部平面投影。H40 按以下规则处理数据。
 
-Git 忽略本目录下载的 JSON 和上述地图输出。建议保留原始 JSON 和其中的 `osm3s.timestamp_osm_base`，方便复现实验。重新查询后若找不到宿舍、超市或出生路段，请核对底图中的建筑和道路 ID。
+| 地物 | 处理方式 |
+| --- | --- |
+| 道路 | 按折点分段，优先读取米制 `width`，缺失时按道路等级估算。路段使用圆形端部。跳过 `tunnel=yes`，桥梁与地面道路处在同一平面。 |
+| 建筑 | 保留外轮廓，多边形关系按外环拆分。暂不处理建筑内院空洞。寻路按轴对齐包围盒避障，部分狭窄通道可能无法通行。 |
+| 兴趣点 | 建筑内的商店等地点归入包含它的最小建筑。独立的已识别地点缺少轮廓时，用 4 m × 4 m 占位。 |
+| 场所 | 有已识别用途的非建筑闭合区域存入 `sites`，保留外环和内环。Play 用虚线标出边界，场所范围不阻挡通行。 |
+| 地表 | 水域、草地、铺装等存入 `ground_surfaces`。优先采用 OSM 描述，缺失时可由模型补全。地表不影响寻路。 |
 
-地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。
+Git 忽略本目录下载的 JSON 和默认底图文件。为便于复现，请保留原始 JSON、其中的 `osm3s.timestamp_osm_base`、建图参数和最终地图。建筑描述和外观可能包含模型估计值，实地信息请另行核实。
+
+地图数据许可和署名要求见 [H40 数据许可](../README.md#数据许可)。
