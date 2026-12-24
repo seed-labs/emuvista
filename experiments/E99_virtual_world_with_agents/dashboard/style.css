@@ -765,10 +765,21 @@ footer {
 .mail-meta { color:var(--muted); font-size:10px; overflow-wrap:anywhere; line-height:1.7 }
 .call-inspector .mail-body { white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; font-size:12px; line-height:1.7; max-height:340px; background:#fff; margin:10px 0 0 }
 .shop-activity { margin-bottom:24px }
-.sales-list { padding:0 22px 14px }
-.sales-empty { color:var(--muted); font-size:12px; line-height:1.7 }
-.sale-row { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:14px 0; border-top:1px solid var(--border); font-size:11px; overflow-wrap:anywhere }
-.sale-row strong { color:var(--green) }
+.payment-link { margin-top:6px; background:transparent; color:#456259; text-decoration:none }
+.payment-link:hover,.payment-link .nav-count { background:#eaf4ef }
+#shop-panel { scroll-margin-top:20px }
+#shop-panel .panel-heading { flex-wrap:wrap }
+.purchase-summary,#sale-products { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.purchase-summary { padding:16px 22px; color:#52695e; font-size:12px }
+#sale-total { color:var(--green); font:600 18px var(--mono) }
+#sale-products { margin-left:auto }
+#sale-products span { padding:6px 10px; border-radius:6px; background:#eff6f2; overflow-wrap:anywhere }
+#sale-list { max-height:350px }
+#sale-list tr { cursor:default }
+#sale-list td { font-size:12px }
+#sale-list .time { font-size:11px; color:#61796e }
+#sale-list .purchase-title { font-weight:600 }
+#sale-list .observation-link { padding:0; font-size:12px }
 
 .systems {
   display:grid;
@@ -842,3 +853,7 @@ footer {
 @media(max-width:930px) {
   .business-grid, .social-feeds { grid-template-columns:1fr }
 }
+#model-panel summary { cursor:pointer; padding:16px 20px; font-weight:600 }
+#model-count { margin-left:10px }
+.status.unknown,.status.pending { background:#fdf0d4; color:#80540d }
+.tool-name { white-space:normal; overflow-wrap:anywhere; min-width:120px }

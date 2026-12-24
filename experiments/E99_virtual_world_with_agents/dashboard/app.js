@@ -3,7 +3,7 @@ const labels = {
   updated: 'Updated', deciding: 'Deciding', ready: 'Ready to act', decision_failed: 'Decision failed', act: 'Act', wait: 'Wait',
   running: 'Thinking or acting', starting: 'Starting', resting: 'Resting', recovering: 'Retrying later',
   container_paused: 'Container paused', completed: 'Stopped normally', failed: 'Failed', stopped: 'Stopped',
-  not_started: 'Not started', unavailable: 'Unavailable', success: 'Success', error: 'Error', denied: 'Denied'
+  not_started: 'Not started', unavailable: 'Unavailable', success: 'Success', error: 'Error', denied: 'Denied', unknown: 'Unverified', pending: 'Waiting'
 };
 let state = {agents:[]}, selectedAgent = null, selectedCall = null, filterNames = '', filterTools = '';
 function node(tag, cls, text) { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; }
@@ -11,6 +11,8 @@ function title(identity) { return state.agents.find(agent=>agent.name===identity
 function badge(status) { return node('span', 'status ' + status, labels[status]); }
 function clock(value) { if (!value) return 'Not recorded'; const date = new Date(value); return Number.isNaN(date.getTime()) ? 'Not recorded' : date.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}); }
 function duration(call) {
+  if (call.duration_ms == null) return call.batch_duration_ms == null ? '—' :
+    duration({duration_ms: call.batch_duration_ms}) + ' shared';
   return call.duration_ms < 1000 ? call.duration_ms + ' ms' : (call.duration_ms / 1000).toFixed(1) + ' s';
 }
 function allCalls() {
@@ -19,9 +21,22 @@ function allCalls() {
 const systemNames = {
   email: 'Email', payment: 'Payment', bank: 'Banking', shop: 'Marketplace',
   cloud: 'Cloud drive', chat: 'Chat', stock: 'Stocks', social: 'Social network',
-  world: 'World discovery', network: 'Network', life: 'Life'
+  game: 'Physical world', file: 'Local files', bash: 'Shell', world: 'World discovery', network: 'Network', life: 'Life'
 };
 function namespace(call) { return call.tool.split('.')[0]; }
+function matchesSystem(op, name) {
+  return !name || namespace(op) === name ||
+    (op.tool === 'game.buy' && (name === 'payment' || name === 'shop')) ||
+    (op.tool === 'shop.pay' && name === 'payment');
+}
+function operations(call) { return call.operations || [call]; }
+function toolLabel(call) {
+  if (call.tool === 'skill' && call.arguments?.name) return 'Load Skill · ' + call.arguments.name;
+  const names = operations(call).map(op => op.tool);
+  if (names.length > 1 && names.every(name => name === names[0])) return names[0] + ' × ' + names.length;
+  return names.join(' → ');
+}
+function failed(call) { return ['error', 'denied'].includes(call.status); }
 function number(value) {
   return value === undefined || value === null || value === '' || !Number.isFinite(Number(value)) ?
     'Not observed' : Number(value).toLocaleString([], {maximumFractionDigits: 8});
@@ -29,7 +44,7 @@ function number(value) {
 function openCall(call) {
   selectedCall = call.call_id;
   $('agent-filter').value = call.agent;
-  $('service-filter').value = namespace(call);
+  $('service-filter').value = namespace(operations(call)[0]);
   $('tool-filter').value = '';
   $('errors-only').checked = false;
   renderSystems();
@@ -52,14 +67,14 @@ function feed(id, rows, empty) {
   $(id).replaceChildren(...rows);
   if (!rows.length) $(id).append(node('p', 'business-empty', empty));
 }
-function renderSystems() {
+function renderSystems(sales = paidOrders()) {
   const calls = allCalls();
   const configured = new Set(state.agents.flatMap(agent => agent.tools.map(tool => tool.split('.')[0])));
-  for (const name of ['shop', 'chat', 'cloud', 'stock', 'social']) {
+  for (const name of ['chat', 'cloud', 'stock', 'social']) {
     $(name + '-panel').classList.toggle('hidden', !configured.has(name));
   }
   $('business-panels').classList.toggle('hidden', !configured.has('chat') && !configured.has('cloud'));
-  const applications = new Map(['email', 'payment', 'bank', 'shop', 'cloud', 'chat', 'stock', 'social']
+  const applications = new Map(['email', 'payment', 'bank', 'shop', 'cloud', 'chat', 'stock', 'social', 'game']
     .map(name => [name, systemNames[name]]));
   for (const agent of state.agents) {
     for (const provider of agent.providers) {
@@ -68,26 +83,37 @@ function renderSystems() {
       }
     }
   }
-  const namespaces = [...new Set([...configured, ...calls.map(namespace)])].sort();
+  const namespaces = [...new Set([...configured, ...calls.flatMap(operations).map(namespace)])].sort();
   const previous = $('service-filter').value;
   $('service-filter').replaceChildren(new Option('All systems', ''),
     ...namespaces.map(name => new Option(applications.get(name) || systemNames[name] || name, name)));
   $('service-filter').value = namespaces.includes(previous) ? previous : '';
   $('systems').replaceChildren(...[...applications.keys()].filter(name => configured.has(name)).map(name => {
-    const matching = calls.filter(call => namespace(call) === name);
-    const errors = matching.filter(call => call.status !== 'success').length;
+    const matching = calls.filter(call => operations(call).some(op => matchesSystem(op, name)));
+    const errors = matching.filter(call => !call.operations && failed(call)).length;
+    const unknown = matching.filter(call => call.operations || call.status === 'unknown').length;
     const card = node('button', 'system-card' + (previous === name ? ' selected' : ''));
     card.type = 'button';
     card.setAttribute('aria-pressed', String(previous === name));
-    card.append(node('strong', '', applications.get(name)), node('span', 'system-count', String(matching.length)),
-      node('small', '', `${matching.length - errors} successful · ${errors} failed`),
-      node('small', '', matching.length ? 'Recorded calls' : 'Tools available; no calls yet'));
+    card.append(node('strong', '', applications.get(name)));
+    const commerce = name === 'payment' || name === 'shop';
+    if (commerce && sales.length) {
+      card.append(node('span', 'system-count', String(sales.length)), node('small', '', 'Paid orders · View receipts ↓'),
+        node('small', '', matching.length + ' related tool calls'));
+    } else {
+      card.append(node('span', 'system-count', String(matching.length)),
+        node('small', '', `${matching.length - errors - unknown} successful · ${errors} failed` + (unknown ? ` · ${unknown} unverified` : '')),
+        node('small', '', matching.length ? 'Recorded calls' : 'Tools available; no calls yet'));
+    }
     card.addEventListener('click', () => {
       $('service-filter').value = $('service-filter').value === name ? '' : name;
       $('tool-filter').value = '';
       selectedCall = null;
       renderSystems();
       renderCalls();
+      if (commerce && sales.length && $('service-filter').value === name) {
+        $('shop-panel').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+      }
     });
     return card;
   }));
@@ -130,7 +156,7 @@ function chatMessages(call) {
   if (call.tool === 'chat.send') {
     return [{sender: title(call.agent), text: call.result.text, time: call.result.time || call.timestamp}];
   }
-  return call.tool === 'chat.read' ? call.result.messages : [];
+  return call.tool === 'chat.read' && Array.isArray(call.result?.messages) ? call.result.messages : [];
 }
 function renderChat() {
   const actions = {
@@ -362,9 +388,9 @@ function socialActivityRow(call, posts) {
     return activityRow(call, 'Edited profile', [args.name, args.bio].filter(value => typeof value === 'string').join('\n'));
   }
   if (action === 'notifications') {
-    const items = ok && Array.isArray(result.notifications) ? result.notifications : [];
-    return activityRow(call, 'Read notifications' + (ok ? ' · ' + items.length : ''),
-      items.slice(0, 4).map(item => String(item.type || 'notification').replaceAll('_', ' ') + (item.from ? ' from ' + item.from : '')).join('\n'));
+    const items = ok && Array.isArray(result.notifications) ? result.notifications : null;
+    return activityRow(call, 'Read notifications' + (items ? ' · ' + items.length : ''),
+      (items || []).slice(0, 4).map(item => String(item.type || 'notification').replaceAll('_', ' ') + (item.from ? ' from ' + item.from : '')).join('\n'));
   }
   if (action === 'search') {
     const found = ok ? [...(result.people || []).map(person => person.account), ...(result.hashtags || []).map(tag => tag.tag)] : [];
@@ -434,7 +460,7 @@ function renderCards() {
     const top=node('div','agent-top'); top.append(node('span','avatar',title(agent.name)[0].toUpperCase()));
     const identity=node('div'); const asn=agent.service.match(/^hnode_(\d+)_/); identity.append(node('span','agent-name',title(agent.name)),node('span','agent-address',agent.address||(asn?'AS '+asn[1]:'Address pending'))); top.append(identity);
     const last = agent.calls.at(-1);
-    const tool = node('div', 'latest-tool', last ? 'Last call · ' + last.tool : 'No calls yet');
+    const tool = node('div', 'latest-tool', last ? 'Last call · ' + toolLabel(last) : 'No calls yet');
     const footer = node('div', 'agent-footer');
     const count = node('span');
     count.append(node('b', '', String(agent.tool_count)), ' calls');
@@ -483,10 +509,29 @@ function renderDecisions() {
     return row;
   }));
 }
+function renderModelRequests() {
+  const rows = state.agents.flatMap(agent => agent.model_requests.map(req => ({...req, resident: agent.name})));
+  rows.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  $('model-panel').classList.toggle('hidden', !rows.length);
+  $('model-count').textContent = rows.length + ' requests · ' + rows.filter(failed).length + ' failed';
+  $('model-requests').replaceChildren(...rows.map(req => {
+    const row = node('tr');
+    const status = node('td');
+    status.append(badge(req.status === 'running' ? 'pending' : req.status));
+    const elapsed = req.elapsed_ms ?? Date.now() - Date.parse(req.timestamp);
+    const step = req.background ? 'Background' : req.turn == null ? '—' : req.turn + ' / ' + req.step;
+    const info = [req.http_status, req.finish_reason, req.error].filter(Boolean).join(' · ');
+    row.append(node('td', 'time', clock(req.timestamp)), node('td', '', title(req.resident)),
+      node('td', '', step), node('td', 'mono', req.stage), node('td', 'number', number(req.input_chars)),
+      node('td', 'number', req.input_tokens ?? '—'), node('td', 'number', req.output_tokens ?? '—'),
+      node('td', 'number', duration({duration_ms: Math.max(0, elapsed)})), status, node('td', '', info || '—'));
+    return row;
+  }));
+}
 function renderCalls() {
   const calls = allCalls();
   $('call-count').textContent = calls.length + ' calls';
-  const tools = [...new Set(calls.map(call => call.tool))].sort();
+  const tools = [...new Set(calls.flatMap(operations).map(op => op.tool))].sort();
   if (tools.join(',') !== filterTools) {
     const filter = $('tool-filter');
     const previous = filter.value;
@@ -496,9 +541,9 @@ function renderCalls() {
   }
   const visible = calls.filter(call =>
     (!$('agent-filter').value || call.agent === $('agent-filter').value) &&
-    (!$('service-filter').value || namespace(call) === $('service-filter').value) &&
-    (!$('tool-filter').value || call.tool === $('tool-filter').value) &&
-    (!$('errors-only').checked || call.status !== 'success')).slice(0, 150);
+    operations(call).some(op => matchesSystem(op, $('service-filter').value) &&
+      (!$('tool-filter').value || op.tool === $('tool-filter').value)) &&
+    (!$('errors-only').checked || failed(call))).slice(0, 150);
   $('empty-calls').classList.toggle('hidden', visible.length > 0);
   if (!visible.length) {
     $('empty-calls').querySelector('strong').textContent = calls.length ? 'No matching calls' : 'No tool calls yet';
@@ -509,7 +554,7 @@ function renderCalls() {
     const status = node('td');
     status.append(badge(call.status));
     row.append(node('td', 'time', clock(call.timestamp)), node('td', '', title(call.agent)),
-      node('td', 'mono', call.tool), status, node('td', 'number mono', duration(call)));
+      node('td', 'mono tool-name', toolLabel(call)), status, node('td', 'number mono', duration(call)));
     row.addEventListener('click', () => {
       selectedCall = call.call_id;
       renderCalls();
@@ -524,8 +569,11 @@ function renderCalls() {
   }));
   const chosen = visible.find(call => call.call_id === selectedCall);
   if (chosen) {
-    const {arguments: parameters, result, ...detail} = chosen;
-    $('call-arguments').textContent=JSON.stringify(parameters, null, 2);
+    const {arguments: parameters, result, operations: grouped, ...detail} = chosen;
+    if (grouped) detail.note = purchaseReceipts(chosen).length
+      ? 'Payment confirmed. Other actions in this batch may be unverified.'
+      : 'Shared output. Some commands may not have run.';
+    $('call-arguments').textContent=JSON.stringify(grouped || parameters, null, 2);
     $('call-result').textContent=JSON.stringify(result, null, 2);
     $('call-detail').textContent=JSON.stringify(detail,null,2);
   } else {
@@ -540,7 +588,7 @@ function renderMail(call) {
   const panel = $('mail-preview');
   panel.replaceChildren();
   let messages = [];
-  if (['email.send', 'email.reply', 'email.forward'].includes(call?.tool)) {
+  if (['email.send', 'email.reply', 'email.forward'].includes(call?.tool) && call.status === 'success') {
     messages = [{
       from: call.result.sender || title(call.agent),
       to: call.result.recipient || call.arguments.to || call.arguments.recipient,
@@ -550,7 +598,7 @@ function renderMail(call) {
   } else if (call?.tool === 'email.read' && call.status === 'success') {
     messages = [call.result];
   } else if (['email.inbox', 'email.sent', 'email.search', 'email.thread'].includes(call?.tool)) {
-    messages = Array.isArray(call.result) ? call.result : call.result.messages || [];
+    messages = Array.isArray(call.result) ? call.result : Array.isArray(call.result?.messages) ? call.result.messages : [];
   }
   panel.classList.toggle('hidden', !messages.length);
   for (const message of messages) {
@@ -615,7 +663,7 @@ function renderNotifications() {
   const rows = [];
   for (const agent of state.agents) {
     // An operation already in progress when a notification arrived does not count.
-    const calls = agent.calls.map(call => ({tool: call.tool, start: Date.parse(call.timestamp) - call.duration_ms}))
+    const calls = agent.calls.map(call => ({tool: toolLabel(call), start: Date.parse(call.timestamp) - (call.duration_ms ?? call.batch_duration_ms ?? 0)}))
       .sort((a, b) => a.start - b.start);
     for (const [index, event] of agent.events.entries()) {
       if (!['device_notification', 'reminder_received', 'soul_stimulus', 'notification_failed'].includes(event.event)
@@ -641,26 +689,89 @@ function renderNotifications() {
     'No device notifications in the current log window.');
 }
 
-function renderSales() {
-  const unique=new Map();
-  for(const agent of state.agents){
-    for(const sale of agent.sales){
-      const key=`${sale.shop}:${sale.id}`;
-      const previous=unique.get(key);
-      unique.set(key,{...previous,...sale,agent:agent.name,sellers:sale.sellers?.length?sale.sellers:previous?.sellers||[]});
+// The physical-world checkout returns an order only after it verifies payment and delivery.
+// A shell batch may have a valid receipt even if a later action failed.
+function purchaseReceipts(call) {
+  if (!operations(call).some(op => op.tool === 'game.buy')) return [];
+  const results = [];
+  if (typeof call.result === 'string') {
+    for (const line of call.result.split('\n')) {
+      if (!line.trimStart().startsWith('{')) continue;
+      try { results.push(JSON.parse(line)); } catch { /* Other output in the batch. */ }
+    }
+  } else results.push(call.result);
+  return results.filter(r => r?.action_status === 'completed' && r.order &&
+    Number.isSafeInteger(r.amountMinor) && r.amountMinor >= 0);
+}
+
+function paidOrders() {
+  const orders = new Map();
+  for (const agent of state.agents) {
+    for (const sale of agent.sales) {
+      const key = sale.shop + ':' + sale.id;
+      orders.set(key, {...sale, agent: agent.name});
     }
   }
-  const sales=[...unique.values()].sort((a,b)=>(b.observed_at||'').localeCompare(a.observed_at||'')||Number(b.id)-Number(a.id));
-  $('sale-count').textContent=sales.length+' sales';
-  $('sales').replaceChildren(...sales.map(sale=>{
-    const row=node('div','sale-row');
-    const buyer=title(sale.agent)||sale.buyer;
-    const sellers=sale.sellers.length?sale.sellers.join(', '):'Marketplace';
-    row.append(node('strong','',sale.title),node('span','',buyer+' → '+sellers),node('span','mono',sale.amount+' '+sale.currency),node('span','mono','Order #' + sale.id));
+  for (const agent of state.agents) {
+    for (const call of agent.calls) {
+      for (const receipt of purchaseReceipts(call)) {
+        const key = agent.shop + ':' + receipt.order;
+        const order = orders.get(key);
+        const product = receipt.result?.match(/，(.+)已放入背包。$/u)?.[1];
+        const requested = call.tool === 'game.buy' && call.arguments?.command?.replace(/^buy\s+/i, '');
+        orders.set(key, {
+          id: receipt.order, agent: agent.name, observed_at: call.timestamp, call,
+          title: product || order?.title || requested || 'Supermarket purchase',
+          sellers: order?.sellers?.length ? order.sellers : ['Supermarket'],
+          amount: receipt.amountMinor / 100, currency: 'USD'
+        });
+      }
+    }
+  }
+  return [...orders.values()].sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at) ||
+    Number(b.id) - Number(a.id));
+}
+
+function renderSales(sales = paidOrders()) {
+  const enabled = sales.length > 0 || state.agents.some(a => a.tools.includes('shop'));
+  $('shop-panel').classList.toggle('hidden', !enabled);
+  $('payment-link').classList.toggle('hidden', !enabled);
+  $('payment-count').textContent = sales.length;
+  if (!enabled) return;
+  const buyer = $('buyer-filter').value;
+  const rows = sales.filter(sale => !buyer || sale.agent === buyer);
+  const totals = new Map(), products = new Map();
+  for (const sale of rows) {
+    totals.set(sale.currency, (totals.get(sale.currency) || 0) + Math.round(Number(sale.amount) * 100));
+    products.set(sale.title, (products.get(sale.title) || 0) + 1);
+  }
+  $('sale-total').textContent = [...totals].map(([currency, cents]) =>
+    currency + ' ' + (cents / 100).toFixed(2)).join(' · ') || 'No confirmed purchases yet';
+  $('sale-count').textContent = rows.length + (rows.length === 1 ? ' order' : ' orders');
+  $('sale-products').replaceChildren(...[...products].sort((a,b) => b[1] - a[1])
+    .map(([product, count]) => node('span', '', product + ' × ' + count)));
+  $('sale-list').classList.toggle('hidden', !rows.length);
+  $('sales').replaceChildren(...rows.map(sale => {
+    const row = node('tr');
+    const status = node('td');
+    status.append(node('span', 'status success', 'Paid'));
+    const order = node('td');
+    const label = '#' + sale.id;
+    if (sale.call) {
+      const link = node('button', 'observation-link', label + ' ↗');
+      link.title = 'Inspect purchase receipt';
+      link.addEventListener('click', () => openCall(sale.call));
+      order.append(link);
+    } else order.textContent = label;
+    const date = new Date(sale.observed_at);
+    const when = date.toLocaleDateString([], {month: 'short', day: 'numeric'}) + ' ' + clock(sale.observed_at);
+    row.append(node('td', 'time', when), node('td', '', title(sale.agent)),
+      node('td', 'purchase-title', sale.title), node('td', '', sale.sellers.join(', ') || 'Marketplace'),
+      node('td', 'number mono', sale.currency + ' ' + Number(sale.amount).toFixed(2)), status, order);
     return row;
   }));
-  if(!sales.length)$('sales').append(node('p','sales-empty','No verified sales yet. Residents decide whether to buy; only confirmed paid orders appear here.'));
 }
+$('buyer-filter').addEventListener('change', () => renderSales());
 function render() {
   if (!state.agents.some(agent=>agent.name===selectedAgent)) selectedAgent=state.agents[0]?.name;
   $('nav-count').textContent=String(state.agents.length);
@@ -668,14 +779,26 @@ function render() {
   $('stat-waiting').textContent=state.agents.filter(a=>['starting','resting','recovering','container_paused'].includes(a.status)).length;
   $('stat-completed').textContent=state.agents.filter(a=>['completed','failed','decision_failed','stopped','not_started'].includes(a.status)).length;
   $('stat-failures').textContent=state.agents.reduce((sum,a)=>sum+a.failure_count,0);
-  const names=state.agents.map(a=>a.name+':'+a.display_name).join(','); if(names!==filterNames){const old=$('agent-filter').value;$('agent-filter').replaceChildren(new Option('All agents',''),...state.agents.map(a=>new Option(title(a.name),a.name)));$('agent-filter').value=old;filterNames=names;}
+  const names = state.agents.map(a => a.name + ':' + a.display_name).join(',');
+  if (names !== filterNames) {
+    for (const id of ['agent-filter', 'buyer-filter']) {
+      const previous = $(id).value;
+      $(id).replaceChildren(new Option('All residents', ''), ...state.agents.map(a => new Option(a.display_name, a.name)));
+      $(id).value = state.agents.some(a => a.name === previous) ? previous : '';
+    }
+    filterNames = names;
+  }
   const fresh=state.updated&&Date.now()-Date.parse(state.updated)<20000&&!state.error;
   $('connection').textContent=state.error?'Observation unavailable':fresh?'Live observation':state.updated?'Observation delayed':'Connecting';
   $('live-indicator').className='live-indicator '+(fresh?'live':state.error?'offline':'');
   $('updated').textContent=state.updated?'Updated '+clock(state.updated):'Waiting for an observation';
   $('error-banner').classList.toggle('hidden',!state.error);$('error-banner').textContent=state.error||'';
-  renderCards();renderDecisions();renderSystems();renderCalls();renderDetails();renderNotifications();renderSales();renderChat();renderCloud();renderStock();renderSocial();
+  const sales = paidOrders();
+  const openPayments = location.hash === '#shop-panel' && $('shop-panel').classList.contains('hidden');
+  renderCards();renderDecisions();renderModelRequests();renderSystems(sales);renderCalls();renderDetails();
+  renderNotifications();renderSales(sales);renderChat();renderCloud();renderStock();renderSocial();
   renderResources();
+  if (openPayments) $('shop-panel').scrollIntoView();
 }
 $('resource-sort').addEventListener('change', renderResources);
 for(const id of ['agent-filter','service-filter','tool-filter','errors-only'])$(id).addEventListener('change',()=>{selectedCall=null;renderSystems();renderCalls();});

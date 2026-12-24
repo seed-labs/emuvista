@@ -262,9 +262,24 @@ Monitor uses the host's `zstandard` package from `../../requirements.txt` to rea
 150 completed calls from the last 2 MiB of each resident's compressed DSH session.
 The container uses only the Python standard library to return the compressed bytes
 when the session changes. Monitor pairs `tool/call` and `tool/result` by call ID.
-A recognizable Skill command with JSON output gets a label such as `shop.orders`.
-Other shell commands appear as `bash`. The process log (`agent.log`) supplies
-notifications, turn and cognition events. LangChain logs its tool calls there too.
+Monitor labels recognizable Skill commands such as `shop.orders` even when their
+output is plain text. It recognizes common script aliases, literal shell loops
+and Python subprocess calls without executing them. The **Local files** filter
+shows file writes and appends. Other shell commands appear as `bash`. When one command
+runs several Skills, Monitor splits the actions only if it can match their JSON
+results in order. Otherwise it shows the group together and marks ambiguous
+outcomes as unknown. Restart Monitor to apply these changes to existing sessions.
+
+The process log (`agent.log`) supplies notifications, turn and cognition events.
+LangChain logs its tool calls there too. **AgentSoul model requests** shows the
+stage, elapsed time, outcome and token counts when reported by the model server.
+Request diagnostics omit prompt and response text. Recompile E99 and rebuild
+the resident images to collect this information on the next run.
+Monitor keeps at most one pending read per resident container and shows the
+last available data while it waits.
+
+The DSH resident's shell uses the Python environment in `~/emuvista/venv` by
+default. Run `python3` or `python` to use the same packages as the installed Skills.
 
 The dashboard filters known credentials for display. Original messages and
 tool results may contain passwords or verification codes. Use test accounts only.
@@ -544,11 +559,13 @@ payment. They can cancel unpaid orders. Paid text downloads appear under
 use `open_store`, `bind_wallet` and `publish` to start selling. Every listing
 requires a text download. Buyers keep access to revisions after a withdrawal.
 
-The observer shows actual tool arguments and payment results. **Verified sales**
-updates on the next dashboard refresh when a buyer's `shop.pay` returns a paid
-order. The seller does not need to call `shop.sales`. Buyer `shop.orders` and
-`shop.order_details` also update the panel. Entries are grouped by shop and order number,
-and newly observed purchases appear first with their actual receiving stores.
+Open [Payments](http://127.0.0.1:8090/#shop-panel) to see confirmed purchases
+in the current Monitor window. Filter by buyer to see spending and products.
+Select a linked order number to inspect the supermarket receipt. A completed
+`game.buy` confirms payment and delivery even when other commands in the same
+batch have an unknown outcome. Paid orders from `shop.pay`, `shop.orders` and
+`shop.order_details` appear without a seller query. The panel counts each shop
+and order number once. The totals cover observed purchases only.
 No per-Agent shop server or JSON order book is used. See
 [H23](../../examples/H23_shop_service/) for manual browser testing.
 
