@@ -4,14 +4,21 @@ from typing import Dict
 
 ClockFileTemplates: Dict[str, str] = {}
 
-ClockFileTemplates['server.py'] = r'''from datetime import datetime, timezone
+ClockFileTemplates['server.py'] = r'''from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-from time import sleep
+from pathlib import Path
+from time import sleep, time
+
+ORIGIN = Path('/run/world-clock/origin.json')
 
 
 def timestamp():
-    return json.dumps({'time': datetime.now(timezone.utc).isoformat()}).encode()
+    now = datetime.now(timezone.utc)
+    if ORIGIN.is_file():
+        origin = json.loads(ORIGIN.read_text())
+        now = datetime.fromisoformat(origin['start']) + timedelta(seconds=time() - origin['epoch'])
+    return json.dumps({'time': now.isoformat()}).encode()
 
 
 class ClockHandler(BaseHTTPRequestHandler):

@@ -40,6 +40,7 @@ class ActivityManager:
     def __init__(self, world):
         self.world = world
         self._rooms: dict[int, Activity] = {}
+        self.on_change = None
 
     def in_room(self, room) -> Activity | None:
         return self._rooms.get(id(room))
@@ -61,6 +62,8 @@ class ActivityManager:
             return False
         self._rooms[id(activity.room)] = activity
         activity.leader.state.session = activity
+        if self.on_change:
+            self.on_change("start", activity, activity.leader)
         return True
 
     def join(self, player, activity: Activity) -> bool:
@@ -68,6 +71,8 @@ class ActivityManager:
             return False
         activity.members.append(player)
         player.state.session = activity
+        if self.on_change:
+            self.on_change("join", activity, player)
         return True
 
     def leave(self, player) -> Activity | None:
@@ -82,4 +87,6 @@ class ActivityManager:
             activity.members.clear()
         else:
             activity.members = [p for p in activity.members if p is not player]
+        if self.on_change:
+            self.on_change("end" if activity.leader is player else "leave", activity, player)
         return activity

@@ -181,7 +181,7 @@ class Startup:
             print(message, flush=True)
             time.sleep(min(5, max(0, deadline - time.monotonic())))
 
-    def run(self, infrastructure_only=False, agents_only=False):
+    def run(self, infrastructure_only=False, agents_only=False, before_agents=None):
         rows = self.status()
         active = [name for name in self.agents if rows.get(name, {}).get('State') == 'running']
         if active:
@@ -205,14 +205,16 @@ class Startup:
                          *self.infrastructure, timeout=self.timeout, progress=True)
         self.wait()
         if not infrastructure_only:
+            if before_agents:
+                before_agents()
             print('Starting residents after successful readiness checks.', flush=True)
             self.compose('up', '-d', '--no-build', '--pull', 'never',
-                         '--no-deps', *self.agents, timeout=120, progress=True)
+                         '--no-deps', *self.agents, timeout=self.timeout, progress=True)
         else:
             print('Residents remain stopped. Start them with: python3 start.py --agents-only', flush=True)
 
 
-def serve_play(output, port, name):
+def serve_play(output, port, name, *, runtime=HERE / '.runtime', experiment='E99'):
     from emuvista.services.EmuVistaSim.plugins.physical_world import online_play
     from emuvista.services.EmuVistaSim.plugins.play.client import SimConnection
     from emuvista.services.EmuVistaSim.plugins.play.compose import Compose
@@ -220,9 +222,9 @@ def serve_play(output, port, name):
     if not (output / 'sim').is_dir():
         raise RuntimeError('Play requires a world compiled with EmuVistaSim.')
     services = Compose(output / 'docker-compose.yml').services()
-    handler = online_play(output, services, HERE / '.runtime', name, 'E99')
+    handler = online_play(output, services, runtime, name, experiment)
     with ThreadingHTTPServer(('127.0.0.1', port), handler) as server:
-        announce_ready(f'E99 Play → http://127.0.0.1:{port}/')
+        announce_ready(f'{experiment} Play → http://127.0.0.1:{port}/')
         # Compose can leave api.sock behind after the simulator stops.
         server.timeout = 3
         next_check = time.monotonic() + server.timeout
