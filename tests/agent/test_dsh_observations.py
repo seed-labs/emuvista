@@ -1,5 +1,6 @@
 """Exercise the generated DSH hooks offline with a failing Python bridge."""
 
+import json
 from pathlib import Path
 from runpy import run_path
 from shutil import which
@@ -7,11 +8,44 @@ from subprocess import check_output, run
 import unittest
 
 
+SERVICE = Path(__file__).resolve().parents[2] / 'emuvista/services/AgentService'
+SkillReceipts = run_path(str(SERVICE / 'skill_calls.py'))['SkillReceipts']
+
+
+class SkillReceiptTests(unittest.TestCase):
+    def observe(self, command, result):
+        return SkillReceipts().observations([{
+            'call_id': 'one', 'tool': 'bash', 'status': 'success',
+            'arguments': json.dumps({'command': command}), 'result': result,
+        }])
+
+    def test_one_call_can_return_several_actions(self):
+        events = self.observe(
+            """scripts/email.py inbox; scripts/game.py command --args '{"command":"buy bread"}'""",
+            '{"messages":[]}\n{"action_status":"denied"}')
+        event, = events
+        self.assertEqual(event['id'], 'one')
+        action, inbox, purchase, receipt = event['records']
+        self.assertEqual((action['source'], purchase['source']), ('email', 'game'))
+        self.assertEqual((inbox['tool'], receipt['tool']), ('email.inbox', 'game.buy'))
+        self.assertEqual(inbox['result'], {'status': 'success', 'output': {'messages': []}})
+        self.assertEqual(receipt['result']['status'], 'denied')
+
+    def test_ambiguous_results_and_non_skill_commands(self):
+        event, = self.observe('scripts/chat.py read && scripts/email.py send', 'partial')
+        record, = event['records']
+        self.assertEqual(record['result']['status'], 'unknown')
+        self.assertEqual(record['result']['tools'], ['chat.read', 'email.send'])
+        self.assertEqual(self.observe('cat scripts/email.py', 'script source'), [])
+        self.assertEqual(self.observe('cat > notes.md', ''), [])
+        self.assertNotIn('private', str(self.observe('echo private | scripts/payment.py login', '{}')))
+
+
 @unittest.skipUnless(which('node') and int(check_output(
     ['node', '-p', 'process.versions.node.split(".")[0]'])) >= 24, 'Requires Node.js 24')
 class DshObservationTests(unittest.TestCase):
     def test_timeout_isolated_to_one_step(self):
-        templates = Path(__file__).resolve().parents[2] / 'emuvista/services/AgentService/AgentTemplates'
+        templates = SERVICE / 'AgentTemplates'
         plugin = run_path(str(templates / 'DshTemplates.py'))['DshAgentFileTemplates']['agentsoul.mjs']
         plugin = plugin.replace("import py from 'node-calls-python';", '')
         plugin = plugin.replace("import { config, deliver, emit, root, textContent } from './main.mjs';", '')
@@ -24,6 +58,9 @@ const py = {
     import: () => ({}), create: () => ({}),
     call(_, method, time, records) {
         if (method === 'load') return {};
+        if (method === 'observations') return time.map(call => ({
+            id: call.call_id, source: 'tool', records: [{tool: call.tool, result: {output: call.result}}]
+        }));
         if (method !== 'update') return;
         if (records.some(record => record.text === 'first')) {
             throw '  File "/agentsoul/observation/perception.py", line 1, in extract\nrequests.exceptions.ReadTimeout: private';

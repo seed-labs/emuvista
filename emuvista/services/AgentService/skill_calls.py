@@ -239,7 +239,7 @@ def display_calls(call, copies=None):
         if copies is not None and call['status'] == 'success':
             copies.clear()
             copies.update(known)
-    except ValueError:
+    except (ValueError, RecursionError):
         operations = []
     if not operations:
         return [outcome(native, raw)]
@@ -252,7 +252,7 @@ def display_calls(call, copies=None):
             isinstance(results[-1], dict) and results[-1].get('error')):
         return [outcome({**call, **op, 'status': 'success', 'call_id': f"{call['call_id']}:{i}",
                          'parent_call_id': call['call_id'], 'duration_ms': None,
-                         'batch_duration_ms': call['duration_ms']}, result)
+                         'batch_duration_ms': call.get('duration_ms')}, result)
                 for i, (op, result) in enumerate(zip(operations, results), 1)]
 
     # Short-circuiting and piped output can hide which commands actually ran.
@@ -260,3 +260,34 @@ def display_calls(call, copies=None):
     if group['status'] == 'success':
         group['status'] = 'unknown'
     return [outcome(group, raw)]
+
+
+class SkillReceipts:
+    """Translate DSH results for one resident. Keep one event ID per shell invocation."""
+
+    def __init__(self):
+        self.copies = {}
+
+    def observations(self, calls):
+        events = []
+        for call in calls:
+            records = []
+            for row in display_calls(call, self.copies):
+                name = row['tool']
+                if name == 'bash' or name.startswith('file.'):
+                    continue
+                if name == 'group':
+                    # Shared output cannot confirm which commands were reached.
+                    records.append({'tool': 'batch', 'result': {
+                        'status': 'unknown', 'tools': [op['tool'] for op in row['operations']],
+                        'output': row['result'],
+                    }})
+                    continue
+                records.append({'source': name.split('.')[0], 'person': 'self',
+                                'origin': 'previous_actions', 'content': '尝试执行 ' + name})
+                records.append({'tool': name, 'result': {
+                    'status': row['status'], 'output': row['result'],
+                }})
+            if records:
+                events.append({'source': 'tool', 'id': call['call_id'], 'records': records})
+        return events

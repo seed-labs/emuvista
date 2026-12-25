@@ -207,28 +207,6 @@ function notice(message) {
     ]};
 }
 
-// Forward the action name and original result, excluding shell commands and Skill instructions.
-function receipt(call, message) {
-    const action = {source: call.name, person: 'self', origin: 'previous_actions',
-        content: '尝试执行 ' + call.name};
-    let result = textContent(message);
-    if (call.name === 'bash') {
-        let command;
-        try { command = JSON.parse(call.arguments)?.command; }
-        catch { return; }
-        if (typeof command !== 'string') return;
-        const match = command.match(/scripts\/([\w-]+)\.py\s+([\w-]+)/);
-        if (!match) return;
-        call.name = match[1] + '.' + match[2];
-        action.source = match[1];
-        action.content = '尝试执行 ' + call.name;
-        try { result = JSON.parse(result); }
-        catch { /* Keep the output of non-JSON commands. */ }
-    }
-    return {source: 'tool', id: message.toolCallId, records: [action,
-        {tool: call.name, result: {failed: message.isError, output: result}}]};
-}
-
 export const inject = ['systemPrompt'];
 
 export async function apply(ctx) {
@@ -239,6 +217,7 @@ export async function apply(ctx) {
         seen = progress.seen ?? [];
     }
     await restore();
+    const skills = await py.create(await py.import('skill_calls'), 'SkillReceipts');
     let resident, stop, reference = '';
     const calls = new Map();
     const receipts = [];
@@ -311,10 +290,10 @@ export async function apply(ctx) {
             const id = data.message.toolCallId;
             const call = calls.get(id);
             calls.delete(id);
-            if (call) {
-                const item = receipt({...call}, data.message);
-                if (item) receipts.push(item);
-            }
+            if (call) receipts.push({
+                call_id: id, tool: call.name, arguments: call.arguments, result: textContent(data.message),
+                status: data.message.isError ? 'error' : 'success',
+            });
         }
     });
 
@@ -325,14 +304,18 @@ export async function apply(ctx) {
         signal.throwIfAborted();
         const notices = messages.map(notice).filter(Boolean);
         // Each step owns its inputs. Later receipts belong to the next step, even on timeout.
-        const events = receipts.splice(0).concat(notices);
+        const batch = receipts.splice(0);
+        const events = [];
         const meta = {observation_id: randomUUID(), turn, step,
             sources: [...new Set(notices.map(item => item.source))],
-            feedback_count: events.length - notices.length};
-        emit('soul_observing', meta);
+            feedback_count: 0};
         reference = '';
         const started = performance.now();
         try {
+            if (batch.length) events.push(...await py.call(skills, 'observations', batch));
+            meta.feedback_count = events.length;
+            events.push(...notices);
+            emit('soul_observing', meta);
             const {time, prompt, records, retried} = await run(async () => {
                 const response = await fetch(config.clock + '/time', {
                     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),

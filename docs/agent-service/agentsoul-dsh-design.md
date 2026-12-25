@@ -65,6 +65,8 @@ flowchart TB
 
 **为什么要读两处？** Inbox 只交付本步领取的消息。工具回执直接写入 Session，所以只看 Inbox 会漏掉行动反馈。插件在每次 `pre-step` 合并两路增量，按来源和事件标识去重，交付一次。内部刺激已体现在人物状态里。若本步仅由它唤醒，传 `None`。
 
+**一次 Bash 调用可能包含多个动作。** 插件和 Monitor 共用 [Skill 识别逻辑](../../emuvista/services/AgentService/skill_calls.py)。能按顺序配对的动作与结果逐项交付，整批沿用同一个调用 ID 去重。无法配对时保留整批输出，标记各动作结果未知。命令行、登录参数和本地笔记操作不作为行动记录交给 AgentSoul。
+
 ## 实现与默认值
 
 - [ClockServer](../../emuvista/services/ClockService/ClockTemplates.py) 以 UTC 运行。当前为 1 倍速，`/ticks` 连接建立时推送一次，之后每分钟推送。`/time` 提供决策时刻。DSH Schedule 仍使用容器时钟。

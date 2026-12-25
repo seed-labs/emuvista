@@ -130,6 +130,7 @@ class DshAgentServer(AgentServer):
         # Only the resident prompt varies between DSH installations.
         directory = ROOT + '/framework'
         entrypoint = directory + '/main.mjs'
+        node.importFile(str(Path(__file__).with_name('skill_calls.py')), ROOT + '/skill_calls.py')
         state_directory = DATA + '/dsh'
         prompt = build_system_prompt(persona, encode_template_braces=True, show_logins=True).rstrip('\n')
         prompt += DSH_RESIDENT_INSTRUCTIONS

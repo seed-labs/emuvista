@@ -16,15 +16,17 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+import sys
 import threading
 from time import monotonic
 from urllib.parse import urlencode, urlsplit
 
 import zstandard
 
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / 'emuvista/services/AgentService'))
 from skill_calls import display_calls
 
-HERE = Path(__file__).resolve().parent
 PROJECT_DIR_LABEL = 'com.docker.compose.project.working_dir'
 SERVICE_LABEL = 'com.docker.compose.service'
 AGENT_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.'
