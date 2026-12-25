@@ -100,23 +100,33 @@ async function scanWallet(get, wallet, previous, send) {
 // Background notifications follow the resident's account independently of interactive sign-in.
 export async function listen({providers, account, watch}) {
     const provider = providers[account.instance] ?? Object.values(providers)[0];
-    let token;
-    const get = path => json(provider.url + path, {headers: {Authorization: 'Bearer ' + token}});
-    await watch(async (previous, send) => {
-        if (!token) {
-            const body = new URLSearchParams({grant_type: 'password', client_id: 'komunitin-app',
-                username: account.email, password: account.password, scope: 'email social:read accounting:read accounting:write'});
-            token = (await json(provider.url + ':2026/token', {method: 'POST', body})).access_token;
-        }
+    let token, expires = 0;
+    async function login() {
+        const body = new URLSearchParams({grant_type: 'password', client_id: 'komunitin-app',
+            username: account.email, password: account.password, scope: 'email social:read accounting:read accounting:write'});
+        const session = await json(provider.url + ':2026/token', {method: 'POST', body});
+        token = session.access_token;
+        expires = Date.now() + session.expires_in * 1000;
+    }
+
+    // Renew at the start of a poll. If a token expires mid-scan, retry only that read.
+    async function get(path) {
+        const read = () => json(provider.url + path, {headers: {Authorization: 'Bearer ' + token}});
         try {
-            const next = {};
-            for (const wallet of await memberships(get)) {
-                next[wallet.own] = await scanWallet(get, wallet, previous?.[wallet.own], send);
-            }
-            return next;
+            return await read();
         } catch (error) {
-            if (error.status === 401) token = undefined;
-            throw error;
+            if (error.status !== 401) throw error;
+            await login();
+            return read();
         }
+    }
+
+    await watch(async (previous, send) => {
+        if (Date.now() >= expires) await login();
+        const next = {};
+        for (const wallet of await memberships(get)) {
+            next[wallet.own] = await scanWallet(get, wallet, previous?.[wallet.own], send);
+        }
+        return next;
     }, 20000);
 }
