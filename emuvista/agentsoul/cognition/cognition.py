@@ -16,7 +16,7 @@
 
 二、方法与处理流程
 
-    __init__() 接收三个独立模块，建立 Situation、联想缓存和整理调度器
+    __init__() 接收独立模块及可选的居民资料，建立观察调度器、Situation、联想缓存和整理调度器
         └── _start_clock() 按配置的起点或首轮时间初始化状态与整理计时
     update(time, result, trace=trace) 串行处理本轮
         ├── _begin_or_resume() 核对时间和未完成输入
@@ -51,7 +51,9 @@ from ..common.contracts import AppraisalInput, RecallRequest, SituationResult
 from ..llm import LLM
 from ..memory import Memory
 from ..observation import Observation
+from ..persona import Persona
 from .background import ConsolidationScheduler
+from .observe import ObservationCoordinator
 from .prompt import render_prompt
 from .situation import Situation, visible_event_ids
 
@@ -70,8 +72,11 @@ class Cognition:
     DEFAULT_MEMORY_SECONDS = 30 * 60  # 按宿主传入的模拟时间计时。
 
     def __init__(self, *, llm: LLM, observation: Observation, memory: Memory,
-                 character_state: CharacterState, memory_seconds=DEFAULT_MEMORY_SECONDS, start_time=None):
+                 character_state: CharacterState, memory_seconds=DEFAULT_MEMORY_SECONDS, start_time=None,
+                 persona: Persona | dict | None = None, legacy_observation=False):
         self.observation = observation
+        self._observer = ObservationCoordinator(observation, persona=persona)
+        self._legacy_observation = legacy_observation
         self.memory = memory
         self.character_state = character_state
         self.situation = Situation(llm=llm, memory=memory)
@@ -112,10 +117,17 @@ class Cognition:
     def _prepare_round(self, now, stamp, result) -> _PendingRound:
         """观察和写回只执行一次。即使重试时才要求 trace，也能回看本轮输入。"""
         log = {}
-        observed = self.observation.observe(stamp, result, trace=log)
+        if self._legacy_observation:
+            observed = self._observer.legacy_events(stamp, result, trace=log)
+        else:
+            items, feedback, people = self._observer.observe_round(stamp, result, trace=log)
         if self.observation.aliases:
             self.memory.merge_alias_history(self.observation.aliases)
-        situation, appraisal = self.situation.integrate(observed, trace=log)
+        if self._legacy_observation:
+            situation, appraisal = self.situation.integrate(observed, trace=log)
+        else:
+            situation, appraisal = self.memory.integrate_observations(items, now=stamp, people=people, trace=log)
+            self.situation.present(situation, appraisal, feedback, trace=log)
         if self._time is None:
             self._start_clock(now)
         return _PendingRound(now, deepcopy(result), situation, appraisal, log)

@@ -36,6 +36,7 @@
 """
 
 from datetime import datetime, timezone
+import inspect
 import json
 import os
 from threading import current_thread
@@ -56,13 +57,27 @@ def _with_output_schema(messages, schema):
     return messages
 
 
+def template_options(generate, settings):
+    """旧宿主可以只接收 response_format。在调用前检查，避免因 TypeError 重发请求。"""
+    if settings is not None:
+        try:
+            params = inspect.signature(generate).parameters
+        except (TypeError, ValueError):
+            return {}
+        if "chat_template_kwargs" in params or any(p.kind == p.VAR_KEYWORD for p in params.values()):
+            return {"chat_template_kwargs": settings}
+    return {}
+
+
 class LLM:
     def __init__(self, generate: Callable[..., str]):
         """接收共享的生成函数。函数读取消息和可选的输出格式，返回模型回复文本。"""
         self._generate = generate
 
-    def _request(self, messages: Sequence[dict], *, response_format: Optional[dict] = None) -> str:
-        content = self._generate(messages, response_format=response_format)
+    def _request(self, messages: Sequence[dict], *, response_format: Optional[dict] = None,
+                 chat_template_kwargs=None) -> str:
+        options = template_options(self._generate, chat_template_kwargs)
+        content = self._generate(messages, response_format=response_format, **options)
         if not isinstance(content, str) or not content.strip():
             raise ValueError("模型未返回有效文本")
         return content
@@ -70,13 +85,14 @@ class LLM:
     def generate_text(self, messages) -> str:
         return self._request(messages)
 
-    def generate_json(self, messages, *, schema=None, trace=None) -> dict:
+    def generate_json(self, messages, *, schema=None, trace=None, chat_template_kwargs=None) -> dict:
         """向模型说明模块要求的 JSON Schema，返回字典，由模块校验具体字段。"""
         if schema is not None:
             messages = _with_output_schema(messages, schema)
         if trace is not None:
             trace["prompt_chars"] = {m["role"]: len(m["content"]) for m in messages}
-        content = self._request(messages, response_format={"type": "json_object"})
+        content = self._request(messages, response_format={"type": "json_object"},
+                                chat_template_kwargs=chat_template_kwargs)
         result = json.loads(content)
         if not isinstance(result, dict):
             raise ValueError("模型输出必须是 JSON 对象")
@@ -88,7 +104,12 @@ def _request_stage():
     for frame, _ in traceback.walk_stack(None):
         module = frame.f_globals.get('__name__', '')
         if module.startswith(__package__ + '.') and module != __name__ and frame.f_code.co_name != 'ask':
-            return module.removeprefix(__package__ + '.') + '.' + frame.f_code.co_name
+            # Keep E99 stage names stable across the observation package split.
+            name = module.removeprefix(__package__ + '.')
+            name = {'observation.perception.extraction': 'observation.perception',
+                    'observation.legacy.belief': 'observation.belief',
+                    'observation.legacy.event': 'observation.event'}.get(name, name)
+            return name + '.' + frame.f_code.co_name
     return 'llm'
 
 
@@ -113,7 +134,7 @@ def resident_llm():
     client = requests.Session()
     client.trust_env = False
 
-    def generate(messages, *, response_format):
+    def generate(messages, *, response_format, chat_template_kwargs=None):
         url = os.environ.get('LLM_BASE_URL') or endpoints[os.environ['LLM_PROVIDER']]
         log = os.environ.get('EMUVISTA_AGENT_LOG')
         if log:
@@ -126,10 +147,14 @@ def resident_llm():
             _record_request(log, event)
         start = monotonic()
         try:
+            payload = {'model': os.environ['LLM_MODEL'], 'messages': messages, 'response_format': response_format}
+            if chat_template_kwargs is not None:
+                payload['chat_template_kwargs'] = chat_template_kwargs
+            # Limit connection setup only. A model may take more than 120 s to produce its response.
             response = client.post(
-                url.rstrip('/') + '/chat/completions', timeout=120,
+                url.rstrip('/') + '/chat/completions', timeout=(120, None),
                 headers={'Authorization': 'Bearer ' + os.environ['LLM_API_KEY']},
-                json={'model': os.environ['LLM_MODEL'], 'messages': messages, 'response_format': response_format},
+                json=payload,
             )
             if log:
                 event['http_status'] = response.status_code

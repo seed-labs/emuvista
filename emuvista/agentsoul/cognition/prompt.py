@@ -47,6 +47,7 @@
 from datetime import datetime
 
 from ..common.contracts import SituationResult, StateSnapshot
+from ..memory.application.observations import ordered_events
 from .state_text import DESCRIPTIONS, render_state
 
 __all__ = ["render_prompt", "render_situation", "render_memories", "render_impressions",
@@ -69,10 +70,11 @@ def render_situation(situation):
     lines = []
     for feedback in situation.get("action_feedback", []):
         lines.append("行动反馈：" + " ".join(feedback.splitlines()))
-    for events in situation["by_counterpart"].values():
-        for event in events:
-            line = f"{event['event']}：{event['description']}"
-            lines.append(" ".join(line.splitlines()))
+    for event in ordered_events(situation):
+        line = event["description"]
+        if not line.startswith(event["event"]):
+            line = f"{event['event']}：{line}"
+        lines.append(" ".join(line.splitlines()))
     for old in situation.get("recent_events", []):
         stamp = old["observed_at"]
         # 同日且时区相同时省略日期，跨日保留原时间，避免丢失时间语境。
@@ -84,7 +86,8 @@ def render_situation(situation):
                     stamp = past.time().isoformat()
             except ValueError:
                 pass
-        line = f"{old['event']}（此前 {stamp}）：{old['description']}"
+        title = "" if old["description"].startswith(old["event"]) else old["event"]
+        line = f"{title}（此前 {stamp}）：{old['description']}"
         lines.append(" ".join(line.splitlines()))
     if not lines:
         lines.append("本轮没有新的观察记录。")

@@ -80,6 +80,11 @@ def timestamp(value: str) -> datetime:
     return parse_time(value).replace(tzinfo=None)
 
 
+def episode_text(title, content):
+    """当索引标题已经是正文的开头时，检索和编码只读一次原文。"""
+    return content if content.startswith(title) else f"{title}。{content}"
+
+
 def _text(value):
     return isinstance(value, str) and bool(value.strip()) and value == value.strip()
 
@@ -160,6 +165,8 @@ class MemoryUnit:
 
     @property
     def text(self):
+        if self.type == "episodic":
+            return episode_text(self.title, self.content)
         return f"{self.title}。{self.content}" if self.title else self.content
 
     @property

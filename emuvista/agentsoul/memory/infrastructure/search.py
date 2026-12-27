@@ -69,7 +69,7 @@ import numpy as np
 from ...common.text import keywords
 from .graph import MemoryGraph
 from .lexical import LexicalIndex, unrelated
-from .models import Entity, timestamp
+from .models import Entity, episode_text, timestamp
 from .ranking import (rank_event_candidates, rank_recalled_units, rank_text_matches,
                       reciprocal_rank_fusion, time_score, time_window)
 
@@ -180,8 +180,8 @@ class MemorySearch:
         )[:top_k]
 
     def event_candidates(self, store, queries, top_k, *, now=None):
-        """语义、关键词、实体分别选出候选，再按 RRF 去重。是否同一件事由认知层判断。"""
-        texts = [item["event"] + "。" + item["description"] for _, item in queries]
+        """语义、关键词、实体分别选出候选，再按 RRF 去重。应用层判断是否接续。"""
+        texts = [episode_text(item["event"], item["description"]) for _, item in queries]
         ids, index, _ = self._index(store, "episodic")
         if not ids:
             return [[] for _ in texts]

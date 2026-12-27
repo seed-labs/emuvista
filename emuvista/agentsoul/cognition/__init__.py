@@ -1,5 +1,8 @@
 """认知层（Cognition）把三个认知模块的结果组织成一轮决策参考。
 
+V0.3 单独调度观察时使用 ObservationCoordinator(observer, persona=me).comprehend(time, result)。
+完整更新默认把自然语言列表直接交给记忆应用层。
+
 核心问题
     一次新观察怎样影响记忆、当前感受和最后看到的情景？
 
@@ -16,7 +19,8 @@
 二、方法与处理流程
 
     Cognition.update() 调用观察模块理解本轮输入
-        ├── situation.integrate() 组织接续与写回，区分当前可见事项和新进展
+        ├── Memory.integrate_observations() 接续与写回，区分可见事项和新进展
+        ├── Situation.present() 调度当轮反馈与短期驻留
         ├── Memory.associate() 围绕可见事项联想
         ├── CharacterState.update() 按时间和新进展更新人物状态
         ├── prompt.render_prompt() 拼成决策参考
@@ -35,5 +39,6 @@
 """
 
 from .cognition import Cognition
+from .observe import ObservationCoordinator
 
-__all__ = ["Cognition"]
+__all__ = ["Cognition", "ObservationCoordinator"]

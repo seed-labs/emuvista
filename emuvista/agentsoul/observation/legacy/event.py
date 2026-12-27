@@ -98,9 +98,9 @@
 
 from collections import defaultdict
 
-from ..common.contracts import Belief, ObservedEvent
-from ..common.events import EVENT_BRIEF, SUMMARY, TEXT_LIST, ask, check_group, object_schema, verify_summary
-from ..llm import LLM
+from ...common.contracts import Belief, ObservedEvent
+from ...common.events import EVENT_BRIEF, SUMMARY, TEXT_LIST, ask, check_group, object_schema, verify_summary
+from ...llm import LLM
 
 EVENT_INSTRUCTIONS = (
     "从我的视角合并同一事项的线索，不同事项分开。source 填对应的信念 id 数组，每个 id 恰好使用一次。"
