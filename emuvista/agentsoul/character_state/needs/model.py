@@ -44,13 +44,14 @@
     分数越高代表什么？
         分数表示需要有多强烈。NEED_RATINGS["hunger"][0] 是“我完全不饿”，
         第 5 级是“我感到极度饥饿”。不安全感同样越高越缺乏保障。
-        启动时统一给 0 是程序的初始设定，不代表已经观察到居民吃过饭。
+        初始饥饿由居民配置指定，默认 0。其余需求从 0 开始。
 """
 
+import math
 from datetime import datetime, timedelta
 
+from ..config import StateConfig
 from ..state_value import StateValue
-
 
 NEEDS = {"hunger": "饥饿", "fatigue": "疲惫", "insecurity": "不安全感", "social": "社交渴望"}
 
@@ -62,8 +63,19 @@ NEED_RATINGS = {
 }
 
 
-def initialize_needs(now: datetime) -> dict[str, StateValue]:
-    return {key: StateValue(anchor_time=now) for key in NEEDS}
+def initialize_needs(now: datetime, config: StateConfig | None = None) -> dict[str, StateValue]:
+    config = config or StateConfig()
+    needs = {key: StateValue(anchor_time=now) for key in NEEDS}
+    score = config.initial_hunger
+    if score == 5:
+        # 饥饿曲线渐近于 5，没有有限逆值。进食时沿用满级存档的处理。
+        needs["hunger"] = StateValue(anchor_time=now, anchor_score=score, score=score)
+    elif score:
+        # 反推空腹时长。微秒向上取整，避免恰好 3 分的居民跌到提醒阈值以下。
+        hours = config.meal_scale * (-math.log1p(-score / 5)) ** (1 / config.meal_shape)
+        elapsed = timedelta(microseconds=math.ceil(hours * 3_600_000_000))
+        needs["hunger"] = StateValue(anchor_time=now - elapsed, score=score)
+    return needs
 
 
 class NeedSignals:

@@ -43,7 +43,10 @@ class PlayerState:
             return "sleeping"
         return self.session.action_for(self.player) if self.session else "idle"
 
-    def status(self) -> ActionResult:
+    def status(self, *, include_description=True) -> ActionResult:
+        # The full scene already describes posture, class roster and board.
+        if not include_description and (self.session or (self.walk is None and (self.bed or self.seat))):
+            return ActionResult("success", "")
         if self.session:
             role = self.session.role(self.player)
             return ActionResult("success", f"你正在{role}。用 leave_activity 结束。\n{self.session.describe()}")

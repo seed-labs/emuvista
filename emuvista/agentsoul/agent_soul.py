@@ -44,7 +44,7 @@
 from datetime import timedelta
 
 from . import checkpoint
-from .character_state import CharacterState
+from .character_state import CharacterState, StateConfig
 from .cognition import Cognition
 from .llm import LLM
 from .memory import Memory
@@ -57,7 +57,7 @@ class AgentSoul:
     def __init__(self, llm: LLM, *, start_time=None, aliases=None, snapshot_dir=None,
                  memory_seconds=Cognition.DEFAULT_MEMORY_SECONDS, embed=None, rerank=None, memory_path=None,
                  min_similarity=0.6, min_keyword=0.0, consolidation_chars=24000,
-                 association_mode="standard"):
+                 association_mode="standard", physical_world=False, initial_hunger=0):
         """情节实时写入，默认每 30 分钟模拟时间检查一次语义记忆整理。省略起始时间时从首次更新计时。"""
         if not callable(getattr(llm, "generate_json", None)):
             raise TypeError("需要提供支持 generate_json 的 llm")
@@ -70,7 +70,8 @@ class AgentSoul:
         if memory_path is not None:
             memory.restore(memory_path)
         observation = Observation(llm=llm, aliases={**memory.aliases, **(aliases or {})})
-        character_state = CharacterState(llm=llm)
+        character_state = CharacterState(llm=llm, physical_world=physical_world,
+                                         config=StateConfig(initial_hunger=initial_hunger))
         self._cognition = Cognition(
             llm=llm, observation=observation, memory=memory,
             character_state=character_state, start_time=start_time, memory_seconds=memory_seconds,
@@ -83,6 +84,10 @@ class AgentSoul:
     def save(self, settings, metadata):
         """把居民记忆、需求提醒时间和宿主进度一起保存。"""
         checkpoint.save(self, settings, metadata)
+
+    def apply_physical_event(self, time: str, event: dict) -> bool:
+        """按模拟时间应用本居民的进食、入睡或起床回执。已处理过的事件返回 False。"""
+        return self._cognition.apply_physical_event(time, event)
 
     def advance(self, time, idle=None):
         """时钟推送只更新情绪和需求，不进行观察、联想或记忆整理。"""

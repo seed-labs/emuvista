@@ -34,6 +34,21 @@ state = soul.advance("08:10")
 prompt = soul.update(time="08:12", result=None)
 ```
 
+## 初始饥饿
+
+`AgentSoul(llm=llm, physical_world=True, initial_hunger=3)` 在第一次计时后从 3 分开始。范围为 0–5，默认 0。宿主也可在编译前调用 `agent.setInitialHunger(3)`。分值保存在独立的 `soul` 配置中，由 AgentSoul 动态表达当前感受。恢复存档时保留已保存的分值和提醒时间。
+
+## 进食和睡眠
+
+启用 `game.command` 的宿主用 `AgentSoul(llm=llm, physical_world=True)` 初始化。收到 EmuVistaSim 成功回执后，按居民串行调用下列接口，照常将动作结果交给下一轮 `update()`。
+
+```python
+if reply.get("action_status") == "completed" and "physical_event" in reply:
+    applied = soul.apply_physical_event(clock.now().isoformat(), reply["physical_event"])
+```
+
+`eat` 抵消 `satiety_hours` 小时的饥饿积累。`sleep` 和 `wake` 切换疲惫公式。接口首次应用返回 `True`，重复的 `event_id` 返回 `False`。宿主调用 `save()` 时，事件编号与状态一同保存。接入物理世界后，模型对事件的评价不再改变饥饿和疲惫。
+
 ## 运行约定
 
 - 每轮只传新增信息，多条输入使用列表。用返回的 `str` 替换上一轮的参考文本。宿主负责去重。

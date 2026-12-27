@@ -10,6 +10,7 @@ agent frameworks, and the digital world interact.
 - [services](emuvista/services/): native SEED service layers, including [ClockService](emuvista/services/ClockService/) and [AgentService](emuvista/services/AgentService/).
 - [bundles](emuvista/bundles/): external application containers on SEED networks.
 - [examples](examples/): single-system examples and the shared H99 world.
+- [map](map/) builds shared geographic bases for EmuVistaSim experiments.
 - [experiments](experiments/): agents and tasks built on those worlds.
 - [docker_images](docker_images/): customized application image build inputs.
 - [docs](docs/): design and development notes.

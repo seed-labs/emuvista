@@ -126,17 +126,17 @@ class Player:
             if self.position is None or not room.contains(self.position):
                 return ActionResult("denied", "尚未走进目标房间。")
             if not after_walk:
-                return ActionResult("unchanged", f"你已在{room.name}。\n{self.look(world)}")
-            return ActionResult("completed", f"已进入{room.name}。\n{self.look(world)}")
+                return ActionResult("unchanged", f"你已在{room.name}。")
+            return ActionResult("completed", f"已进入{room.name}。")
         if self.location_id == building.id and self.room_id == room.id:
-            return ActionResult("unchanged", f"你已在{building.name}的{room.name}。\n{self.look(world)}")
+            return ActionResult("unchanged", f"你已在{building.name}的{room.name}。")
         if self.position != building.doorway:
             return ActionResult("denied", "尚未到达建筑入口。")
         world.leave_position(self)
         self._speech = None
         self.location_id = building.id
         self.room_id = room.id
-        return ActionResult("completed", f"已进入{building.name}的{room.name}。\n{self.look(world)}")
+        return ActionResult("completed", f"已进入{building.name}的{room.name}。")
 
     def exit(self, world: "WorldMap", *, after_walk=False) -> ActionResult:
         if after_walk and self.room_id is None:
@@ -147,7 +147,7 @@ class Player:
             return ActionResult("unchanged", "你已经在室外。")
         world.leave_position(self)
         self._update_position(self.position, world)
-        return ActionResult("completed", self.look(world))
+        return ActionResult("completed", "已走出房间。")
 
     def can_reach(self, item: Item, room: Room) -> bool:
         return any(i is item for i in room.items) and (
@@ -193,8 +193,11 @@ class Player:
             self._update_position(walk.position_at(now), world)
             # Mark the walk finished before running the action. Repeated snapshots
             # and status queries must never execute a pickup or callback twice.
-            if walk.progress == 1 and walk.on_arrival:
-                walk.outcome = commands.execute_at_position(self, walk.on_arrival, world, after_walk=True)
+            if walk.progress == 1:
+                if walk.on_arrival:
+                    walk.outcome = commands.execute_at_position(self, walk.on_arrival, world, after_walk=True)
+                # Viewer polls can finish the walk before the player's next command.
+                walk.arrival_pending = True
 
     def walk_info(self, *, include_path=False) -> dict | None:
         if self.walking:
@@ -264,5 +267,5 @@ class Player:
     def execute(self, command: str, world: "WorldMap") -> str:
         return self.execute_local(command, world).result
 
-    def execute_local(self, command: str, world: "WorldMap", *, sampled=False) -> ActionResult:
-        return commands.execute_local(self, command, world, sampled=sampled)
+    def execute_local(self, command: str, world: "WorldMap", *, sampled=False, residents=None) -> ActionResult:
+        return commands.execute_local(self, command, world, sampled=sampled, residents=residents)

@@ -4,6 +4,7 @@ from math import ceil, dist, isclose, isfinite
 from pathlib import Path
 
 if __package__:
+    from .map_format import WORLD_FORMAT, expand_layers, format_map, pack_layers
     from .map_objects import (
         ActivityManager,
         Building,
@@ -21,6 +22,7 @@ if __package__:
     from .map_objects.identifiers import assign_ids, bind_items
     from .navigation import Navigation
 else:
+    from map_format import WORLD_FORMAT, expand_layers, format_map, pack_layers
     from map_objects import (
         ActivityManager,
         Building,
@@ -37,20 +39,6 @@ else:
     )
     from map_objects.identifiers import assign_ids, bind_items
     from navigation import Navigation
-
-
-def format_map(value, indent=""):
-    """Keep coordinate vectors and footprints inline, and give each object field its own line."""
-    inner = indent + "  "
-    if isinstance(value, dict) and value:
-        entries = (json.dumps(k, ensure_ascii=False) + ": " + format_map(v, inner) for k, v in value.items())
-        left, right = "{", "}"
-    elif isinstance(value, (list, tuple)) and any(isinstance(item, dict) for item in value):
-        entries = (format_map(item, inner) for item in value)
-        left, right = "[", "]"
-    else:
-        return json.dumps(value, ensure_ascii=False, allow_nan=False)
-    return left + "\n" + inner + (",\n" + inner).join(entries) + "\n" + indent + right
 
 
 DEFAULT_WALK_SPEED = 1.75  # metres per real second, matching E20Avatar's 175 cm/s
@@ -114,6 +102,11 @@ class WorldMap:
     @property
     def all_buildings(self) -> list[Building]:
         return self.buildings + self.level_buildings
+
+    def ground_at(self, point: Vector3) -> Surface | None:
+        """Report the most specific containing area, breaking ties by drawing order."""
+        matches = (s for s in reversed(self.ground_surfaces or ()) if s.contains(point[:2]))
+        return min(matches, key=lambda s: s.area, default=None)
 
     def spatial_room_at(self, point: Vector3) -> tuple[Building, SpatialRoom] | None:
         return next(((b, room) for b in self.all_buildings for room in b.rooms
@@ -221,6 +214,10 @@ class WorldMap:
 
     @classmethod
     def from_dict(cls, data: dict) -> "WorldMap":
+        if "format" in data:
+            if data["format"] != WORLD_FORMAT:
+                raise ValueError(f"无法加载地图格式 {data['format']!r}，地理底图请用 MapBase.load。")
+            data = expand_layers(data)
         return cls(
             name=data["name"], unit=data.get("unit", "m"),
             walk_speed=data.get("walk_speed", DEFAULT_WALK_SPEED),
@@ -275,8 +272,11 @@ class WorldMap:
                     matches.append((distance, kind, obj))
         return sorted(matches, key=lambda match: match[0])
 
-    def save(self, path: str | Path) -> None:
+    def save(self, path: str | Path, *, expanded: bool = False) -> None:
+        """Save a self-contained JSON snapshot. Use expanded=True for older readers."""
         data = asdict(self, dict_factory=lambda pairs: {k: v for k, v in pairs if v is not None})
+        if not expanded:
+            data = {"format": WORLD_FORMAT, **pack_layers(data)}
         output = Path(path)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(format_map(data) + "\n", encoding="utf-8")

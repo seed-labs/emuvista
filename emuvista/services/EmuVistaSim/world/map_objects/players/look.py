@@ -45,7 +45,7 @@ def inspect_target(player, target: str, world: "WorldMap") -> ActionResult:
             return ActionResult("denied", f"建筑重名，请选择：{options}")
         building = next((b for b in buildings if b.id == target), None)
     if building is None:
-        return ActionResult("denied", f"找不到可见的物品或建筑 {target}。请用 look 或 inventory 查看名称。")
+        return ActionResult("denied", f"找不到可见的物品或建筑 {target}。请用 status 或 inventory 查看名称。")
 
     lines = [building.name, building.description or "暂无描述。"]
     if building.owner != "public":
@@ -55,6 +55,18 @@ def inspect_target(player, target: str, world: "WorldMap") -> ActionResult:
     lines.append(f"距离：{dist(player.position, building.doorway):.1f} {world.unit}")
     lines.append(entry_options(building, world))
     return ActionResult("success", "\n".join(lines))
+
+
+def describe_residents(player, residents) -> str:
+    """Add the same multiplayer context to manual and automatic observations."""
+    lines = []
+    if player.room_id is not None:
+        others = [p.name for p in residents if p is not player
+                  and (p.location_id, p.room_id) == (player.location_id, player.room_id)]
+        lines.append("同室居民：" + ("、".join(others) or "无"))
+    listeners = [p.name for p in residents if p.can_hear(player)]
+    lines.append("能听到你说话的人：" + ("、".join(listeners) or "无"))
+    return "\n" + "\n".join(lines)
 
 
 def look(player, world: "WorldMap") -> str:
@@ -96,6 +108,7 @@ def look(player, world: "WorldMap") -> str:
     names = player.item_names([obj for _, _, obj in nearby if isinstance(obj, Item)])
     region = next((obj for distance, _, obj in reversed(nearby)
                    if isinstance(obj, Surface) and distance == 0 and obj.contains(player.position[:2])), None)
+    region = world.ground_at(player.position) or region
     current = place.name if place else region.label if region else "未命名地点"
     doorway = next((obj for distance, _, obj in nearby
                     if distance == 0 and isinstance(obj, Building) and obj.entrance is not None), None)
@@ -118,7 +131,7 @@ def look(player, world: "WorldMap") -> str:
                 point = tuple(round(v, 2) for v in obj.nearest_point(player.position))
                 location = f"最近点 {format_coords(point)}｜距离 {distance:.1f} {world.unit}"
             area = f"｜用地约 {obj.area:,.0f} m²" if kind == "场所" else ""
-            lines.append(f"{kind} · {obj.label}｜{location}{area}")
+            lines.append(f"{kind} · {obj.label}｜{location}{area}｜move {obj.id}")
             if obj.description:
                 lines.append(obj.description)
             continue

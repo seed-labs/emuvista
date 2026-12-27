@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from ...identifiers import bind_items, display_names, name_id
 from ...item import Item
+from .food import DEFAULT_SATIETY_HOURS, validate_satiety
 
 
 @dataclass
@@ -19,16 +20,24 @@ class Listing:
     type: str | None = None
     description: str | None = None
     asset_path: str | None = None
+    satiety_hours: float | None = None
 
     def __post_init__(self):
         if not self.name.strip() or type(self.price_minor) is not int or not 1 <= self.price_minor <= 100_000_000:
             raise ValueError("商品需要名称和支付限额内的正整数美分价格。")
         if self.stock is not None and (type(self.stock) is not int or self.stock < 0):
             raise ValueError("库存必须为非负整数。")
+        if self.type == "food":
+            if self.satiety_hours is None:
+                self.satiety_hours = DEFAULT_SATIETY_HOURS
+            validate_satiety(self.satiety_hours)
+        elif self.satiety_hours is not None:
+            raise ValueError("只有食物可以设置饱食时长。")
 
     def offer(self, code):
         stock = "" if self.stock is None else f"（库存 {self.stock}）"
-        return f"{self.name} USD {self.price_minor / 100:.2f}{stock} · buy {code}"
+        food = f" · 饱食 {self.satiety_hours:g} 小时" if self.type == "food" else ""
+        return f"{self.name} USD {self.price_minor / 100:.2f}{stock}{food} · buy {code}"
 
 
 @dataclass
@@ -39,10 +48,10 @@ class Purchase:
 
     def deliver(self, player, *, reduce_stock=True):
         listing = self.register.catalog[self.code]
+        food = {"code": self.code, "satiety_hours": listing.satiety_hours} if listing.type == "food" else {}
         unit = Item.create(id=f"item_{self.transfer_id}", name=listing.name, type=listing.type,
-                           code=self.code if listing.type == "food" else None,
                            description=listing.description, asset_path=listing.asset_path,
-                           owner=player.name, pickable=True)
+                           owner=player.name, pickable=True, **food)
         if self.register._item_ids is not None:
             bind_items([unit], self.register._item_ids)
         if reduce_stock and listing.stock is not None:
@@ -89,6 +98,17 @@ class CashRegister(Item):
         self.catalog[code] = listing
         return listing
 
+    def shop_item(self, code, *, primary=False):
+        """Preserve legacy supermarket codes while isolating other stores' listings."""
+        return code if primary else f"{self.id}.{code}"
+
+    def shop_store(self, name, *, primary=False):
+        return {"name": name, "listings": [
+            {"item": self.shop_item(code, primary=primary), "title": entry.name,
+             "description": entry.description or "", "priceMinor": entry.price_minor, "stock": entry.stock}
+            for code, entry in self.catalog.items()
+        ]}
+
     def matches(self, code: str) -> bool:
         return super().matches(code) or self.local_code == code
 
@@ -119,7 +139,7 @@ class CashRegister(Item):
             return denied("尚未到达收银台，未购买。")
         listing = self.catalog.get(code)
         if listing is None:
-            return denied("当前房间没有该商品。用 look 查看商品和价格。")
+            return denied("当前房间没有该商品。用 status 查看商品和价格。")
         payer = game.wallets.get(identity)
         payee = game.sellers.get(self.owner)
         if not payer or not payee:
@@ -129,12 +149,12 @@ class CashRegister(Item):
         if not game.shop and listing.price_minor > 10000:
             return denied("单件价格超过钱包转账上限 USD 100。")
 
-        # A local code can recur at different registers in wallet-only worlds.
-        product = code if game.shop else f"{self.id}.{code}"
+        # Reservations and Shop callbacks share a store-specific product key.
+        product = self.shop_item(code, primary=bool(game.shop and self is game.shop_register))
         key = identity, product
         purchase = game.pending.get(key)
         retry = purchase is not None
-        if game.shop and (code not in game.shop_products or (not retry and listing.stock == 0)):
+        if game.shop and (product not in game.shop_products or (not retry and listing.stock == 0)):
             return denied("商品已售罄。")
         if not retry:
             if balance is None or balance < listing.price_minor:
@@ -145,7 +165,7 @@ class CashRegister(Item):
                     return denied("商品已售罄。" if not listing.stock else "剩余库存已被预订。")
             purchase = game.pending[key] = Purchase(self, code, str(uuid4()))
         if game.shop:
-            return {"action_status": "payment_required", "product": game.shop_products[code],
+            return {"action_status": "payment_required", "product": game.shop_products[product],
                     "requestId": purchase.transfer_id, "amountMinor": listing.price_minor}
         return {
             "action_status": "payment_required", "product": product, "retry": retry,

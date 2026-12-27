@@ -1,0 +1,4 @@
+# Local Overpass exports and derived maps
+/*/raw.json
+/*/base_map.json
+/data/*.json

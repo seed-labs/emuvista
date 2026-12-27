@@ -178,7 +178,8 @@ if p.is_file():
         if offset:
             f.readline()
         text = f.read(2097152).decode(errors='replace')
-framework = json.loads((root / 'config.json').read_text())['framework']
+config = json.loads((root / 'config.json').read_text())
+framework = config['framework']
 entrypoint = framework['entrypoint'].encode()
 running = False
 for path in glob.glob('/proc/[0-9]*/cmdline'):
@@ -201,6 +202,27 @@ for _, interface in socket.if_nameindex():
     except OSError:
         pass
 
+# Keep memory, appraisal text and the rest of the checkpoint inside the resident.
+needs = None
+needs_version = ''
+try:
+    checkpoint = pathlib.Path(config['soul']['checkpoint'])
+    info = checkpoint.stat()
+    version = f'{info.st_ino}-{info.st_size}-{info.st_mtime_ns}'
+    if version != sys.argv[3]:
+        with checkpoint.open(encoding='utf-8') as stream:
+            saved = json.load(stream)
+        if saved['resident'] != config['persona']['id']:
+            raise ValueError('Different resident')
+        soul = saved['soul']
+        scores = {key: soul['needs'][key]['score'] for key in ('hunger', 'fatigue', 'insecurity', 'social')}
+        if (isinstance(soul['time'], str) and isinstance(soul['sleeping'], bool)
+                and all(type(value) in (int, float) and 0 <= value <= 5 for value in scores.values())):
+            needs = {'time': soul['time'], 'sleeping': soul['sleeping'], 'scores': scores}
+    needs_version = version
+except (OSError, ValueError, KeyError, TypeError):
+    pass
+
 # Send the session tail only when the file changed since the last poll.
 session = b''
 version = ''
@@ -215,7 +237,8 @@ if framework['name'] == 'dsh':
             with path.open('rb') as stream:
                 stream.seek(max(0, info.st_size - 2**21))
                 session = stream.read(2**21)
-print(json.dumps({'log': text, 'process_running': running, 'address': address, 'version': version}), flush=True)
+print(json.dumps({'log': text, 'process_running': running, 'address': address, 'version': version,
+                  'needs': needs, 'needs_version': needs_version}), flush=True)
 sys.stdout.buffer.write(session)
 '''
 
@@ -235,6 +258,8 @@ def find_secrets(value):
 def read_observation(raw, resident, secrets, previous):
     header, _, session = raw.partition(b'\n')
     observation = json.loads(header)
+    if observation.get('needs_version') and observation['needs_version'] == previous.get('needs_version'):
+        observation['needs'] = previous['needs']
     if observation['version'] and observation['version'] == previous.get('version'):
         observation['calls'] = previous['calls']
     else:
@@ -350,6 +375,7 @@ def summarize(metadata, container, observation=None, error=None):
         match = re.search(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b', name)
         address = match[0] if match else None
     return {**metadata, 'status': status, 'container_state': container_state, 'address': address,
+            'needs': observation.get('needs'),
             'sales': paid_orders(calls, metadata.get('shop', 'shop')),
             'run_id': latest.get('run_id'), 'last_update': latest.get('timestamp'),
             'cycle': cycle, 'rest_reason': rest_reason, 'wake_at': wake_at,
@@ -456,7 +482,8 @@ class Observer:
                     user = ['--user', 'node'] if agent['framework'] == 'dsh' else []
                     previous = self.observations.get(agent['service'], {})
                     raw = self.docker('exec', *user, container['Id'], 'python3', '-I', '-S', '-c',
-                                      COLLECT, state_directory, previous.get('version', ''))
+                                      COLLECT, state_directory, previous.get('version', ''),
+                                      previous.get('needs_version', ''))
                     observation = read_observation(raw, agent['name'], self.secrets[agent['service']], previous)
                     self.observations[agent['service']] = observation
                     return summarize(agent, container, observation)

@@ -17,14 +17,6 @@ from emuvista.services.EmuVistaSim.plugins.play.deployment import project_name
 DEFAULT_PORT = 8088
 
 
-def local_map(args):
-    path = args.here / "map.json"
-    builder = args.here / "build_map.py"
-    if args.map is None and not path.exists() and builder.is_file():
-        subprocess.run([sys.executable, builder], check=True)
-    return (args.map or path).expanduser().resolve()
-
-
 @contextmanager
 def running_world(args, *, start_nodes=None):
     compose, services = compiled_world(args.experiment, args.output)
@@ -46,12 +38,11 @@ def running_world(args, *, start_nodes=None):
 def launch(here, experiment, description, online, *, osm, configure=None):
     parser = argparse.ArgumentParser(description=description, allow_abbrev=False,
                                      usage="%(prog)s [选项] | %(prog)s play [选项]",
-                                     epilog="首次联机请运行 experiment.py，再到部署目录执行 docker compose build。联机地图由 experiment.py --map 指定。")
+                                     epilog="首次联机请运行 experiment.py，再到部署目录执行 docker compose build。联机地图在编译时选择。")
     parser.add_argument("--output", type=Path, default=here / "output", help="部署目录，默认 output/")
     parser.add_argument("--name", default="玩家", help="联机昵称")
     preview = parser.add_subparsers(dest="command", prog=parser.prog).add_parser(
         "play", help="单人预览，无需 Docker", allow_abbrev=False)
-    preview.add_argument("--map", type=Path, help="指定单人预览地图，默认 map.json")
     for mode in (parser, preview):
         mode.add_argument("--port", type=int, default=DEFAULT_PORT, help="网页端口，默认 %(default)s")
         lifecycle = mode.add_mutually_exclusive_group()
@@ -61,6 +52,9 @@ def launch(here, experiment, description, online, *, osm, configure=None):
     parser.set_defaults(here=here, experiment=experiment, runtime=here / ".runtime", osm=osm, after_stop=None)
     if configure:
         configure(parser, preview)
+    else:
+        preview.add_argument("--map", type=Path, required=True, help="指定单人预览地图")
+        preview.set_defaults(resolve_map=lambda args: args.map.expanduser().resolve())
     args = parser.parse_args()
     if args.command and sys.argv[1] != args.command:
         parser.error("请将 play 放在参数之前。")
@@ -98,7 +92,7 @@ def launch(here, experiment, description, online, *, osm, configure=None):
     try:
         with server:
             if args.command == "play" and not getattr(args, "online", False):
-                serve(game_handler(local_map(args), getattr(args, "actions", None), osm=osm, experiment=experiment))
+                serve(game_handler(args.resolve_map(args), getattr(args, "actions", None), osm=osm, experiment=experiment))
             else:
                 with online(args) as handler:
                     serve(handler)

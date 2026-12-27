@@ -427,6 +427,13 @@ function renderBusinessPreview(call) {
   panel.classList.toggle('hidden', !panel.childElementCount);
 }
 
+function selectResident(name) {
+  selectedAgent = name;
+  selectedCall = null;
+  $('agent-filter').value = name;
+  render();
+}
+
 function renderCards() {
   $('agents').replaceChildren(...state.agents.map(agent=>{
     const card=node('button','agent'+(agent.name===selectedAgent?' selected':'')); card.type='button'; card.setAttribute('aria-pressed',String(agent.name===selectedAgent)); card.dataset.agent=agent.name;
@@ -440,9 +447,74 @@ function renderCards() {
     count.append(node('b', '', String(agent.tool_count)), ' calls');
     footer.append(count, node('span', '', agent.cycle ? 'Latest turn ' + agent.cycle : 'No turns yet'));
     card.append(top, badge(agent.status), tool, node('p', 'agent-task', agent.description), footer);
-    card.addEventListener('click',()=>{selectedAgent=agent.name;selectedCall=null;$('agent-filter').value=agent.name;render();}); return card;
+    card.addEventListener('click', () => selectResident(agent.name)); return card;
   }));
 }
+const needLabels = {hunger: 'Hunger', fatigue: 'Fatigue', insecurity: 'Insecurity', social: 'Social need'};
+
+function needMeter(label, score) {
+  const value = node('div', 'need-meter' + (score >= 3 ? ' elevated' : ''));
+  const meter = node('meter');
+  meter.max = 5;
+  meter.value = score;
+  meter.setAttribute('aria-label', label);
+  value.append(meter, node('span', '', score.toFixed(3)));
+  return value;
+}
+
+function sleepBadge(needs) {
+  return needs.sleeping ? node('span', 'status asleep', 'Asleep') : node('span', 'status awake', 'Awake');
+}
+
+function savedTime(needs) {
+  const time = Date.parse(needs.time);
+  return Number.isFinite(time) ? new Date(time).toISOString().slice(0, 19).replace('T', ' ') : 'Unknown';
+}
+
+function renderNeeds() {
+  const saved = state.agents.filter(agent => agent.needs).length;
+  $('needs-count').textContent = saved + ' of ' + state.agents.length + ' residents';
+  $('needs-rows').replaceChildren(...state.agents.map(agent => {
+    const needs = agent.needs;
+    const row = node('tr', agent.name === selectedAgent ? 'selected' : '');
+    const person = node('button', 'need-person', title(agent.name));
+    person.type = 'button';
+    person.setAttribute('aria-pressed', String(agent.name === selectedAgent));
+    const name = node('td');
+    name.append(person);
+    row.append(name);
+    row.addEventListener('click', () => selectResident(agent.name));
+    if (!needs) {
+      const empty = node('td', 'needs-empty', 'No saved scores yet');
+      empty.colSpan = 6;
+      row.append(empty);
+      return row;
+    }
+    const sleep = node('td');
+    sleep.append(sleepBadge(needs));
+    row.append(sleep);
+    for (const [key, label] of Object.entries(needLabels)) {
+      const cell = node('td');
+      cell.append(needMeter(label, needs.scores[key]));
+      row.append(cell);
+    }
+    row.append(node('td', 'time', savedTime(needs)));
+    return row;
+  }));
+}
+
+function renderNeedDetails(needs) {
+  $('needs-sleep').replaceChildren(...(needs ? [sleepBadge(needs)] : []));
+  $('needs-values').replaceChildren();
+  $('needs-time').textContent = needs ? 'Saved ' + savedTime(needs) + ' UTC · Scale 0–5' : 'No saved scores yet';
+  if (!needs) return;
+  for (const [key, label] of Object.entries(needLabels)) {
+    const row = node('div', 'need-row');
+    row.append(node('span', '', label), needMeter(label, needs.scores[key]));
+    $('needs-values').append(row);
+  }
+}
+
 function renderDecisions() {
   const rows = [];
   for (const agent of state.agents) {
@@ -563,7 +635,9 @@ function renderMail(call) {
   }
 }
 function renderDetails() {
-  const agent=state.agents.find(agent=>agent.name===selectedAgent); if (!agent) return;
+  const agent=state.agents.find(agent=>agent.name===selectedAgent);
+  renderNeedDetails(agent?.needs);
+  if (!agent) return;
   $('detail-name').textContent=title(agent.name); const status=badge(agent.status); status.id='detail-status'; $('detail-status').replaceWith(status);
   const framework = {dsh:'DeepSeek Harness',langchain:'LangChain'}[agent.framework] || agent.framework;
   $('detail-meta').textContent = [
@@ -674,7 +748,7 @@ function render() {
   $('live-indicator').className='live-indicator '+(fresh?'live':state.error?'offline':'');
   $('updated').textContent=state.updated?'Updated '+clock(state.updated):'Waiting for an observation';
   $('error-banner').classList.toggle('hidden',!state.error);$('error-banner').textContent=state.error||'';
-  renderCards();renderDecisions();renderSystems();renderCalls();renderDetails();renderNotifications();renderSales();renderChat();renderCloud();renderStock();renderSocial();
+  renderCards();renderNeeds();renderDecisions();renderSystems();renderCalls();renderDetails();renderNotifications();renderSales();renderChat();renderCloud();renderStock();renderSocial();
   renderResources();
 }
 $('resource-sort').addEventListener('change', renderResources);

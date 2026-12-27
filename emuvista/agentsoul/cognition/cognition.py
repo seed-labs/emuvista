@@ -80,6 +80,7 @@ class Cognition:
         self._time = None
         self._unfinished = None
         self._lock = Lock()
+        self._physical_event_ids: set[str] = set()
         if start_time is not None:
             self._start_clock(parse_time(start_time))
 
@@ -103,11 +104,42 @@ class Cognition:
                 self._start_clock(now)
             if now <= self._time:
                 return self.character_state.snapshot()
-            state = self.character_state.update({
-                "current_time": now.isoformat(), "by_counterpart": {}, "previous_events": {},
-            })
-            self._time = now
-            return state
+            return self._advance_state(now)
+
+    def _advance_state(self, now, *, sleeping=None, satiety_hours=None):
+        state = self.character_state.update({
+            "current_time": now.isoformat(), "by_counterpart": {}, "previous_events": {},
+        }, sleeping=sleeping, satiety_hours=satiety_hours)
+        self._time = now
+        return state
+
+    def apply_physical_event(self, time, event) -> bool:
+        """与时钟和观察共用一把锁。同一时刻可收到多份食物的独立回执。"""
+        if not isinstance(event, dict) or not event:
+            raise ValueError("生理事件需要对象")
+        event_id, kind = event.get("event_id"), event.get("type")
+        if not isinstance(event_id, str) or not event_id.strip() or kind not in ("eat", "sleep", "wake"):
+            raise ValueError("生理事件需要有效的 event_id 和 type")
+        hours = event.get("satiety_hours")
+        if kind == "eat":
+            if type(hours) not in (int, float) or not 0 < hours < float("inf"):
+                raise ValueError("饱食时长必须为有限正数")
+        elif "satiety_hours" in event:
+            raise ValueError("只有进食事件可以携带饱食时长")
+
+        now = parse_time(time)
+        with self._lock:
+            if event_id in self._physical_event_ids:
+                return False
+            if self._unfinished is not None:
+                raise RuntimeError("上一轮尚未完成")
+            if self._time is None:
+                self._start_clock(now)
+            sleeping = None if kind == "eat" else kind == "sleep"
+            self._advance_state(now, sleeping=sleeping, satiety_hours=hours)
+            self.character_state.physical_world = True
+            self._physical_event_ids.add(event_id)
+            return True
 
     def _prepare_round(self, now, stamp, result) -> _PendingRound:
         """观察和写回只执行一次。即使重试时才要求 trace，也能回看本轮输入。"""

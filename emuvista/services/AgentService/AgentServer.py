@@ -27,10 +27,18 @@ class AgentServer(Server):
         self._persona = {}
         self._tools = None
         self._clock_url = None
+        self._initial_hunger = None
         self.vnode = None
 
     def setPersona(self, persona):
         self._persona = persona
+        return self
+
+    def setInitialHunger(self, score):
+        """Set the resident's starting need without putting it in the persona prompt."""
+        if type(score) not in (int, float) or not 0 <= score <= 5:
+            raise ValueError('initial hunger must be a number from 0 to 5')
+        self._initial_hunger = score
         return self
 
     def setTools(self, tools):
@@ -83,6 +91,8 @@ class AgentServer(Server):
             if not any(part.startswith('.') for part in path.relative_to(package).parts):
                 node.importFile(str(path), ROOT + '/' + path.relative_to(package.parent).as_posix())
         config['soul'] = {'checkpoint': DATA + '/soul.json', 'resident': self._persona['id']}
+        if self._initial_hunger is not None:
+            config['soul']['initial_hunger'] = self._initial_hunger
 
     def _installPersona(self, node):
         """Install only this resident's linked Wiki and original interview for the framework."""

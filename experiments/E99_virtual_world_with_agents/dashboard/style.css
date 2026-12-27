@@ -324,7 +324,7 @@ h2 {
   background:currentColor;
   border-radius:50%
 }
-.status.running,.status.act {
+.status.running,.status.act,.status.awake {
   background:#e7f4ec;
   color:#25805b
 }
@@ -332,7 +332,7 @@ h2 {
   background:#faf2e3;
   color:#a57b2a
 }
-.status.completed,.status.success,.status.deciding,.status.ready {
+.status.completed,.status.success,.status.deciding,.status.ready,.status.asleep {
   background:#eaf2f8;
   color:#527e9f
 }
@@ -820,6 +820,28 @@ footer {
 .business-error { color:#a95c4a; font-size:11px; overflow-wrap:anywhere }
 .business-empty { color:var(--muted); font-size:12px; line-height:1.7 }
 .stock-activity { margin-bottom:24px }
+.needs-panel { margin-bottom:24px }
+.needs-panel .table-scroll { max-height:315px }
+.needs-panel th { z-index:1 }
+.needs-panel th:first-child { left:0; z-index:2 }
+.needs-panel td:first-child { position:sticky; left:0; background:#fff }
+.needs-panel tr:is(:hover,.selected) td:first-child { background:#f2f8f4 }
+.need-person { background:transparent; color:var(--green); font-weight:650; padding:0; border:0 }
+.need-person:focus-visible { outline:2px solid var(--green); outline-offset:3px }
+.needs-empty { color:var(--muted) }
+.need-meter { display:flex; gap:10px; align-items:center; min-width:102px; color:var(--green); font:10px var(--mono) }
+.need-meter.elevated { color:#986410; font-weight:650 }
+.need-meter meter { flex:1; min-width:52px; width:100%; height:6px; border:0; border-radius:4px; background:#e9eeeb; color:inherit }
+.need-meter meter::-webkit-meter-bar { height:6px; border:0; border-radius:4px; background:#e9eeeb }
+.need-meter meter::-webkit-meter-optimum-value { background:currentColor; border-radius:4px }
+.need-meter meter::-moz-meter-bar { background:currentColor; border-radius:4px }
+.needs-detail { border-block:1px solid var(--border); padding:14px 0 }
+.needs-heading,.need-row { display:flex; align-items:center; justify-content:space-between; gap:10px }
+.needs-heading h3 { margin:0 }
+.need-row { font-size:10px; margin-top:12px }
+.need-row .need-meter { flex:1 }
+.need-row>span { width:70px }
+.needs-detail .detail-meta { margin:12px 0 0 }
 .soul-activity { margin-bottom:24px }
 .soul-activity .table-scroll { max-height:290px }
 .soul-activity tbody tr { cursor:default }

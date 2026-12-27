@@ -10,9 +10,11 @@ Carol runs a digital shop. The other
 residents decide whether to buy. E99 uses the official DeepSeek Harness SDK Profile by default.
 Pass `--framework langchain` to use LangChain instead.
 
-With EmuVistaSim enabled, compilation uses this directory's `map.json` if present.
-Otherwise it mounts E99's own [map.example.json](map.example.json). The example has one
-street, a spawn point, a supermarket and a rest house. Use `eat 全麦面包` after
+With EmuVistaSim enabled, compilation loads the [shared Yuquan base](../../map/)
+and applies [customize.py](customize.py). If the shared base is absent, the
+compiler uses the [shared example](../../map/example.json). Pass
+`--map ../../map/example.json` to select it explicitly. The example has one
+street, a spawn point, a supermarket, a rest house and classroom 101. Use `eat 全麦面包` after
 buying bread to consume one portion. Use `enter 休息室`, then `sleep 1号床`
 on arrival and `wake` to get up.
 For a campus with dorms, [prepare the Yuquan map](#prepare-the-yuquan-map) before compiling.
@@ -60,33 +62,38 @@ python3 virtual_world_with_agents.py --topology compact --services emuvistasim
 
 ## Prepare the Yuquan map
 
-If you need a base map, follow the [H40 data guide](../../examples/H40_build_map_from_realworld/data/README.md)
-for 玉泉. To reuse E99's model settings, append
-`--env-file ../../../experiments/E99_virtual_world_with_agents/.env` to the build command
-when running it from H40's `data/` directory.
+Follow the [shared map guide](../../map/README.md) once to create
+`map/yuquan/base_map.json` at the repository root. Compilation then runs
+the same offline flow for both campus experiments. Each deployment mounts
+its own generated `map/.runtime/worlds/<deployment>/map.json` at the repository root. The shared geographic
+base and any manually exported maps stay unchanged.
 
-From `experiments/E99_virtual_world_with_agents/`, run [customize.example.py](customize.example.py)
-offline to create E99's `map.json` while keeping the H40 base map intact.
+From this experiment directory, compile with the shared base or export a
+standalone preview to `map/.runtime/previews/E99_virtual_world_with_agents/map.json`. Use `--base` to require a specific geographic base and
+`--map` to run an existing playable map directly.
 
 ```sh
-python3 customize.example.py --input ../../examples/H40_build_map_from_realworld/map_yuquan.json --output map.json
+python3 virtual_world_with_agents.py --topology compact --services emuvistasim \
+    --base ../../map/yuquan/base_map.json
+python3 customize.py
 ```
 
-The script reads only the names in [personas.json](personas.json) to check that
-each resident has exactly one housing assignment. Run `python3 customize.example.py`
-to update an existing `map.json` in the experiment directory. With `--input` alone, it updates the named
-file in place. It replaces the target only after a successful save. The small
-[map.example.json](map.example.json) works for running the experiment without
-a campus. Campus customization requires the Yuquan buildings and roads.
+- [customize.py](customize.py) sets `HOUSING` and `CLASSROOMS`. Both commands
+  accept `--annotations housing.json` and `--classrooms room_changes.json`.
+  An empty classroom object selects the default teaching rooms.
+- The [shared scenario](../../map/yuquan/__init__.py) specifies the supermarket,
+  starting road, simulated hospital buildings and dining interiors. The
+  underlying OSM clinic boundary stays in the base. Rooms, seating and
+  beds are simulated. The five [canteens](../../map/README.md#食堂供餐) sell meals through Shop and Payment.
 
-- `HOUSING` maps each resident's name to a room, bed and personal item. Use
-  `--annotations housing.json` to supply your own assignments.
-- `CLASSROOMS` customizes rooms 101 and 102 in 第五教学大楼. Use
-  `--classrooms room_changes.json` to replace those defaults. Room edits
-  preserve unspecified fields. A file containing `{}` skips classroom edits.
-- `setup_supermarket` places the checkout and products. `setup_spawn` sets
-  the starting location. Check building and road IDs before adapting the
-  script to another area.
+Try `rooms 浙江大学校医院` and `enter 浙江大学校医院 挂号大厅`, then `sit 候诊椅`.
+Use `exit` before walking to another building with `enter 校医院医技楼 检验科`,
+`enter 校医院留观楼 留观室`, `enter 一食堂 就餐区` or `enter 靓园 用餐大厅`.
+
+To buy lunch, use `enter 一食堂 取餐区`, wait for arrival and check `status`.
+Use `buy 番茄鸡蛋面` once. When delivery is confirmed, `enter 一食堂 就餐区`,
+`sit 1号桌座位` and `eat 番茄鸡蛋面` let the buyer eat at a table.
+Taking the meal elsewhere is also supported. Only eating reduces hunger.
 
 For example, this `room_changes.json` adjusts two existing rooms by building ID
 and room number. Use a resident's exact name for a restricted podium or
@@ -112,11 +119,11 @@ E99 skips the map, game tools, supermarket, player account and Play files.
 
 When enabled, EmuVistaSim uses the same five residents and their wallets.
 Each receives the game Skill or LangChain tool and learns their dorm assignment
-if the map includes one. The supermarket and browser player have accounts of their own.
+if the map includes one. The supermarket, five canteens and browser player have their own accounts on the Yuquan map.
 E99 reads its own model settings and player key.
 
 With `--state`, use a fresh state directory when upgrading from a deployment
-without the supermarket and player accounts. To explore without model calls, start with
+without the canteen accounts. To explore without model calls, start with
 `python3 start.py --infrastructure-only`. Use `python3 start.py --agents-only`
 when ready to run the residents.
 
@@ -264,7 +271,13 @@ From `experiments/E99_virtual_world_with_agents`, start the observer:
 python3 monitor.py
 ```
 
-**AgentSoul** shows the simulated time, observation sources, number of previous
+**AgentSoul needs** compares the latest saved hunger, fatigue, insecurity and social
+need scores for each resident. Select a row to see the same scores in the Agent
+Inspector. Scores range from 0 to 5, with amber starting at 3. The sleep badge
+reflects the saved character state. The UTC timestamp is the simulated time of
+that save, which can lag behind the world clock between observations.
+
+**AgentSoul observations** shows the simulated time, observation sources, number of previous
 receipts, update status and matching turn and step.
 **Device notifications** shows the source, delivery time, preview and next
 observation. Several notifications may contribute to one decision.
@@ -410,8 +423,7 @@ after compilation. The following excerpt shows the setup for a fresh deployment.
 
 ```python
 personas = createpersonas(HERE / 'personas.json')
-custom = HERE / 'map.json'
-map_path = custom if custom.exists() else HERE / 'map.example.json'
+map_path = experiment_map(HERE, DIRECTORY, SCENARIO, args)
 emu, systems = createworld(extra_asns=(171,), map_path=map_path)
 physical_world = systems['emuvistasim']
 physical_world.enable_play(HERE / '.runtime', 'E99')

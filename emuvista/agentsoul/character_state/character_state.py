@@ -53,20 +53,22 @@ from .emotion import (
 )
 from .events import prepare_event_changes
 from .needs import (
-    initialize_needs, advance_needs_over_time, prepare_need_appraisal, apply_need_ratings, reset_fatigue_anchor,
+    initialize_needs, advance_needs_over_time, prepare_need_appraisal, apply_meal, apply_need_ratings,
+    reset_fatigue_anchor,
 )
 from .needs.model import NeedSignals
 from .state_value import StateValue
 
 
 class CharacterState:
-    def __init__(self, *, llm: LLM, config: StateConfig | None = None):
+    def __init__(self, *, llm: LLM, config: StateConfig | None = None, physical_world=False):
         self.llm = llm
         self.config = config or StateConfig()
         self._emotions: dict[str, StateValue] = {}
         self._needs: dict[str, StateValue] = {}
         self._updated_at: datetime | None = None
         self._sleeping = False
+        self.physical_world = physical_world
         self._standalone_events = {}
         self.signals = NeedSignals()
 
@@ -77,12 +79,12 @@ class CharacterState:
             raise ValueError("sleeping 应为布尔值")
         now = parse_time(current_time)
         self._emotions = initialize_emotions(now)
-        self._needs = initialize_needs(now)
+        self._needs = initialize_needs(now, self.config)
         self._updated_at = now
         self._sleeping = sleeping
         return self._collect_scores(self._emotions, self._needs)
 
-    def update(self, situation: AppraisalInput, *, sleeping=None, trace=None) -> StateSnapshot:
+    def update(self, situation: AppraisalInput, *, sleeping=None, satiety_hours=None, trace=None) -> StateSnapshot:
         if self._updated_at is None:
             raise RuntimeError("请先调用 initialize")
         if sleeping is not None and type(sleeping) is not bool:
@@ -104,6 +106,8 @@ class CharacterState:
             if changes:
                 emotions, needs = self._apply_event_changes(emotions, needs, changes, at, stamp)
 
+        if satiety_hours is not None:
+            needs = {**needs, "hunger": apply_meal(needs["hunger"], now, satiety_hours, self.config)}
         if sleeping is not None and sleeping != self._sleeping:
             needs = reset_fatigue_anchor(needs, now)
 
@@ -129,7 +133,7 @@ class CharacterState:
         }
         ratings = appraise(self.llm, {"current_time": stamp, "state": state, "events": changes})
         emotions = apply_emotion_ratings(emotions, ratings["emotion"], changed_ids, at)
-        needs = apply_need_ratings(needs, ratings["needs"], changed_ids, at)
+        needs = apply_need_ratings(needs, ratings["needs"], changed_ids, at, physical_world=self.physical_world)
         return emotions, needs
 
     @staticmethod

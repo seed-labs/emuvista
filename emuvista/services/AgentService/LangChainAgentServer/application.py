@@ -71,6 +71,8 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
                 if stop.is_set():
                     raise ResidentStopped()
                 try:
+                    if actual == 'game.command':
+                        return observation(resident.game_command(context, arguments))
                     return observation(context.tools.invoke(actual, arguments))
                 except ResidentStopped:
                     raise

@@ -1,5 +1,7 @@
 """Convert OSM roads, buildings and points of interest to EmuVistaSim objects."""
 
+from copy import deepcopy
+from dataclasses import dataclass
 from itertools import pairwise
 from math import hypot, isfinite
 
@@ -8,13 +10,17 @@ from emuvista.services.EmuVistaSim.world.map_objects import (
     Item,
     Player,
     Road,
+    Surface,
     Transform,
 )
-from emuvista.services.EmuVistaSim.world.map_objects.places.surface import contains_point
+from emuvista.services.EmuVistaSim.world.map_objects.places.surface import (
+    contains_point,
+)
 from emuvista.services.EmuVistaSim.world.navigation import obstacles
 from emuvista.services.EmuVistaSim.world.world_map import WorldMap
 
 from .geometry import LocalMap, center, outlines
+from .premises import place_premises
 from .surfaces import polygons_for, surfaces_for
 
 WIDTHS = {
@@ -146,7 +152,7 @@ def buildings_for(elements, area):
             # Keep mapped places separate from the model's description of the exterior.
             description += " 地图标注了" + "、".join(details) + "。"
         footprint = [[round(a - x, 3), round(b - y, 3)] for a, b in ring[:-1]]
-        yield Building(id=key, name=name, description=description, building_profile=profile,
+        yield Building(id=key, name=name, description=description, building_profile=deepcopy(profile),
                        transform=Transform((x, y, 0)), footprint=footprint)
 
     # A standalone POI has a known location but no reliable dimensions.
@@ -171,8 +177,37 @@ def spawn(roads, buildings, radius):
     raise ValueError("没有找到室外出生点，请调整中心或增大范围。")
 
 
-def build_map(elements: list[dict], area: LocalMap, name: str) -> WorldMap:
-    """Convert decoded Overpass elements into a walkable neighborhood."""
+@dataclass
+class Geometry:
+    """Projected, static layers. No player, furnishings or navigation graph."""
+
+    roads: list[Road]
+    buildings: list[Building]
+    items: list[Item]
+    ground_surfaces: list[Surface]
+    sites: list[Surface]
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(
+            roads=[Road.from_dict(r) for r in data["roads"]],
+            buildings=[Building.from_dict(b) for b in data["buildings"]],
+            items=[Item.from_dict(i) for i in data["items"]],
+            ground_surfaces=[Surface.from_dict(s) for s in data["ground_surfaces"]],
+            sites=[Surface.from_dict(s) for s in data["sites"]],
+        )
+
+    def into_world(self, name, radius, premises=None):
+        """Consume fresh layers, placing scenario buildings before spawn and ID binding."""
+        if premises:
+            place_premises(premises, self.sites, self.buildings, self.roads, self.ground_surfaces)
+        player = Player("玩家", position=spawn(self.roads, self.buildings, radius))
+        return WorldMap(name, roads=self.roads, round_road_caps=True, buildings=self.buildings,
+                        items=self.items, player=player, default_ground="concrete",
+                        ground_surfaces=self.ground_surfaces, sites=self.sites or None)
+
+
+def project(elements: list[dict], area: LocalMap) -> Geometry:
     roads = [road for e in elements if e["type"] == "way" and "highway" in e.get("tags", {})
              for road in roads_for(e, area)]
     buildings = list(buildings_for(elements, area))
@@ -188,6 +223,9 @@ def build_map(elements: list[dict], area: LocalMap, name: str) -> WorldMap:
             if hypot(*point) <= area.radius:
                 gates.append(Item(id=f"gate_{node['id']}", name=label(tags), type="gate",
                                   transform=Transform((*point, 0))))
-    player = Player("玩家", position=spawn(roads, buildings, area.radius))
-    return WorldMap(name, roads=roads, round_road_caps=True, buildings=buildings, items=gates, player=player,
-                    default_ground="concrete", ground_surfaces=surfaces_for(elements, area), sites=sites or None)
+    return Geometry(roads, buildings, gates, surfaces_for(elements, area), sites)
+
+
+def build_map(elements: list[dict], area: LocalMap, name: str, *, premises=None) -> WorldMap:
+    """Convert decoded Overpass elements into a walkable neighborhood."""
+    return project(elements, area).into_world(name, area.radius, premises)

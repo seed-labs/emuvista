@@ -20,6 +20,7 @@ class Walk:
     on_arrival: str | None = None
     destination_name: str | None = None
     outcome: ActionResult | None = field(default=None, init=False)
+    arrival_pending: bool = field(default=False, init=False)
 
     def __post_init__(self):
         self.id = uuid4().hex
@@ -67,7 +68,7 @@ class Walk:
             return self.outcome
         destination = format_coords(self.target)
         if self.destination_name:
-            destination = f"{self.destination_name}入口 {destination}"
+            destination = f"{self.destination_name} {destination}"
         if self.progress >= 1:
             return ActionResult("arrived", f"已到达 {destination}。")
         info = self.info(position)

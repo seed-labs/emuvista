@@ -3,6 +3,7 @@
 from datetime import datetime
 import json
 from pathlib import Path
+from threading import Lock
 from uuid import uuid4
 
 from emuvista.agentsoul import AgentSoul
@@ -35,10 +36,12 @@ class Resident:
         self.settings = config['soul']
         self.log = Path(config['framework']['log_path'])
         self.offset = None
+        self._game_lock = Lock()
         self._load()
 
     def _load(self):
-        self.soul = AgentSoul(self.llm)
+        self.soul = AgentSoul(self.llm, physical_world='game.command' in self.config.get('allowed_tools', ()),
+                              initial_hunger=self.settings.get('initial_hunger', 0))
         data = self.soul.load(self.settings)
         self.seen = data.get('seen', [])
         self.activity = data.get('activity')
@@ -46,6 +49,23 @@ class Resident:
 
     def _save(self):
         self.soul.save(self.settings, {'seen': self.seen, 'activity': self.activity, 'feedback': self.feedback})
+
+    def game_command(self, context, arguments):
+        """Keep parallel tool calls in game order, including their clock reads and checkpoints."""
+        with self._game_lock:
+            reply = context.tools.invoke('game.command', arguments)
+            if reply.get('action_status') == 'completed' and 'physical_event' in reply:
+                # Retry only the receipt. The game has already consumed the item or changed the bed.
+                for attempt in range(2):
+                    try:
+                        self.soul.apply_physical_event(context.clock.now().isoformat(), reply['physical_event'])
+                        self._save()
+                        break
+                    except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
+                        if attempt or isinstance(error, ValueError):
+                            self.emit('soul_error', error=f'Physical event sync failed ({type(error).__name__}).')
+                            break
+            return reply
 
     def observe(self, events, now):
         """One clock reading and one decision per batch, even if observation needs a retry."""

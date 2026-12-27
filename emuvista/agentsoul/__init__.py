@@ -32,9 +32,9 @@ from .agent_soul import AgentSoul
 from .llm import resident_llm
 
 
-def create():
+def create(physical_world=False, initial_hunger=0):
     """使用当前模型配置创建 AgentSoul。"""
-    return AgentSoul(resident_llm())
+    return AgentSoul(resident_llm(), physical_world=physical_world, initial_hunger=initial_hunger)
 
 
 __all__ = ["AgentSoul", "create"]

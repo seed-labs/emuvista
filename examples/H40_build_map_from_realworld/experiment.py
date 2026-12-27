@@ -2,7 +2,6 @@
 """用 H00 的 compact 拓扑编译 H40，只在 AS171 部署 EmuVistaSim。"""
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -12,13 +11,8 @@ sys.path.insert(0, str(ROOT))
 
 from emuvista.services.EmuVistaSim.plugins.play import deployment
 from emuvista.services.EmuVistaSim.world.world_map import WorldMap
-
-DEFAULT_OUTPUT = HERE / "output"
-
-
-def default_map():
-    local = HERE / "map.json"
-    return local if local.exists() else HERE / "map.example.json"
+from map.experiment import add_map_arguments, experiment_map
+from map.yuquan import DIRECTORY
 
 
 def build_emulator(map_path):
@@ -29,26 +23,10 @@ def build_emulator(map_path):
     return emu
 
 
-def compose_file(output):
-    # Also accept the original two-container H40 configuration for migration.
-    try:
-        return deployment.compose_file("H40", output)
-    except ValueError:
-        path = output.expanduser().resolve() / "docker-compose.yml"
-        if path.is_file():
-            try:
-                old = json.loads(path.read_text(encoding="utf-8"))
-                if old["name"].startswith("h40-") and set(old["services"]) == {"emuvistasim", "play"}:
-                    return path
-            except (ValueError, KeyError, TypeError, AttributeError):
-                pass
-        raise
-
-
 def compile_experiment(map_path, output):
     from seedemu.compiler import Docker, Platform
 
-    compose = compose_file(output)
+    compose = deployment.compose_file("H40", output)
     output = compose.parent
     map_path = deployment.validate_map(map_path, output)
     world = WorldMap.load(map_path)
@@ -61,12 +39,13 @@ def compile_experiment(map_path, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--map", type=Path, default=default_map(), help="默认使用 map.json，缺失时使用 map.example.json")
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="部署目录，默认 output/")
+    add_map_arguments(parser, housing=False)
+    parser.add_argument("--output", type=Path, default=HERE / "output", help="部署目录，默认 output/")
     args = parser.parse_args()
     deployment.require_seedemu(parser, ROOT)
     try:
-        compile_experiment(args.map, args.output)
+        path = experiment_map(HERE, DIRECTORY, {}, args)
+        compile_experiment(path, args.output)
     except (OSError, KeyError, ValueError, TypeError) as exc:
         parser.exit(1, f"部署生成失败：{exc}\n")
 

@@ -45,15 +45,11 @@ class Supermarket:
     def shop_store(building: Building) -> dict:
         """Shop maps each store-local code to a numeric WooCommerce product."""
         checkout = building.get_room("sales_floor").get_item("checkout")
-        listings = [
-            {"item": code, "title": entry.name, "description": entry.description or "",
-             "priceMinor": entry.price_minor, "stock": entry.stock}
-            for code, entry in checkout.catalog.items()
-        ]
-        return {"name": building.name, "listings": listings}
+        return checkout.shop_store(building.name, primary=True)
 
     def add_product(self, code: str | None = None, name: str = "", *, price, stock: int | None = None,
-                    type: str | None = None, display: str | None = None) -> Listing:
+                    type: str | None = None, display: str | None = None,
+                    satiety_hours: float | None = None) -> Listing:
         """Register an offer. An optional fixture supplies descriptive text only."""
         if display is not None and display not in self.displays:
             raise ValueError(f"当前布局没有陈列位 {display!r}，可选：{', '.join(self.displays)}。")
@@ -61,4 +57,4 @@ class Supermarket:
         if display is not None:
             source += "的" + self.displays[display].name
         return self.checkout.add_product(code, name, price=price, stock=stock, type=type,
-                                         description=f"来自{source}。")
+                                         description=f"来自{source}。", satiety_hours=satiety_hours)

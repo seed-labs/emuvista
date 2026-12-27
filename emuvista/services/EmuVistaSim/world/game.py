@@ -110,8 +110,8 @@ class AgentGame:
             self.shop = payment.get("shop")
             if self.shop:
                 building = self.world.building(self.shop["building"])
-                self.shop_floor = building.get_room("sales_floor")
-                self.shop_register = self.shop_floor.get_item("checkout")
+                self.shop_register = building.get_room("sales_floor").get_item("checkout")
+                self.shop_items = {}
                 self.shop_products = {}
                 self.delivered_orders = set()
             else:
@@ -121,11 +121,24 @@ class AgentGame:
             self.sellers = {self.profiles[i]["name"]: account for i, account in self.wallets.items()}
             if len(self.sellers) != len(self.wallets):
                 raise ValueError("Wallet owners must have unique names")
+            enabled = set(self.shop.get("registers", ())) if self.shop else set()
+            if self.shop:
+                enabled.add(self.shop_register.id)
             for building in self.world.all_buildings:
                 for room in building.rooms:
                     for item in room.items:
-                        if isinstance(item, CashRegister) and (not self.shop or room is self.shop_floor):
-                            item.payment_enabled = True
+                        if not isinstance(item, CashRegister) or (self.shop and item.id not in enabled):
+                            continue
+                        item.payment_enabled = True
+                        if self.shop:
+                            enabled.remove(item.id)
+                            for code in item.catalog:
+                                key = item.shop_item(code, primary=item is self.shop_register)
+                                if key in self.shop_items:
+                                    raise ValueError(f"重复的商店商品码 {key}")
+                                self.shop_items[key] = (item, code)
+            if enabled:
+                raise ValueError(f"地图缺少已配置的收银台：{', '.join(sorted(enabled))}")
 
     def automatic_spawn(self):
         # Reserve explicitly configured positions even before those residents arrive.
@@ -226,56 +239,68 @@ class AgentGame:
     def execute_here(self, identity, command):
         player = self.players[identity]
         was_virtual = player.in_virtual_room(self.world)
-        outcome = player.execute_local(command, self.world, sampled=True)
+        outcome = player.execute_local(command, self.world, sampled=True, residents=self.players.values())
         if was_virtual and not player.in_virtual_room(self.world):
             self.appearances[identity]["avatar_revision"] += 1
-        message = outcome.result
         if command.startswith("say ") and outcome.status == "completed":
             for listener in self.players.values():
                 listener.hear(player, identity)
-        if command.lower() == "look" and player.room_id is not None:
-            residents = [p.name for p in self.players.values() if p is not player
-                         and (p.location_id, p.room_id) == (player.location_id, player.room_id)]
-            message += "\n同室居民：" + ("、".join(residents) or "无")
-        if command == "look":
-            nearby = [p.name for p in self.players.values() if p.can_hear(player)]
-            message += "\n能听到你说话的人：" + ("、".join(nearby) or "无")
-        return {"action_status": outcome.status, "result": message, **self.player_state(player)}
+        reply = {"action_status": outcome.status, "result": outcome.result, **self.player_state(player)}
+        if outcome.physical_event is not None:
+            reply["physical_event"] = outcome.physical_event
+        return reply
 
     def refresh_shop(self, identity, action, arguments):
         # WooCommerce owns prices and stock across game restarts. Never wait for it under the world lock.
-        if action != "buy":
-            with self.lock:
-                player = self.players.get(identity)
-                if player:
-                    player.advance(self.world, monotonic())
-                entering = False
-                if action == "enter":
-                    destination = Player.resolve_entry(arguments, self.world)
-                    entering = not isinstance(destination, ActionResult) and destination[1] is self.shop_floor
-                if not entering and not (action in ("look", "inspect", "get") and player
-                                         and player.current_room(self.world) is self.shop_floor):
-                    return
+        if action not in ("buy", "enter", "look", "status", "listen", "inspect", "get"):
+            return
+        with self.lock:
+            player = self.players.get(identity)
+            if player:
+                player.advance(self.world, monotonic())
+            if action == "enter":
+                destination = Player.resolve_entry(arguments, self.world)
+                room = None if isinstance(destination, ActionResult) else destination[1]
+            else:
+                room = player.current_room(self.world) if player else None
+            if not room or not any(isinstance(i, CashRegister) and i.payment_enabled for i in room.items):
+                return
         try:
-            with urlopen(self.shop["catalog"], timeout=4) as response:
-                products = json.load(response)["products"]
+            products = {}
+            url = self.shop["catalog"]
+            page = 1
+            deadline = monotonic() + 4
+            while True:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                with urlopen(url, timeout=remaining) as response:
+                    data = json.load(response)
+                for product in data["products"]:
+                    key = product.get("item")
+                    if key in self.shop_items and product["currency"] == "USD":
+                        stock = product["stock"] if product.get("available", True) else 0
+                        products[key] = (product["id"], product["priceMinor"], stock)
+                if not data.get("more") or len(products) == len(self.shop_items):
+                    break
+                if data.get("page") != page or not data["products"]:
+                    raise ValueError("无效的商品分页。")
+                page += 1
+                separator = "&" if "?" in self.shop["catalog"] else "?"
+                url = f"{self.shop['catalog']}{separator}page={page}"
         except (OSError, HTTPException, ValueError, KeyError, TypeError):
             if action == "buy":
                 raise ConnectionError("暂时无法读取网店商品，未发起付款。") from None
             return
         with self.lock:
             self.shop_products.clear()
-            for product in products:
-                code = product.get("item")
-                listing = self.shop_register.catalog.get(code)
-                if listing is None or product["currency"] != "USD":
-                    continue
-                self.shop_products[code] = product["id"]
-                listing.price_minor = product["priceMinor"]
-                listing.stock = product["stock"]
-            for code, listing in self.shop_register.catalog.items():
-                if code not in self.shop_products:
+            for key, (register, code) in self.shop_items.items():
+                listing = register.catalog[code]
+                product = products.get(key)
+                if product is None:
                     listing.stock = 0
+                    continue
+                self.shop_products[key], listing.price_minor, listing.stock = product
 
     def buy(self, identity, code, budget_minor, checkout_walk_id=None):
         player = self.players[identity]
@@ -287,12 +312,12 @@ class AgentGame:
             if target in names:
                 code = names[target]
             elif any(" ".join(entry.name.split()) == target for entry in register.catalog.values()):
-                return {"action_status": "denied", "result": "有多种同名商品，请按 look 列出的完整名称购买。",
+                return {"action_status": "denied", "result": "有多种同名商品，请按 status 列出的完整名称购买。",
                         **self.player_state(player)}
         # Only resume the same product and walk. A cancelled or superseded
         # approach must never start another walk or issue a payment quote.
         if checkout_walk_id is not None and (
-            self.checkout_walks.get(identity) != (checkout_walk_id, code)
+            not register or self.checkout_walks.get(identity) != (checkout_walk_id, register.id, code)
             or player.walk_id != checkout_walk_id or player.walking
         ):
             return {"action_status": "denied", "result": "前往收银台的步行已取消或未完成，未付款。",
@@ -301,19 +326,17 @@ class AgentGame:
             return {"action_status": "denied", "result": "正在步行，请到达后再购买，或用 stop 原地停下。",
                     **self.player_state(player)}
         self.checkout_walks.pop(identity, None)
-        if self.shop and room is not self.shop_floor:
-            return {"action_status": "denied", "result": "到店购买请先进入超市营业厅。网购请使用 Shop 工具。",
+        if not register or not register.payment_enabled:
+            return {"action_status": "denied", "result": "请先进入有收银台的房间，例如食堂取餐区或超市营业厅。",
                     **self.player_state(player)}
-        if not register:
-            return {"action_status": "denied", "result": "请先进入有收银台的商店。", **self.player_state(player)}
         if code not in register.catalog:
-            return {"action_status": "denied", "result": "当前房间没有该商品。用 look 查看商品和价格。",
+            return {"action_status": "denied", "result": "当前房间没有该商品。用 status 查看商品和价格。",
                     **self.player_state(player)}
         if checkout_walk_id is None and not player.can_reach(register, room):
             outcome = player.move(player.beside(register), self.world)
             reply = {"action_status": outcome.status, "result": outcome.result, **self.player_state(player)}
             if player.walking:
-                self.checkout_walks[identity] = (player.walk_id, code)
+                self.checkout_walks[identity] = (player.walk_id, register.id, code)
                 reply["checkout_walk_id"] = player.walk_id
                 reply["result"] += " 到达收银台后结账，途中可用 stop 取消。"
             return reply
@@ -324,20 +347,21 @@ class AgentGame:
         identity, order, items = payload["buyer"], payload["order"], payload["items"]
         if (identity not in self.wallets or type(order) is not int or order <= 0
                 or not isinstance(items, dict) or not items or payload["currency"] != "USD"
-                or any(code not in self.shop_register.catalog or type(qty) is not int or qty < 1
-                       for code, qty in items.items())):
+                or any(key not in self.shop_items or type(qty) is not int or qty < 1
+                       for key, qty in items.items())):
             raise ValueError
         with self.lock:
             if order in self.delivered_orders:
                 return
             player = self._ensure_player(identity)
-            for code, qty in items.items():
-                key = identity, code
+            for product, qty in items.items():
+                register, code = self.shop_items[product]
+                key = identity, product
                 pending = self.pending.get(key)
                 if pending and pending.transfer_id == payload.get("requestId"):
                     del self.pending[key]
                 for index in range(qty):
-                    unit = Purchase(self.shop_register, code, f"shop_{order}_{code}_{index}")
+                    unit = Purchase(register, code, f"shop_{order}_{product}_{index}")
                     unit.deliver(player, reduce_stock=False)
             self.delivered_orders.add(order)
 

@@ -1,0 +1,31 @@
+{
+  "name": "餐馆",
+  "width": 12,
+  "depth": 10,
+  "tables": 4,
+  "seats": 4,
+  "private_seats": 8,
+  "rooms": [
+    {
+      "id": "dining",
+      "name": "用餐大厅",
+      "description": "进门是迎宾台，餐桌按桌号排列。",
+      "items": [
+        {
+          "id": "host",
+          "name": "迎宾台"
+        },
+        {
+          "id": "menu",
+          "name": "菜单架"
+        }
+      ]
+    },
+    {
+      "id": "private",
+      "name": "包间",
+      "description": "一张圆桌旁摆着八把椅子。",
+      "items": []
+    }
+  ]
+}

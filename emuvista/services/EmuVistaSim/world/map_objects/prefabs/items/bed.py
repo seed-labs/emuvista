@@ -31,7 +31,7 @@ class Bed(Item):
         if obstacle:
             return obstacle
         world.start_sleep(player, bed)
-        return ActionResult("completed", f"你在{bed.name}上睡着了。用 wake 起床。")
+        return ActionResult.physical(f"你在{bed.name}上睡着了。用 wake 起床。", "sleep")
 
     def pickup_obstacle(self, world):
         if world.sleeper(self):

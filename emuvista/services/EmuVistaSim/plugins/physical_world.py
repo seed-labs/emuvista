@@ -2,11 +2,17 @@
 
 import hmac
 import secrets
+from uuid import NAMESPACE_URL, uuid5
 
 from emuvista.services.EmuVistaSim.plugins.play import deployment
 from emuvista.services.EmuVistaSim.plugins.play.client import OnlinePlayer, game_handler
-from emuvista.services.EmuVistaSim.plugins.play.wallet import PlayWallet, install_play_client, player_key
+from emuvista.services.EmuVistaSim.plugins.play.wallet import (
+    PlayWallet,
+    install_play_client,
+    player_key,
+)
 from emuvista.services.EmuVistaSim.world.game import bearer_identity
+from emuvista.services.EmuVistaSim.world.map_objects import CashRegister
 from emuvista.services.EmuVistaSim.world.world_map import WorldMap
 
 PAYMENT = 'payment-gateway'
@@ -40,12 +46,46 @@ def assign_homes(people, world):
                     )
 
 
+def map_merchants(world, market, merchant_secret):
+    """Create a Shop storefront and Payment wallet for each mapped sales counter."""
+    primary = market.get_room('sales_floor').get_item('checkout')
+    stores = []
+    for building in world.all_buildings:
+        for room in building.rooms:
+            for register in room.items:
+                if (isinstance(register, CashRegister) and register is not primary
+                        and register.catalog and register.owner != 'public'):
+                    stores.append((building, register))
+
+    merchants = {}
+    stores.sort(key=lambda pair: pair[1].id)
+    for building, register in [(market, primary), *stores]:
+        if register is primary:
+            # Preserve existing account IDs and the Play shortcut for bread.
+            identity, email = 'qiushi_market', 'qiushi-market@mail.com'
+            wallet_password, shop_password = 'QiushiPaymentDemo123!', 'QiushiShopDemo123!'
+        else:
+            identity = 'store_' + uuid5(NAMESPACE_URL, f'emuvista:register:{register.id}').hex
+            email = identity + '@mail.com'
+            # Shop restores its merchant secret with --state. Payment checks the
+            # entire seed, including passwords, when resuming the same world.
+            wallet_password = hmac.digest(merchant_secret, f'{identity}/payment'.encode(), 'sha256').hex()
+            shop_password = hmac.digest(merchant_secret, f'{identity}/shop'.encode(), 'sha256').hex()
+        merchants[register.id] = {
+            'id': identity, 'name': register.owner, 'email': email,
+            'accounts': {
+                'payment': {'group': 'SEED', 'password': wallet_password, 'balance': 0},
+                'shop': {'password': shop_password},
+            },
+            'possessions': {'shop': register.shop_store(building.name, primary=register is primary)},
+        }
+    return merchants
+
+
 class PhysicalWorld:
-    """Attach a physical map and its supermarket to an H99 world and its residents."""
+    """Attach a physical map and its merchants to an H99 world and its residents."""
 
     def __init__(self, emu, systems, map_path, shop_host):
-        from emuvista.services.EmuVistaSim.world.map_objects import Supermarket
-
         self.world = WorldMap.load(map_path)
         self.market = self.world.building('osm_way_529027115')
         if not self.market or not self.market.owner:
@@ -59,14 +99,7 @@ class PhysicalWorld:
         self.shop.setInitialConfiguration({'delivery': {
             'url': f'http://{deployment.SIM_IP}:8088/shop/deliver', 'key': self.delivery_key,
         }})
-        self.merchant = {
-            'id': 'qiushi_market', 'name': self.market.owner, 'email': 'qiushi-market@mail.com',
-            'accounts': {
-                'payment': {'group': 'SEED', 'password': 'QiushiPaymentDemo123!', 'balance': 0},
-                'shop': {'password': 'QiushiShopDemo123!'},
-            },
-            'possessions': {'shop': Supermarket.shop_store(self.market)},
-        }
+        self.merchants = map_merchants(self.world, self.market, self.shop.getPaymentRegistration()['secret'].encode())
 
     def enable_play(self, runtime, experiment):
         self.player = play_account(runtime, experiment)
@@ -77,8 +110,11 @@ class PhysicalWorld:
         for person in people:
             person['knowledge']['game'] = f'你在{self.world.name}，可用 enter {self.market.name} 进入超市。'
 
-        # Only the supermarket and Play need extra Shop and Payment accounts.
-        visitors = [self.merchant, self.player]
+        # Keep the existing supermarket and Play account positions in the seed data.
+        market, *others = self.merchants.values()
+        visitors = [market, self.player, *others]
+        if len({p['name'] for p in [*people, *visitors]}) != len(people) + len(visitors):
+            raise ValueError('居民和商户需要独立的名称以绑定各自的钱包。')
         self.game.setResidents([{'id': p['id'], 'name': p['name']} for p in visitors])
         for p in visitors:
             p['accounts']['email'] = {'email': p['email']}
@@ -88,7 +124,8 @@ class PhysicalWorld:
         wallets = {p['id']: self.payment.getInitialAccountId(
             p['accounts']['payment']['group'], p['accounts']['payment']['email'])
             for p in [*people, *visitors]}
-        self.game.connectPayment(self.payment, wallets).connectShop(self.shop, self.market.id, self.delivery_key)
+        self.game.connectPayment(self.payment, wallets).connectShop(
+            self.shop, self.market.id, self.delivery_key, registers=self.merchants)
 
     def getAgentTools(self):
         return self.game.getAgentTools()

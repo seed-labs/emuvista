@@ -5,7 +5,7 @@ H40 提供单人预览和 SEED 网络实验两种运行方式。可以直接用�
 | 你想做什么 | 从哪里开始 | 所需环境 |
 | --- | --- | --- |
 | 试用自带地图或已有地图 | [快速预览](#快速预览) | Python 3.10+，只用标准库 |
-| 用 OpenStreetMap 生成街区或校园底图 | [下载数据并生成底图](data/README.md) | Python 3.10+，补全缺失属性时需要文本模型 |
+| 用 OpenStreetMap 生成街区或校园底图 | [下载数据并生成底图](../../map/data/README.md) | Python 3.10+，补全缺失属性时需要文本模型 |
 | 添加房间、家具或教室 | [定制地图](#定制地图) | 已生成的地图或原始街区数据 |
 | 将地图部署到模拟网络 | [启动实验](#启动实验) | SEED Emulator、Docker 和 Docker Compose |
 | 为玉泉校区的居民分配床位、设置授课人和超市 | [E99 地图定制说明](../../experiments/E99_virtual_world_with_agents/README.md#prepare-the-yuquan-map) | 玉泉底图和 E99 居民名单 |
@@ -18,20 +18,20 @@ cd examples/H40_build_map_from_realworld
 
 ## 快速预览
 
-在 H40 目录中，按地图文件选择一条命令。
+在 H40 目录选择一条命令。省略参数时，Play 优先读取项目的 `map/yuquan/base_map.json`，缺少底图时加载[共享示例街区](../../map/example.json)。
 
 ```bash
-# 仓库自带的示例街区
-python3 start.py play --map map.example.json
+# 使用默认地图
+python3 start.py play
 
-# 自己生成的街区或紫金港底图
-python3 start.py play --map map.json
+# 指定一份共享底图，离线生成房间和入口
+python3 start.py play --base ../../map/zijingang/base_map.json
 
-# 玉泉底图
-python3 start.py play --map map_yuquan.json
+# 直接加载已有的可玩地图
+python3 start.py play --map ../../map/example.json
 ```
 
-省略 `--map` 时，启动器优先读取当前目录的 `map.json`，文件不存在时使用 [map.example.json](map.example.json)。
+预览和编译使用同一套地图选择规则。H40 展示通用场景，E41、E99 会额外应用实验配置。H40 的预览文件和部署地图分别保存在项目 `map/.runtime/previews/` 和 `map/.runtime/worlds/` 下。
 
 打开 <http://127.0.0.1:8088/>，用「全图」检查覆盖范围，用「定位」回到角色附近。滚轮或双指可缩放，拖动可平移，悬停可查看地物名称。
 
@@ -40,6 +40,7 @@ python3 start.py play --map map_yuquan.json
 | Play 指令 | 用途 |
 | --- | --- |
 | `look` | 查看当前位置、附近道路、建筑和地表 |
+| `move 灯光球场`、`move 篮球场` | 按名字或类型走到场内，也可用 `look` 列出的地表 ID 指定目标 |
 | `move 25 -18 0` | 前往示例坐标，实际目标请选地图上的可达位置 |
 | `stop` | 停止行走 |
 | `rooms 建筑名` | 查看已配置的房间，使用地图中的实际建筑名 |
@@ -56,45 +57,53 @@ python3 start.py play --stop
 
 ## 定制地图
 
-下文以 `map.json` 为例。使用玉泉底图时，把示例中的文件名换成 `map_yuquan.json`。下面的命令会列出所有建筑的 ID、名称和房间数，楼名重复时用 ID 定位。
+### 从场景描述生成地图
+
+[地图生成器](../../emuvista/services/EmuVistaSim/plugins/osm/generator.py) 接收一份 `MapBase` 和场景参数。基础文件保存 OSM 地物、投影参数、来源信息及可选的模型补全结果。多个实验可以复用同一份文件。每次调用都会新建世界，房间、床位、库存、玩家与入口互相独立。
+
+从 [Overpass 数据](../../map/data/README.md)生成[共享底图](../../map/)。以下命令在 H40 目录运行，已有底图时只需第二条。第一条命令默认读取 [map/.env](../../map/data/README.md#模型配置) 补全缺失属性，使用 `--offline` 可跳过补全。
 
 ```bash
-python3 - <<'PY'
-import json
-from pathlib import Path
-
-world = json.loads(Path("map.json").read_text(encoding="utf-8"))
-for building in world["buildings"]:
-    print(building["id"], building["name"], len(building.get("rooms", [])))
-PY
+python3 ../../map/build_map.py --input ../../map/yuquan/raw.json --name 浙江大学玉泉校区
+python3 start.py play --base ../../map/yuquan/base_map.json
 ```
 
-### 为街边建筑添加房间
-
-例如，给一栋空楼加一个可进入的阅览室。将以下代码保存为本目录下的 `customize.py`，把 `osm_way_123456` 换成上一步查到的建筑 ID。
+在仓库根目录运行以下 Python 示例。校医院在 OSM 中只有场所边界。示例在边界内生成一座模拟门诊楼，并指定候诊椅的容量。
 
 ```python
-from pathlib import Path
+from emuvista.services.EmuVistaSim.plugins.osm import MapBase
+from emuvista.services.EmuVistaSim.plugins.osm.generator import build_map
 
-from build_map import WorldMap, setup_entrances
-from emuvista.services.EmuVistaSim.world.map_objects import Room
-
-world = WorldMap.load(Path("map.json"))
-building = world.building("osm_way_123456")
-if building is None:
-    raise ValueError("请检查 map.json 中的建筑 ID")
-
-building.add_room(Room(id="reading", name="阅览室", description="窗边摆着一排书架。"))
-setup_entrances(world, [building])
-world.save("custom.json")
+base = MapBase.load("map/yuquan/base_map.json")
+clinic = {
+    "type": "医院",
+    "buildings": {
+        "outpatient": {
+            "name": "浙江大学校医院", "size": [22, 14], "building_type": "hospital",
+            "rooms": {
+                "101": {"name": "挂号大厅", "items": {
+                    "bench": {"name": "候诊椅", "type": "bench", "seats": 6}
+                }}
+            },
+        }
+    },
+}
+world = build_map(base, premises={"osm_way_252081342": clinic}, output="campus.json")
 ```
 
-```bash
-python3 customize.py
-python3 start.py play --map custom.json
-```
+也可用 `MapBase.from_overpass("area.json", name="街区")` 直接读取原始数据。它默认离线运行。投影原点取首个有效坐标，范围由 Overpass 查询控制。
 
-在 Play 中输入 `enter osm_way_123456 reading`，同样换成实际 ID。这个例子离线运行，保留原来的 `map.json`。更多操作见 [地图对象](../../emuvista/services/EmuVistaSim/README.md#map-objects)和[超市配置](../../emuvista/services/EmuVistaSim/README.md#stocking-a-supermarket)。
+| 生成参数 | 作用 |
+| --- | --- |
+| `premises` | 按场所 ID 组织楼栋。`size` 指宽度和进深（米），`levels` 默认为 1。每栋楼的 `rooms` 按房号组织，每个房间可提供 `items`。 |
+| `interiors` | 按建筑 ID 指定房间，可使用[医院、餐馆和食堂预制件](../../map/README.md#加载和定制)，例如 `{"prefab": "canteen", "tables": 6, "seats": 4}`。 |
+| `classrooms` | 使用下文的教学楼模板。打开 `include_default_classrooms` 会保留其他教学楼的默认教室，并支持按房号指定个别教室。 |
+| `housing`、`residents` | 按宿舍 ID 提供 `assignments` 和 `descriptions`，居民名单用于验证每人恰好分到一个床位。 |
+| `supermarkets` | 按建筑 ID 指定 `owner`、`products` 和可选的入口，例如 `["east", 0.25]` 表示东侧从南向北四分之一处。 |
+| `spawn_road`、`all_entrances` | 在指定路段中点出生。默认只为带房间的建筑生成入口，打开此选项可为所有建筑生成入口。 |
+| `floor_defaults`、`unique_names` | 按建筑 ID 补充缺失层数，或给重名的楼栋依次编号。 |
+
+场所内的楼栋按描述顺序放置，生成器从场所中心向外以 2 米为间隔搜索，预留通道，避开边界、内环、道路、水面和建筑。楼栋使用轴对齐矩形，房间是虚拟空间。该算法不会回溯重排，空间不足时可优先放置大楼或调小尺寸。楼栋 ID 由场所 ID 和楼栋键拼接而成，例如 `osm_way_252081342.outpatient`。生成失败时会保留原输出文件。
 
 ### 教学楼
 
@@ -126,10 +135,10 @@ python3 start.py play --map custom.json
 
 这个方案在一楼生成 101 和 102，二楼生成 201。101 限 Alice 授课，另外两间使用公开讲台。数组中填 `0` 可跳过某层。只配置 `rooms` 时，脚本只创建列出的房间。
 
-将方案保存到 H40 目录的 `classrooms.json`，按[生成底图](data/README.md#生成底图)中的教室配置示例生成 `school.json`，再回到 H40 目录预览。
+将方案保存到 H40 目录的 `classrooms.json`，直接预览。部署时可以向 `experiment.py` 传入相同的参数。
 
 ```bash
-python3 start.py play --map school.json
+python3 start.py play --base ../../map/yuquan/base_map.json --classrooms classrooms.json
 ```
 
 进入教室后可用 `teach 讲台` 开课。学生坐下后用 `attend` 听课。详见[课堂与活动](../../emuvista/services/EmuVistaSim/README.md#classrooms-and-activities)。
@@ -143,7 +152,7 @@ python3 start.py play --map school.json
 浏览器单人预览可跳过本节。要在 SEED 模拟网络中运行 EmuVistaSim，先按[仓库说明](../../README.md)准备 SEED Emulator、Python 依赖、Docker 和支持 `additional_contexts` 的 Docker Compose。停止占用同一端口的预览服务后运行以下命令。
 
 ```bash
-python3 experiment.py --map map.json
+python3 experiment.py
 docker compose -f output/docker-compose.yml build
 python3 start.py
 ```
@@ -152,7 +161,8 @@ python3 start.py
 
 | 操作 | 单人预览 | 网络实验 |
 | --- | --- | --- |
-| 指定地图 | `python3 start.py play --map 文件路径` | 编译时使用 `python3 experiment.py --map 文件路径` |
+| 指定共享底图 | `python3 start.py play --base 文件路径` | 编译时使用 `python3 experiment.py --base 文件路径` |
+| 指定成品地图 | `python3 start.py play --map 文件路径` | 编译时使用 `python3 experiment.py --map 文件路径` |
 | 更换网页端口 | `python3 start.py play --port 8089` | `python3 start.py --port 8089` |
 | 停止默认服务 | `python3 start.py play --stop` | `python3 start.py --stop` |
 
@@ -178,9 +188,9 @@ python3 start.py
 
 ## 常见问题
 
-- **打开后仍是示例街道**　确认建图成功，并用 `python3 start.py play --map map.json` 显式加载输出文件。不要把原始 Overpass JSON 传给 `--map`。
+- **打开后仍是示例街道**　确认建图成功，并用 `python3 start.py play --base ../../map/yuquan/base_map.json` 显式加载底图。`--map` 只接受成品地图。
 - **地图上有建筑但进不去**　先用 `rooms 建筑名` 查看房间。多数建筑只生成外观，需另外配置房间和可达入口。
-- **道路超出选区或地图显得很小**　检查原始数据里是否有很长的道路或大面积地块。可以[缩小查询范围后重新导出](data/README.md#下载原始数据)，或在 Play 中用「定位」查看角色附近。
+- **道路超出选区或地图显得很小**　检查原始数据里是否有很长的道路或大面积地块。可以[缩小查询范围后重新导出](../../map/data/README.md#下载原始数据)，或在 Play 中用「定位」查看角色附近。
 
 ## 数据许可
 

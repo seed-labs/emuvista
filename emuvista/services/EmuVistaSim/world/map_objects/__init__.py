@@ -10,7 +10,7 @@ from .places.room import Room, SpatialRoom
 from .places.surface import Surface
 from .players.player import Player
 from .players.state import PlayerState
-from .prefabs import Classroom, Dormitory, Supermarket
+from .prefabs import Canteen, Classroom, Dormitory, Hospital, Restaurant, Supermarket
 from .prefabs.classroom import Podium
 from .prefabs.items import Bed, CashRegister, Chair, Food, Purchase
 from .session import Activity, ActivityManager
@@ -25,17 +25,20 @@ __all__ = [
     "Building",
     "BuildingAsset",
     "BuildingCapacityError",
+    "Canteen",
     "CashRegister",
     "Chair",
     "Classroom",
     "Dormitory",
     "Food",
+    "Hospital",
     "Item",
     "ItemAsset",
     "Player",
     "PlayerState",
     "Podium",
     "Purchase",
+    "Restaurant",
     "Road",
     "RoadSurface",
     "Room",

@@ -106,12 +106,13 @@ class EmuVistaSimServer(Server):
         }
         return self
 
-    def connectShop(self, shop, building, delivery_key):
+    def connectShop(self, shop, building, delivery_key, *, registers=()):
         """Use Shop checkout and accept fulfillment only from its server."""
         if not self._payment or not building or not delivery_key:
             raise ValueError('Shop needs connectPayment(), a building ID and a delivery key')
         self._payment['shop'] = {
-            'building': building, 'key': delivery_key, 'catalog': shop.getURL() + '/wp-json/emuvista/v1/catalog?limit=100',
+            'building': building, 'key': delivery_key, 'registers': list(registers),
+            'catalog': shop.getURL() + '/wp-json/emuvista/v1/catalog?limit=100',
         }
         return self
 

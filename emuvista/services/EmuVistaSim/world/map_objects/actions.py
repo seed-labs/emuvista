@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from typing import TYPE_CHECKING, NamedTuple
+from uuid import uuid4
 
 if TYPE_CHECKING:
     from ..world_map import WorldMap
@@ -15,6 +16,12 @@ BUILTIN_COMMANDS = frozenset(
 class ActionResult(NamedTuple):
     status: str
     result: str
+    physical_event: dict | None = None
+
+    @classmethod
+    def physical(cls, result: str, kind: str, **data):
+        # A stored arrival result keeps its original ID on repeated status queries.
+        return cls("completed", result, {"event_id": uuid4().hex, "type": kind, **data})
 
 
 Handler = Callable[["Player", "Item", "WorldMap"], ActionResult | str]

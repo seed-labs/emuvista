@@ -88,7 +88,7 @@ class OnlinePlayer:
         avatar = self.request("/join", {"name": self.name})
         self.identity = avatar["id"]
         self.history.clear()
-        self.history.append(("联机", "已加入街区，输入 look 观察周围，用 move 建筑名 走到入口，或用 move x y z 步行到坐标。"))
+        self.history.append(("联机", "已加入街区，输入 look 观察周围，用 move 建筑名 走到入口，用 move 地表名或ID 走进区域，或用 move x y z 步行到坐标。"))
 
     def execute(self, command=None, *, checkout_walk_id=None):
         # Polling status collects unread speech without interrupting a walk.

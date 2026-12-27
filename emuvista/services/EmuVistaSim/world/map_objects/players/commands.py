@@ -11,7 +11,7 @@ from ..places.room import SpatialRoom
 from ..prefabs import room_directory
 from ..prefabs.classroom import ClassSession
 from ..transform import Vector3, format_coords
-from .look import inspect_target
+from .look import describe_residents, inspect_target
 from .targets import (
     INTERACTION_RADIUS,
     move_target,
@@ -24,11 +24,39 @@ if TYPE_CHECKING:
     from ...world_map import WorldMap
 
 ITEM_ACTION_METHODS = {"get": "pickup", "eat": "eat"}
+# Include the scene even if a destination, seat or class is unavailable.
+SCENE_ACTIONS = {
+    "move", "stop", "status", "enter", "exit", "wake", "sit", "stand", "get",
+    "teach", "attend", "leave_activity", "listen",
+}
 
 
-def execute_local(player, command: str, world: "WorldMap", *, sampled=False) -> ActionResult:
+def execute_local(player, command: str, world: "WorldMap", *, sampled=False, residents=None) -> ActionResult:
+    """Render the current scene once per reply. Walk outcomes only cache the action itself."""
     if not sampled:
         player.advance(world, monotonic())
+    previous = player.state.walk
+    result = _execute(player, command, world)
+    words = command.split(maxsplit=1)
+    action = words[0].lower() if words else ""
+    arrived = previous is not None and previous.arrival_pending
+    if arrived:
+        previous.arrival_pending = False
+
+    message = result.result
+    if action != "look" or len(words) != 1:
+        if not (arrived or result.status == "walking" or action in SCENE_ACTIONS):
+            return result
+        if player.position is None:
+            return result
+        scene = player.look(world)
+        message = f"{message}\n{scene}" if message else scene
+    if residents is not None:
+        message += describe_residents(player, residents)
+    return result._replace(result=message)
+
+
+def _execute(player, command: str, world: "WorldMap") -> ActionResult:
     target = _approach_target(player, command, world)
     if isinstance(target, ActionResult):
         return target
@@ -50,7 +78,7 @@ def _approach_target(player, command: str, world: "WorldMap") -> Vector3 | Item 
     action = words[0].lower() if words else ""
     bed = player.state.bed
     if action == "sleep" and len(words) == 1:
-        return ActionResult("denied", "用法：sleep 床名。用 look 查看床位。")
+        return ActionResult("denied", "用法：sleep 床名。用 status 查看床位。")
     if bed and action not in ("wake", "look", "status", "inventory", "inspect", "rooms", "listen"):
         if action == "sleep":
             return ActionResult("unchanged", f"你已经在{bed.name}上睡觉了。用 wake 起床。")
@@ -151,7 +179,7 @@ def execute_at_position(player, command: str, world: "WorldMap", *, after_walk=F
         if not bed:
             return ActionResult("unchanged", "你已经醒着了。")
         world.wake(player)
-        return ActionResult("completed", f"你醒来并离开了{bed.name}。")
+        return ActionResult.physical(f"你醒来并离开了{bed.name}。", "wake")
     if action == "attend" and len(words) == 1:
         return ClassSession.attend(player, world)
     if action == "write" and len(words) == 2:
@@ -165,7 +193,7 @@ def execute_at_position(player, command: str, world: "WorldMap", *, after_walk=F
             return ActionResult("unchanged", "当前没有参加活动。")
         return ActionResult("completed", f"已结束{activity.role(player)}。")
     if action == "status" and len(words) == 1:
-        return player.state.status()
+        return player.state.status(include_description=False)
     if action == "stop" and len(words) == 1:
         if not player.walking:
             return ActionResult("unchanged", "当前没有步行任务。")
@@ -189,11 +217,22 @@ def execute_at_position(player, command: str, world: "WorldMap", *, after_walk=F
         if isinstance(target, ActionResult):
             return target
         if isinstance(target, Building):
-            return player.move(target.doorway, world, destination_name=target.name)
+            return player.move(target.doorway, world, destination_name=target.name + "入口")
+        if isinstance(target, list):
+            if player.in_virtual_room(world):
+                return ActionResult("denied", "请先用 exit 离开当前建筑。")
+            for surface in sorted(target, key=lambda s: s.distance_to(player.position)):
+                for point in world.navigation.surface_points(surface, player.position):
+                    if world.spatial_room_at(point):
+                        continue
+                    result = player.move(point, world, destination_name=surface.label)
+                    if result.status != "denied":
+                        return result
+            return ActionResult("denied", f"{words[1]}范围内没有可步行到达的落点。")
         return player.move(target, world)
     if action not in BUILTIN_COMMANDS and len(words) == 2:
         return interact(player, action, world, words[1].strip(), after_walk=after_walk)
     return ActionResult(
         "denied",
-        "可用命令：look、rooms 建筑名、say 内容、listen、move 建筑名、move x y z、status、stop、enter 建筑名 [房间名]、exit、inspect 物品名或建筑名、get 物品名、stand、inventory、eat 食物名、sleep 床名、wake、teach 讲台、attend、leave_activity。",
+        "可用命令：look、rooms 建筑名、say 内容、listen、move 建筑名或地表名、move x y z、status、stop、enter 建筑名 [房间名]、exit、inspect 物品名或建筑名、get 物品名、stand、inventory、eat 食物名、sleep 床名、wake、teach 讲台、attend、leave_activity。",
     )

@@ -1,12 +1,21 @@
 """Reusable items and building presets with their own fixtures and layouts."""
 
+from .canteen import Canteen
 from .classroom import Classroom
 from .dormitory import Dormitory
+from .hospital import Hospital
+from .restaurant import Restaurant
 from .supermarket import Supermarket
 
-__all__ = ["BUILDING_PREFABS", "Classroom", "Dormitory", "Supermarket", "room_directory"]
+__all__ = [
+    "BUILDING_PREFABS", "INTERIOR_PREFABS", "SITE_PREFABS",
+    "Canteen", "Classroom", "Dormitory", "Hospital", "Restaurant", "Supermarket", "room_directory",
+]
 
-BUILDING_PREFABS = {"supermarket": Supermarket}
+# The same facility can fill an existing footprint or supply a new street asset.
+INTERIOR_PREFABS = {"hospital": Hospital, "restaurant": Restaurant, "canteen": Canteen}
+BUILDING_PREFABS = {"supermarket": Supermarket, **INTERIOR_PREFABS}
+SITE_PREFABS = {"hospital": Hospital}
 
 
 def room_directory(building):

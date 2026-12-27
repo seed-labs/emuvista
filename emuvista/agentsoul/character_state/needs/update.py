@@ -81,8 +81,9 @@
         再把它作为睡眠恢复的起点，才能让入睡前后的强度连续。
 """
 
+import math
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ..config import StateConfig
 from ..state_value import StateValue
@@ -99,9 +100,26 @@ def advance_needs_over_time(needs: dict[str, StateValue], now: datetime, *,
     return advanced
 
 
+def apply_meal(hunger: StateValue, now: datetime, hours: float, config: StateConfig) -> StateValue:
+    """沿原饥饿曲线回退，保留下一次时钟更新所需的等效空腹时间。"""
+    elapsed = (now - hunger.anchor_time).total_seconds() / 3600
+    if hunger.anchor_score:
+        # 旧存档可能由模型设置了非零起点。满级 5 没有有限逆值，采用该等级的下界。
+        initial = 4.5 if hunger.anchor_score == 5 else hunger.anchor_score
+        exponent = (elapsed / config.meal_scale) ** config.meal_shape - math.log1p(-initial / 5)
+        elapsed = config.meal_scale * exponent ** (1 / config.meal_shape)
+    remaining = 0 if hours >= elapsed else elapsed - hours
+    score = calculate_need_score("hunger", 0, remaining, sleeping=False, config=config)
+    return StateValue(anchor_time=now - timedelta(hours=remaining), score=score)
+
+
 def apply_need_ratings(needs: dict[str, StateValue], ratings: dict,
-                       changed_ids: set[str], now: datetime) -> dict[str, StateValue]:
-    return {key: need.with_appraisal(ratings[key], changed_ids, now) for key, need in needs.items()}
+                       changed_ids: set[str], now: datetime, *, physical_world=False) -> dict[str, StateValue]:
+    return {
+        key: need if physical_world and key in ("hunger", "fatigue")
+        else need.with_appraisal(ratings[key], changed_ids, now)
+        for key, need in needs.items()
+    }
 
 
 def reset_fatigue_anchor(needs: dict[str, StateValue], now: datetime) -> dict[str, StateValue]:

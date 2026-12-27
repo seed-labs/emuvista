@@ -45,7 +45,7 @@ class Room:
                     continue
                 code = row.get("code") or row["id"].rsplit(".", 1)[-1]
                 listing = Listing(row["name"], row["price_minor"], row.get("stock"), row.get("type"),
-                                  row.get("description"), row.get("asset_path"))
+                                  row.get("description"), row.get("asset_path"), row.get("satiety_hours"))
                 register.catalog[code] = listing
                 offers.add(listing.offer(code))
             for fixture in items:

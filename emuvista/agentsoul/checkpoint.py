@@ -29,6 +29,8 @@ def snapshot(soul):
             'emotions': values(character._emotions),
             'needs': values(character._needs),
             'sleeping': character._sleeping,
+            'physical_world': character.physical_world,
+            'physical_event_ids': sorted(cognition._physical_event_ids),
         }
 
 
@@ -48,6 +50,8 @@ def restore(soul, data):
     character._emotions = values(data['emotions'])
     character._needs = values(data['needs'])
     character._sleeping = data['sleeping']
+    cognition._physical_event_ids = set(data.get('physical_event_ids', ()))
+    character.physical_world = character.physical_world or data.get('physical_world', False)
 
 
 def load(soul, settings):

@@ -30,8 +30,10 @@ def play_location(world, player):
         distance = dist(player.position, nearest.doorway)
         if distance == 0 and (nearest.entrance is not None or nearest.rooms):
             return {"location_name": f"{nearest.name}入口（室外）"}
-        if distance <= player.look_radius:
-            return {"location_name": f"{nearest.name}附近（室外）"}
+    if ground := world.ground_at(player.position):
+        return {"location_name": f"{ground.label}（室外）"}
+    if nearest and distance <= player.look_radius:
+        return {"location_name": f"{nearest.name}附近（室外）"}
     return {"location_name": "室外"}
 
 

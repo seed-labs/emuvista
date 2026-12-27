@@ -28,7 +28,7 @@
 二、方法与处理流程
 
     CharacterState.initialize() 在 08:00 启动时调用一次
-        └── model.initialize_needs() 建立四项需求，各从 0 开始
+        └── model.initialize_needs() 建立四项需求，按配置初始化饥饿
 
     CharacterState.update() 接收本轮情景
         ├── 按时间顺序处理各个时间点
@@ -66,10 +66,10 @@
 
 from .appraisal import NEED_APPRAISAL, NEED_DIMENSIONS, prepare_need_appraisal
 from .model import NEEDS, NEED_RATINGS, initialize_needs
-from .update import advance_needs_over_time, apply_need_ratings, reset_fatigue_anchor
+from .update import advance_needs_over_time, apply_meal, apply_need_ratings, reset_fatigue_anchor
 
 __all__ = [
     "NEEDS", "NEED_RATINGS", "NEED_DIMENSIONS", "NEED_APPRAISAL",
     "initialize_needs", "advance_needs_over_time", "prepare_need_appraisal", "apply_need_ratings",
-    "reset_fatigue_anchor",
+    "apply_meal", "reset_fatigue_anchor",
 ]

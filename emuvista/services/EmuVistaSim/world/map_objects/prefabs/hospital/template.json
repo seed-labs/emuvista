@@ -1,0 +1,136 @@
+{
+  "type": "医院",
+  "buildings": {
+    "outpatient": {
+      "name": "门诊楼",
+      "building_type": "hospital",
+      "levels": 2,
+      "description": "门诊楼入口上方挂着医院的牌子，玻璃门内是挂号大厅。院内另有医技楼和留观楼。",
+      "rooms": [
+        {
+          "id": "101",
+          "name": "挂号大厅",
+          "description": "进门左手是挂号窗口，右手边有一排候诊椅。",
+          "items": [
+            {
+              "id": "desk",
+              "name": "挂号窗口"
+            },
+            {
+              "id": "bench",
+              "name": "候诊椅",
+              "type": "bench",
+              "seats": 6
+            },
+            {
+              "id": "guide",
+              "name": "导诊牌",
+              "description": "一楼挂号、取药，二楼全科门诊。检查请到医技楼。"
+            }
+          ]
+        },
+        {
+          "id": "102",
+          "name": "药房",
+          "items": [
+            {
+              "id": "counter",
+              "name": "取药窗口"
+            },
+            {
+              "id": "shelf",
+              "name": "药柜"
+            }
+          ]
+        },
+        {
+          "id": "201",
+          "name": "全科诊室",
+          "items": [
+            {
+              "id": "desk",
+              "name": "诊桌"
+            },
+            {
+              "id": "chair",
+              "name": "诊椅",
+              "type": "chair"
+            }
+          ]
+        }
+      ],
+      "width": 22,
+      "depth": 14
+    },
+    "diagnostics": {
+      "name": "医技楼",
+      "building_type": "hospital",
+      "levels": 1,
+      "description": "一层的医技楼，门口的指示牌分别指向检验科和影像科。",
+      "rooms": [
+        {
+          "id": "101",
+          "name": "检验科",
+          "items": [
+            {
+              "id": "counter",
+              "name": "检验窗口"
+            },
+            {
+              "id": "microscope",
+              "name": "显微镜"
+            }
+          ]
+        },
+        {
+          "id": "102",
+          "name": "影像科",
+          "items": [
+            {
+              "id": "screen",
+              "name": "阅片屏"
+            }
+          ]
+        }
+      ],
+      "width": 14,
+      "depth": 10
+    },
+    "observation": {
+      "name": "留观楼",
+      "building_type": "hospital",
+      "levels": 1,
+      "description": "低矮的留观楼，入口旁是护士站，走廊尽头是留观室。",
+      "rooms": [
+        {
+          "id": "101",
+          "name": "护士站",
+          "items": [
+            {
+              "id": "desk",
+              "name": "值班台"
+            }
+          ]
+        },
+        {
+          "id": "102",
+          "name": "留观室",
+          "items": [
+            {
+              "id": "bed_1",
+              "name": "一号留观床",
+              "type": "bed"
+            },
+            {
+              "id": "bed_2",
+              "name": "二号留观床",
+              "type": "bed"
+            }
+          ]
+        }
+      ],
+      "width": 16,
+      "depth": 10
+    }
+  }
+}

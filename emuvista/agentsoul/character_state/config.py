@@ -43,6 +43,7 @@ class StateConfig:
     meal_scale: float = 5
     meal_shape: float = 2
     social_growth: float = 0.1
+    initial_hunger: float = 0
 
     def __post_init__(self):
         for key, value in vars(self).items():
@@ -51,5 +52,8 @@ class StateConfig:
             if key == "emotion_baseline":
                 if type(value) is not int or not 0 <= value <= 5:
                     raise ValueError(f"{key} 应为 0–5 的整数")
+            elif key == "initial_hunger":
+                if not 0 <= value <= 5:
+                    raise ValueError("initial_hunger 应在 0–5 之间")
             elif value < 0 or (value == 0 and key != "social_growth"):
                 raise ValueError(f"{key} 的时间参数无效")

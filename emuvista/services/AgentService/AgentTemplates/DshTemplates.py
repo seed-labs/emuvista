@@ -1,7 +1,5 @@
 """Files installed in DeepSeek Harness containers and their Skill directories."""
 
-from typing import Dict
-
 DSH_RESIDENT_INSTRUCTIONS = (
     '\n\nOpen the matching service Skill to learn its operations and run its scripts with Bash. '
     'Device notifications report observations from your apps. '
@@ -12,7 +10,7 @@ DSH_RESIDENT_INSTRUCTIONS = (
     'Use Bash for local commands and sudo for device administration.'
 )
 
-DshAgentFileTemplates: Dict[str, str] = {}
+DshAgentFileTemplates: dict[str, str] = {}
 
 DshAgentFileTemplates['main.mjs'] = r'''import { receiver } from '../packages/notifications.mjs';
 import { randomUUID } from 'node:crypto';
@@ -175,6 +173,15 @@ const [packages] = globSync(root + '/venv/lib/python*/site-packages');
 await py.call(await py.import('site'), 'addsitedir', packages);
 const agentSoul = await py.import('emuvista.agentsoul');
 
+async function readClock(signal) {
+    const timeout = AbortSignal.timeout(15000);
+    const response = await fetch(config.clock + '/time', {
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    if (!response.ok) throw new Error('Clock HTTP ' + response.status);
+    return (await response.json()).time;
+}
+
 async function watchClock(agent, advance, signal) {
     while (!signal.aborted) {
         try {
@@ -206,25 +213,57 @@ function notice(message) {
     ]};
 }
 
+function runsGame(command) {
+    // A resident can combine commands or use G=…/scripts/game.py; $G command …
+    return /scripts\/game\.py\s+command\b/.test(command) ||
+        /\b([A-Za-z_]\w*)=["']?[^\s;]*scripts\/game\.py["']?[;\s][\s\S]*?\$\1["']?\s+command\b/.test(command);
+}
+
+function physicalEvents(result) {
+    if (!config.tool_config?.game) return [];
+    const events = [];
+    for (let reply of typeof result === 'string' ? result.split('\n') : [result]) {
+        if (typeof reply === 'string') {
+            try { reply = JSON.parse(reply); } catch { continue; }
+        }
+        if (reply?.action_status === 'completed' && reply.physical_event) events.push(reply.physical_event);
+    }
+    return events;
+}
+
+// A long Bash call can return a placeholder, then deliver its real stdout as a job notice.
+// Accept only the SDK's background game job, never ordinary chat, email or runtime context.
+function backgroundReceipt(message) {
+    if (message?.source?.kind !== 'tool-jobs' || message.source.form !== 'notice') return;
+    const text = textContent(message);
+    const header = text.split('\n', 1)[0];
+    if (!/^background job \S+ \(bash:/.test(header) || !runsGame(header)) return;
+    const physical = physicalEvents(text);
+    if (physical.length) return {source: 'tool-jobs', id: message.id, physical, records: []};
+}
+
 // Forward the action name and original result, excluding shell commands and Skill instructions.
 function receipt(call, message) {
     const action = {source: call.name, person: 'self', origin: 'previous_actions',
         content: '尝试执行 ' + call.name};
     let result = textContent(message);
+    let gameCommand = call.name === 'game.command';
     if (call.name === 'bash') {
         let command;
         try { command = JSON.parse(call.arguments)?.command; }
         catch { return; }
         if (typeof command !== 'string') return;
+        gameCommand = runsGame(command);
         const match = command.match(/scripts\/([\w-]+)\.py\s+([\w-]+)/);
-        if (!match) return;
-        call.name = match[1] + '.' + match[2];
-        action.source = match[1];
+        if (!match && !gameCommand) return;
+        call.name = match ? match[1] + '.' + match[2] : 'game.command';
+        action.source = match ? match[1] : 'game';
         action.content = '尝试执行 ' + call.name;
         try { result = JSON.parse(result); }
         catch { /* Keep the output of non-JSON commands. */ }
     }
-    return {source: 'tool', id: message.toolCallId, records: [action,
+    const physical = gameCommand && !message.isError ? physicalEvents(result) : [];
+    return {source: 'tool', id: message.toolCallId, physical, records: [action,
         {tool: call.name, result: {failed: message.isError, output: result}}]};
 }
 
@@ -233,7 +272,7 @@ export const inject = ['systemPrompt'];
 export async function apply(ctx) {
     let soul, seen;
     async function restore() {
-        soul = await py.create(agentSoul, 'create');
+        soul = await py.create(agentSoul, 'create', Boolean(config.tool_config?.game), config.soul.initial_hunger ?? 0);
         const progress = await py.call(soul, 'load', config.soul);
         seen = progress.seen ?? [];
     }
@@ -262,7 +301,26 @@ export async function apply(ctx) {
         return String(error).trim().split('\n').at(-1).split(':')[0];
     }
 
+    async function applyPhysical(time, item) {
+        if (!item.physical?.length) return;
+        for (const event of item.physical) {
+            try {
+                await py.call(soul, 'apply_physical_event', time, event);
+            } catch (error) {
+                // A malformed receipt must not block all subsequent observations.
+                if (errorName(error) !== 'ValueError') throw error;
+                emit('soul_error', {error: 'Invalid physical event', event_id: event.event_id});
+            }
+        }
+        await py.call(soul, 'save', config.soul, {seen});
+        item.physical = [];
+    }
+
     async function update(time, events) {
+        // Retry an interrupted handoff before committing any observation IDs.
+        for (const event of events) {
+            if (event.physical?.length) await applyPhysical(time, event);
+        }
         const records = [];
         for (const event of events) {
             if (seen.some(([source, id]) => source === event.source && id === event.id)) continue;
@@ -298,6 +356,20 @@ export async function apply(ctx) {
     ctx.on('agent/disposed', ({agent}) => { if (agent === resident) stop.abort(); });
     ctx.on('dispose', () => stop?.abort());
 
+    function enqueue(item) {
+        if (!item) return;
+        // A spliced job notice can appear again in the next step's input.
+        if (item.source === 'tool-jobs' && (
+            pending.some(e => e.source === item.source && e.id === item.id) ||
+            seen.some(([source, id]) => source === item.source && id === item.id)
+        )) return;
+        pending.push(item);
+        if (item.physical.length) {
+            void run(async () => applyPhysical(await readClock(stop.signal), item))
+                .catch(error => emit('soul_error', {error: error.message}));
+        }
+    }
+
     ctx.on('session/event', (session, {type, data, surfaceOp}) => {
         if (session !== resident?.session) return;
         if (type === 'tool/call' && data.name !== 'skill') calls.set(data.callId, data);
@@ -305,10 +377,11 @@ export async function apply(ctx) {
             const id = data.message.toolCallId;
             const call = calls.get(id);
             calls.delete(id);
-            if (call) {
-                const item = receipt({...call}, data.message);
-                if (item) pending.push(item);
-            }
+            if (call) enqueue(receipt({...call}, data.message));
+        }
+        if (type === 'agent/inbox/spliced') {
+            // Apply on arrival, even while idle. A redelivered event retains its event_id.
+            for (const message of data.inserted ?? []) enqueue(backgroundReceipt(message));
         }
     });
 
@@ -317,6 +390,8 @@ export async function apply(ctx) {
         const decision = await next();
         if (agent !== resident || decision.kind === 'reject') return decision;
         signal.throwIfAborted();
+        // A session restored after delivery may only see the queued message here.
+        for (const message of messages) enqueue(backgroundReceipt(message));
         const notices = messages.map(notice).filter(Boolean);
         pending.push(...notices);
         const events = pending.slice();
@@ -327,12 +402,7 @@ export async function apply(ctx) {
         reference = '';
         try {
             const {time, prompt, records, retried} = await run(async () => {
-                const response = await fetch(config.clock + '/time', {
-                    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-                });
-                if (!response.ok) throw new Error('Clock HTTP ' + response.status);
-                const {time} = await response.json();
-                return update(time, events);
+                return update(await readClock(signal), events);
             });
             pending.splice(0, events.length);
             reference = prompt;

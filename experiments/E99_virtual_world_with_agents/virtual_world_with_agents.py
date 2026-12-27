@@ -3,16 +3,24 @@
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from seedemu.core import Binding, Filter
-from examples.H99_virtual_world import parse_world_arguments, createworld, createcompiler
-from emuvista.services.AgentService import AgentService
+
 from emuvista.persona import InterviewError, createpersonas
+from emuvista.services.AgentService import AgentService
 from emuvista.services.AgentService.AgentService import DEFAULT_FRAMEWORK, SERVER_TYPES
+from examples.H99_virtual_world import (
+    createcompiler,
+    createworld,
+    parse_world_arguments,
+)
+from experiments.E99_virtual_world_with_agents.customize import SCENARIO
+from map.experiment import add_map_arguments, experiment_map
+from map.yuquan import DIRECTORY
 
 HERE = Path(__file__).resolve().parent
 AGENT_ASN = 171
@@ -38,6 +46,7 @@ def main():
                         help='Generate or resume short interviews in --personas using these seed stories')
     parser.add_argument('--framework', choices=SERVER_TYPES, default=DEFAULT_FRAMEWORK,
                         help='Agent framework for each resident (default: %(default)s)')
+    add_map_arguments(parser)
     args, world_options = parse_world_arguments(parser)
     if args.personas and args.personas.resolve().is_relative_to(args.output.resolve()):
         parser.error('store interviews outside output to preserve them during compilation')
@@ -48,8 +57,10 @@ def main():
     except (InterviewError, ValueError, OSError) as error:
         parser.error(str(error))
     if args.services is None or 'emuvistasim' in args.services:
-        custom = HERE / 'map.json'
-        world_options['map_path'] = custom if custom.exists() else HERE / 'map.example.json'
+        try:
+            world_options['map_path'] = experiment_map(HERE, DIRECTORY, SCENARIO, args)
+        except (KeyError, TypeError, ValueError, OSError) as error:
+            parser.error(str(error))
         print(f"EmuVistaSim map: {world_options['map_path']}", flush=True)
     emu, systems = createworld(args.state, extra_asns=(AGENT_ASN,), **world_options)
     physical_world = systems.get('emuvistasim')

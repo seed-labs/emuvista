@@ -45,6 +45,18 @@
       </section>
       <div class="section-heading"><h2>Your residents</h2><span>Choose a resident to see their background and recent activity</span></div>
       <section id="agents" class="agents" aria-label="Agents"></section>
+      <section class="panel needs-panel" aria-labelledby="needs-heading">
+        <div class="panel-heading">
+          <div><h2 id="needs-heading">AgentSoul needs</h2><p>Latest saved scores, from 0 to 5. Amber marks the reminder threshold of 3.</p></div>
+          <span id="needs-count" class="count-badge">Waiting for data</span>
+        </div>
+        <div class="table-scroll">
+          <table aria-labelledby="needs-heading">
+            <thead><tr><th>Resident</th><th>Sleep state</th><th>Hunger</th><th>Fatigue</th><th>Insecurity</th><th>Social need</th><th>Saved world time (UTC)</th></tr></thead>
+            <tbody id="needs-rows"></tbody>
+          </table>
+        </div>
+      </section>
       <section id="soul-panel" class="panel soul-activity hidden" aria-labelledby="soul-heading">
         <div class="panel-heading">
           <div><h2 id="soul-heading">AgentSoul observations</h2><p>DSH receives a cognitive update before each step.</p></div>
@@ -90,7 +102,13 @@
         </section>
         <aside class="panel detail">
           <div class="panel-heading"><div><div class="eyebrow">AGENT INSPECTOR</div><h2 id="detail-name">Select an agent</h2></div><span id="detail-status" class="status"></span></div>
-          <div class="detail-body"><div class="detail-meta" id="detail-meta"></div><h3>Background</h3><p id="detail-background" class="task"></p><p id="detail-rest" class="detail-meta"></p><h3>Available tools <span id="permission-count"></span></h3><div id="permissions" class="permissions"></div><h3>Latest reflection</h3><pre id="reply" class="reply">No reflection yet.</pre><div id="agent-error" class="agent-error hidden"></div><h3>Life events</h3><div id="events" class="events"></div></div>
+          <div class="detail-body"><div class="detail-meta" id="detail-meta"></div>
+            <section class="needs-detail" aria-labelledby="needs-title">
+              <div class="needs-heading"><h3 id="needs-title">AgentSoul needs</h3><div id="needs-sleep"></div></div>
+              <div id="needs-values"></div>
+              <div class="detail-meta" id="needs-time"></div>
+            </section>
+            <h3>Background</h3><p id="detail-background" class="task"></p><p id="detail-rest" class="detail-meta"></p><h3>Available tools <span id="permission-count"></span></h3><div id="permissions" class="permissions"></div><h3>Latest reflection</h3><pre id="reply" class="reply">No reflection yet.</pre><div id="agent-error" class="agent-error hidden"></div><h3>Life events</h3><div id="events" class="events"></div></div>
         </aside>
       </div>
       <footer><span>Local observation · refreshes every 2 seconds · local time unless marked UTC</span><span>Check tool outcomes to verify business success.</span></footer>

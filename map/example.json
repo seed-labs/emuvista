@@ -1,0 +1,58 @@
+{
+  "name": "示例街区",
+  "roads": [
+    {"id": "street", "name": "示例路", "start": [-20, 0, 0], "end": [20, 0, 0], "width": 6}
+  ],
+  "player": {"name": "玩家", "location_id": "street", "position": [0, 0, 0]},
+  "buildings": [{
+    "id": "osm_way_529027115",
+    "name": "求是生活超市",
+    "owner": "求是生活超市店主",
+    "transform": {"base_center": [0, 8, 0]},
+    "footprint": [[-3, -3], [3, -3], [3, 3], [-3, 3]],
+    "entrance": [0, 4, 0],
+    "rooms": [{
+      "id": "sales_floor",
+      "name": "营业厅",
+      "items": [{
+        "id": "checkout",
+        "name": "收银台",
+        "catalog": {
+          "water": {"name": "瓶装水", "price_minor": 100, "stock": 50, "type": "food", "satiety_hours": 0.25},
+          "milk": {"name": "鲜牛奶", "price_minor": 250, "stock": 20, "type": "food", "satiety_hours": 1},
+          "bread": {"name": "全麦面包", "price_minor": 300, "stock": 20, "type": "food", "satiety_hours": 2}
+        }
+      }]
+    }]
+  }, {
+    "id": "rest_house",
+    "name": "休息室",
+    "transform": {"base_center": [0, -8, 0]},
+    "entrance": [0, -4, 0],
+    "rooms": [{
+      "id": "main",
+      "name": "公共寝室",
+      "items": [{"id": "bed_1", "type": "bed", "name": "1号床"}]
+    }]
+  }, {
+    "id": "osm_way_288873567",
+    "name": "第五教学大楼",
+    "transform": {"base_center": [14, 8, 0]},
+    "footprint": [[-3, -3], [3, -3], [3, 3], [-3, 3]],
+    "entrance": [14, 4, 0],
+    "rooms": [{
+      "id": "101",
+      "name": "计算机网络教室",
+      "items": [
+        {"id": "osm_way_288873567.101.podium", "name": "讲台", "pickable": false, "seats": 0, "owner": "Alice", "type": "podium"},
+        {"id": "osm_way_288873567.101.blackboard", "name": "黑板", "description": "授课人用 write 黑板 内容 更新板书。用 status 查看板书。", "pickable": false, "seats": 0, "owner": "public", "type": "blackboard"},
+        {"id": "osm_way_288873567.101.seat_1", "name": "座位01", "pickable": false, "seats": 1, "owner": "public", "type": "chair"},
+        {"id": "osm_way_288873567.101.seat_2", "name": "座位02", "pickable": false, "seats": 1, "owner": "public", "type": "chair"},
+        {"id": "osm_way_288873567.101.seat_3", "name": "座位03", "pickable": false, "seats": 1, "owner": "public", "type": "chair"},
+        {"id": "osm_way_288873567.101.seat_4", "name": "座位04", "pickable": false, "seats": 1, "owner": "public", "type": "chair"},
+        {"id": "osm_way_288873567.101.seat_5", "name": "座位05", "pickable": false, "seats": 1, "owner": "public", "type": "chair"},
+        {"id": "osm_way_288873567.101.seat_6", "name": "座位06", "pickable": false, "seats": 1, "owner": "public", "type": "chair"}
+      ]
+    }]
+  }]
+}

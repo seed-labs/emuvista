@@ -1,7 +1,7 @@
 """Static 2D visibility graph for walking between buildings and through shop doors."""
 
 from heapq import heappop, heappush
-from itertools import combinations
+from itertools import combinations, pairwise
 from math import dist, inf
 
 if __package__:
@@ -76,6 +76,62 @@ class Navigation:
     def free(self, point: Point) -> bool:
         x, y = point
         return not any(left < x < right and bottom < y < top for left, bottom, right, top in self.boxes)
+
+    def surface_points(self, surface, origin: Vector3):
+        """Offer nearby outdoor goals inside the polygon, including narrow or split areas."""
+        if surface.contains(origin[:2]) and self.free(origin[:2]):
+            yield (*origin[:2], 0)
+
+        def goal(point):
+            # Keep movement receipts readable without rounding out of a narrow strip.
+            rounded = tuple(round(v, 3) for v in point)
+            if surface.contains(rounded) and self.free(rounded):
+                return (*rounded, 0)
+            if rounded != point and surface.contains(point) and self.free(point):
+                return (*point, 0)
+            return None
+
+        # The closest edge may lie in a building box or on the edge of a hole.
+        # Try a short step inside first, without scanning a large park or forest.
+        x, y, _ = surface.nearest_point(origin)
+        distance = dist(origin[:2], (x, y))
+        if distance:
+            # Continue across the boundary before trying offsets along it.
+            inside = (x + (x - origin[0]) / distance, y + (y - origin[1]) / distance)
+            if candidate := goal(inside):
+                yield candidate
+        offsets = (-1, 0, 1)
+        nearby = [(x + dx, y + dy) for dx in offsets for dy in offsets if dx or dy]
+        for point in sorted(nearby, key=lambda p: dist(origin[:2], p)):
+            if candidate := goal(point):
+                yield candidate
+
+        # Horizontal slices change at polygon vertices and building edges. Split
+        # each slice on both so a blocked centre doesn't hide the free portions.
+        rings = [surface.footprint, *surface.holes]
+        xs, ys = zip(*surface.footprint)
+        left, right, bottom, top = min(xs), max(xs), min(ys), max(ys)
+        boxes = [(l, b, r, t) for l, b, r, t in self.boxes
+                 if l < right and left < r and b < top and bottom < t]
+        levels = {v for ring in rings for _, v in ring}
+        levels.update(v for _, b, _, t in boxes for v in (b, t) if bottom < v < top)
+        heights = sorted(levels)
+        rows = [(a + b) / 2 for a, b in pairwise(heights)]
+        for row in sorted(rows, key=lambda v: abs(v - origin[1])):
+            cuts = set()
+            for ring in rings:
+                a, b = ring[-1]
+                for c, d in ring:
+                    if (b > row) != (d > row):
+                        cuts.add(a + (row - b) * (c - a) / (d - b))
+                    a, b = c, d
+            for l, b, r, t in boxes:
+                if b < row < t:
+                    cuts.update((l, r))
+            midpoints = [((l + r) / 2, row) for l, r in pairwise(sorted(cuts))]
+            for point in sorted(midpoints, key=lambda p: abs(p[0] - origin[0])):
+                if candidate := goal(point):
+                    yield candidate
 
     def visible(self, a: Point, b: Point) -> bool:
         """Test segment vs open rectangles. Touching the expanded edges is safe."""

@@ -14,6 +14,12 @@ SURFACE_LABELS = {
 }
 
 
+SPORT_LABELS = {
+    "basketball": "篮球场", "soccer": "足球场", "tennis": "网球场", "volleyball": "排球场",
+    "badminton": "羽毛球场", "baseball": "棒球场", "table_tennis": "乒乓球场",
+}
+
+
 def _ring_area(ring):
     return abs(sum(ring[i-1][0] * y - ring[i-1][1] * x for i, (x, y) in enumerate(ring))) / 2
 
@@ -60,11 +66,12 @@ class Surface:
     material: str | None = None
     asset_path: str | None = None
     description: str | None = None
+    sport: str | None = None
 
     def __post_init__(self):
         if any(not isinstance(v, str) or not v.strip() for v in (self.id, self.type)):
             raise ValueError("地表需要非空的 id 和 type。")
-        for value in (self.name, self.material, self.asset_path, self.description):
+        for value in (self.name, self.material, self.asset_path, self.description, self.sport):
             if value is not None and not isinstance(value, str):
                 raise ValueError("地表名称、材质、资产路径和描述应为字符串。")
         self.footprint = _ring(self.footprint)
@@ -85,8 +92,18 @@ class Surface:
         return SURFACE_LABELS.get(self.type, self.type)
 
     @property
+    def sport_labels(self) -> list[str]:
+        if self.type != "pitch":
+            return []
+        if self.sport:
+            return [SPORT_LABELS[key] for key in self.sport.split(";") if key in SPORT_LABELS]
+        # Earlier exports included the sport only in the name or description.
+        text = (self.name or "") + (self.description or "")
+        return [label for label in SPORT_LABELS.values() if label.removesuffix("场") in text]
+
+    @property
     def label(self) -> str:
-        return self.name or self.type_label
+        return self.name or next(iter(self.sport_labels), self.type_label)
 
     def nearest_point(self, position: Vector3) -> Vector3:
         """Project onto the ground polygon, including the shores of any cutouts."""

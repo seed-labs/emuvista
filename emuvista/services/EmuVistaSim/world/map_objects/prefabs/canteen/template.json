@@ -1,0 +1,71 @@
+{
+  "name": "食堂",
+  "width": 18,
+  "depth": 12,
+  "tables": 8,
+  "seats": 6,
+  "rooms": [
+    {
+      "id": "serving",
+      "name": "取餐区",
+      "description": "两个窗口共用一台收银机。用 buy 餐品名 付款取餐，餐品放入背包。可到就餐区入座，用 eat 餐品名 进食。",
+      "items": [
+        {
+          "id": "counter_1",
+          "name": "一号窗口"
+        },
+        {
+          "id": "counter_2",
+          "name": "二号窗口"
+        },
+        {
+          "id": "trays",
+          "name": "托盘架"
+        },
+        {
+          "id": "checkout",
+          "type": "checkout",
+          "name": "收银台",
+          "description": "列出的价格为每份餐品的价格。"
+        }
+      ]
+    },
+    {
+      "id": "dining",
+      "name": "就餐区",
+      "description": "长桌分排摆放，出口旁设有餐具回收台。买饭请到取餐区，用 eat 餐品名 食用背包里的餐品。",
+      "items": [
+        {
+          "id": "return",
+          "name": "餐具回收台"
+        }
+      ]
+    }
+  ],
+  "products": {
+    "porridge": {
+      "name": "小米粥",
+      "price": 1,
+      "stock": 40,
+      "satiety_hours": 1.5
+    },
+    "egg": {
+      "name": "茶叶蛋",
+      "price": 1,
+      "stock": 50,
+      "satiety_hours": 1
+    },
+    "noodles": {
+      "name": "番茄鸡蛋面",
+      "price": 3,
+      "stock": 30,
+      "satiety_hours": 3
+    },
+    "rice": {
+      "name": "香菇青菜盖饭",
+      "price": 4,
+      "stock": 30,
+      "satiety_hours": 4
+    }
+  }
+}

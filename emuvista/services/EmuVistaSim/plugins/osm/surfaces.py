@@ -3,7 +3,9 @@
 from math import hypot
 
 from emuvista.services.EmuVistaSim.world.map_objects import Surface
-from emuvista.services.EmuVistaSim.world.map_objects.places.surface import contains_point
+from emuvista.services.EmuVistaSim.world.map_objects.places.surface import (
+    contains_point,
+)
 
 from .geometry import center, outlines
 
@@ -54,6 +56,7 @@ def polygons_for(candidates, area, prefix):
                 id=key if not index else f"{key}_{index}", type=kind,
                 name=tags.get("name:zh") or tags.get("name"),
                 material=tags.get("surface") if prefix == "surface" else None,
+                sport=tags.get("sport") if kind == "pitch" else None,
                 description=tags.get("description:zh") or tags.get("description"),
                 footprint=ring, holes=[h for h in holes if contains_point(ring, h[0])],
             )

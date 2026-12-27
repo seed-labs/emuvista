@@ -80,7 +80,7 @@ class Classroom:
         room = Room(id=str(number), name=f"{number}教室", description=self.INSTRUCTIONS, items=[
             Podium(id=f"{prefix}.podium", name="讲台"),
             Item(id=f"{prefix}.blackboard", name="黑板", type="blackboard",
-                 description="授课人用 write 黑板 内容 更新板书。用 look 查看板书。"),
+                 description="授课人用 write 黑板 内容 更新板书。用 status 查看板书。"),
         ])
         self._configure(room, name=name, description=description, equipment=equipment,
                         seats=self.template["seats"] if seats is None else seats,
