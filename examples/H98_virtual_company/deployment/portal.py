@@ -41,7 +41,7 @@ server {{
                         for label, url in links.items())
         sections.append(f'<section><h2>{escape(heading)}</h2><div class="grid">{items}</div></section>')
     # Serve the shared visual theme from the office network, independent of the DMZ.
-    css = Path(__file__).parents[1] / 'H01_mini_internet_with_company/public/site.css'
+    css = Path(__file__).parents[2] / 'H01_mini_internet_with_company/public/site.css'
     portal.setFile('/srv/employee-portal/site.css', css.read_text())
     portal.setFile('/srv/employee-portal/index.html', f"""<!doctype html>
 <html lang="zh-CN">

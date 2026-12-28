@@ -9,7 +9,7 @@ import shutil
 from bundles.BankBundle.BankBundle import DEFAULT_IMAGES
 
 
-def install_bank(output, project, generation):
+def install_bank(output, project):
     services = project['services']
     project['networks']['partner_core'] = {
         'internal': True,
@@ -28,7 +28,7 @@ def install_bank(output, project, generation):
     folder = output / 'company-bank'
     folder.mkdir(exist_ok=True)
     shutil.copyfile(
-        Path(__file__).resolve().parents[2] / 'bundles/BankBundle/initialize.py', folder / 'initialize.py'
+        Path(__file__).resolve().parents[3] / 'bundles/BankBundle/initialize.py', folder / 'initialize.py'
     )
     (folder / 'init.sql').write_text('CREATE DATABASE fineract_default;\n')
     customers = []
@@ -72,7 +72,6 @@ def install_bank(output, project, generation):
     (folder / 'config.json').write_text(json.dumps(cfg))
     (folder / 'config.json').chmod(0o600)
     # Fineract and PostgreSQL retain their own network namespaces on API restarts.
-    common = dict(labels={'org.emuvista.h98.generation': generation})
     state = base / 'index'
     state.mkdir(exist_ok=True)
     mount = f'{state}:/bank-state:ro'
@@ -88,7 +87,6 @@ def install_bank(output, project, generation):
         return dict(test=['CMD-SHELL', command], interval='6s', timeout='5s', retries=120)
 
     services['company-bank-db'] = dict(
-        common,
         image=DEFAULT_IMAGES['database'],
         networks={'partner_core': {'ipv4_address': '172.30.26.4'}},
         restart='unless-stopped',
@@ -100,7 +98,6 @@ def install_bank(output, project, generation):
         healthcheck=health('pg_isready -h 127.0.0.1 -U fineract -d fineract_tenants'),
     )
     services['company-bank-core'] = dict(
-        common,
         image=DEFAULT_IMAGES['core'],
         restart='unless-stopped',
         networks={'partner_core': {'ipv4_address': '172.30.26.3'}},
@@ -121,7 +118,6 @@ def install_bank(output, project, generation):
         healthcheck=health('wget -q --spider http://127.0.0.1:8080/fineract-provider/actuator/health'),
     )
     services['company-bank-initialize'] = dict(
-        common,
         image=DEFAULT_IMAGES['runtime'],
         networks=['partner_core'],
         depends_on={'company-bank-core': {'condition': 'service_healthy'}},

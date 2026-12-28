@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from bundles.IdentityBundle.gateway import apache_configuration
-from examples.H98_virtual_company.portal import PORTAL_IP
+from examples.H98_virtual_company.deployment.portal import PORTAL_IP
 
 
 def providers(folder, issuer, client_id, client):

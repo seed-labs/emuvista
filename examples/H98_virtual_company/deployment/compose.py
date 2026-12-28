@@ -11,7 +11,7 @@ from uuid import uuid4
 import yaml
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def _local_images():
@@ -110,7 +110,7 @@ def prepare_compose(output):
     manifest = output / 'docker-compose.yml'
     project = yaml.safe_load(manifest.read_text())
     services = project['services']
-    from examples.H98_virtual_company.staff_access import install_staff_access, native_logins
+    from examples.H98_virtual_company.deployment.staff_access import install_staff_access, native_logins
     install_staff_access(output, services)
     native_logins(output, services)
     # SEED's aliases are single FROM instructions. Use those bases directly so
@@ -123,11 +123,7 @@ def prepare_compose(output):
     services['company-payment-app'].pop('volumes', None)
     local = dict(_local_images())
     _install_public_gateway(output, project)
-    # Recompiling replaces bind-mounted files and may allocate new databases.
-    # Recreate their consumers too, even if their own compose fields are unchanged.
-    generation = uuid4().hex
     for name, service in services.items():
-        service.setdefault('labels', {})['org.emuvista.h98.generation'] = generation
         if 'build' not in service:
             continue
         context = output / service['build']
@@ -167,8 +163,8 @@ def prepare_compose(output):
             recipe = _cached_downloads(context, recipe)
         dockerfile.write_text(recipe)
 
-    from examples.H98_virtual_company.banking import install_bank
-    install_bank(output, project, generation)
+    from examples.H98_virtual_company.deployment.banking import install_bank
+    install_bank(output, project)
 
     # No model port is published. The internal network survives API restarts.
     project['networks']['inference'] = {'internal':True,'ipam':{'config':[{'subnet':'172.30.26.8/29'}]}}
@@ -180,7 +176,6 @@ def prepare_compose(output):
     services['company-local-model'] = {
         'build': './company-local-model', 'networks': {'inference':{'ipv4_address':'172.30.26.11'}},
         'restart': 'unless-stopped',
-        'labels': {'org.emuvista.h98.generation': generation},
     }
 
     # Only the external visitor LAN needs a Docker bridge for published ports.
@@ -192,8 +187,16 @@ def prepare_compose(output):
         services[name]['ports'] = ['127.0.0.1:' + port for port in services[name]['ports']]
     services['traffic_observer.system.seed']['environment']['TRAFFIC_CONTROL_ADDR'] = '172.30.0.1:19090'
     services['internetmap_geo.map.seed']['extra_hosts'] = ['host.docker.internal:172.30.0.1']
-    project['name'] = 'h98'
-    manifest.write_text(yaml.safe_dump(project, sort_keys=False, width=120))
     for name in aliases:
         (dummies / name).unlink()
     dummies.rmdir()
+    return project
+
+
+def write_compose(output, project, name):
+    """Recreate all consumers of replaced bind mounts when recompiling a scenario."""
+    generation = uuid4().hex
+    project['name'] = name
+    for service in project['services'].values():
+        service.setdefault('labels', {})[f'org.emuvista.{name}.generation'] = generation
+    (output / 'docker-compose.yml').write_text(yaml.safe_dump(project, sort_keys=False, width=120))

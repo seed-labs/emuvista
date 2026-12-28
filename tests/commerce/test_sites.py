@@ -43,7 +43,7 @@ class Links(HTMLParser):
 
 class SiteTests(unittest.TestCase):
     def test_three_public_ports_share_the_external_visitor_route(self):
-        from examples.H98_virtual_company.compose import _install_public_gateway
+        from examples.H98_virtual_company.deployment.compose import _install_public_gateway
 
         hosts = [
             ('brdnode_163_router0', 'net_163_net0', '10.163.0.254'),

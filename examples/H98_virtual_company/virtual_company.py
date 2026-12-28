@@ -13,7 +13,8 @@ import secrets
 from zipfile import ZipFile
 from tempfile import NamedTemporaryFile
 
-ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 
 from seedemu.compiler import Docker, Platform
@@ -34,8 +35,20 @@ from bundles.OpenPlatformBundle import OpenPlatformBundle
 from bundles.ProjectBundle import ProjectBundle
 from bundles.WorkChatBundle import WorkChatBundle
 from services.CloudDriveService import CloudDriveService
-from examples.H98_virtual_company.compose import prepare_compose
-from examples.H98_virtual_company.portal import AUDIT_COLLECTOR_IP, PORTAL_IP, install_portal
+from examples.H98_virtual_company.deployment.compose import prepare_compose, write_compose
+from examples.H98_virtual_company.deployment.portal import AUDIT_COLLECTOR_IP, PORTAL_IP, install_portal
+
+
+COMMERCE_IP = address('applications', 120)
+DEVELOPER_IP = address('applications', 19)
+# Application bundle, host offset, application and database counts, campus networks.
+APPLICATIONS = {
+    'chat': (WorkChatBundle, 110, 2, 4, PRIMARY),
+    'erp': (ERPBundle, 60, 6, 2, PRIMARY),
+    'projects': (ProjectBundle, 80, 4, 1, SECONDARY),
+    'knowledge': (KnowledgeBundle, 90, 2, 1, SECONDARY),
+    'helpdesk': (HelpdeskBundle, 100, 3, 1, PRIMARY),
+}
 
 
 def configure_wallet_accounts(wallets, state):
@@ -123,20 +136,20 @@ def write_logins(path, logins):
         os.link(staging.name, path)
 
 
-def createworld(state=None, logins=None):
+def createworld(state=None, logins=None, *, application_rules=()):
+    """Build the company before render, leaving room for experiment-specific layers."""
     state = Path(state).resolve() if state else None
     logins = initial_logins(state) if logins is None else logins
-    developer_ip = address('applications', 19)
-    commerce_ip = address('applications', 120)
-    emu = build_emulator(wallet=commerce_ip, multisite=True, application_rules=[
-        f'-s {commerce_ip} -d {AUDIT_COLLECTOR_IP} -p udp --dport 1515',
+    emu = build_emulator(wallet=COMMERCE_IP, multisite=True, application_rules=[
+        *application_rules,
+        f'-s {COMMERCE_IP} -d {AUDIT_COLLECTOR_IP} -p udp --dport 1515',
         f'-s {PORTAL_IP} -d {AUDIT_COLLECTOR_IP} -p udp --dport 1514',
-        *(f'-s {source} -d {developer_ip} -p tcp -m multiport --dports 9443,8243'
+        *(f'-s {source} -d {DEVELOPER_IP} -p tcp -m multiport --dports 9443,8243'
           for source in (subnet('office'), subnet('branch'), VPN_NETWORK)),
         # DC A provisions the collaboration apps. DC B uses central SSO and LDAP.
         *(f'-s {address("applications", offset)} -d {subnet("collaboration")} '
           '-p tcp -m multiport --dports 80,443,8080' for offset in (70, 71, 72, 122)),
-        *(f'-s {commerce_ip} -d {address("collaboration", offset)} -p tcp --dport 80'
+        *(f'-s {COMMERCE_IP} -d {address("collaboration", offset)} -p tcp --dport 80'
           for offset in (80, 90)),
         f'-s {subnet("collaboration")} -d {address("applications", 70)} -p tcp --dport 80',
         f'-s {subnet("collaboration")} -d {address("data", 71)} -p tcp --dport 389',
@@ -172,16 +185,8 @@ def createworld(state=None, logins=None):
         emu.addBinding(Binding(f'^{vnode}$', filter=Filter(asn=COMPANY_ASN, nodeName=f'^{host}$')))
     host_zone(emu, COMPANY_DOMAIN).addRecord(f'cloud A 10.{COMPANY_ASN}.20.16')
 
-    applications = {
-        'chat': (WorkChatBundle, 110, 2, 4),
-        'erp': (ERPBundle, 60, 6, 2),
-        'projects': (ProjectBundle, 80, 4, 1),
-        'knowledge': (KnowledgeBundle, 90, 2, 1),
-        'helpdesk': (HelpdeskBundle, 100, 3, 1),
-    }
-    placement = {name: SECONDARY if name in ('projects', 'knowledge') else PRIMARY for name in applications}
     bundles = {}
-    for name, (bundle_class, offset, app_count, data_count) in applications.items():
+    for name, (bundle_class, offset, _, _, networks) in APPLICATIONS.items():
         bundle = bundle_class(emu, name='company-' + name, resolver=DNS_RESOLVER)
         label = 'wiki' if name == 'knowledge' else name
         bundle.setHostname(label + '.' + COMPANY_DOMAIN)
@@ -191,12 +196,12 @@ def createworld(state=None, logins=None):
         bundle.setInitialConfiguration(settings).connectIdentity(identity)
         if state:
             bundle.setSavePath(state / name)
-        host_zone(emu, COMPANY_DOMAIN).addRecord(f'{label} A {address(placement[name][0], offset)}')
+        host_zone(emu, COMPANY_DOMAIN).addRecord(f'{label} A {address(networks[0], offset)}')
         bundles[name] = bundle
     bundles['erp'].connectChat(bundles['chat'])
     host_zone(emu, COMPANY_DOMAIN).addRecord(f'sso A 10.{COMPANY_ASN}.20.70')
     host_zone(emu, COMPANY_DOMAIN).addRecord(f'audit A {address("management", 20)}')
-    host_zone(emu, COMPANY_DOMAIN).addRecord(f'developers A {developer_ip}')
+    host_zone(emu, COMPANY_DOMAIN).addRecord(f'developers A {DEVELOPER_IP}')
     platform = OpenPlatformBundle(emu, f'developers.{COMPANY_DOMAIN}',
                                   state=state / 'open-platform' if state else None)
     settings = json.loads(Path(__file__).with_name('commerce.json').read_text())
@@ -209,7 +214,7 @@ def createworld(state=None, logins=None):
                                    ('员工门户', 'applications', 17), ('知识库', 'collaboration', 90),
                                    ('项目管理', 'collaboration', 80), ('服务台', 'applications', 100)]
     }
-    settings['services']['商家目录'] = {'host': developer_ip, 'port': 8243, 'owner': 'emp0001'}
+    settings['services']['商家目录'] = {'host': DEVELOPER_IP, 'port': 8243, 'owner': 'emp0001'}
     settings['recruiters'] = [p['id'].lower() for p in configuration['employees'] if 'HR Manager' in p['roles']]
     settings['workspace'] = {
         'tasks': configuration['business']['tasks'],
@@ -279,45 +284,64 @@ def createworld(state=None, logins=None):
     }, gateway=address('applications', 121))
     audit = AuditBundle(emu, hostname='audit.' + COMPANY_DOMAIN, state=state / 'audit' if state else None,
                         admin_password=logins['administrators']['audit'])
-    emu.render()
-    payment.addInternalNetwork(str(COMPANY_ASN), 'data', [address('data', i) for i in range(130, 144)],
-                               default_route=address('data', 254))
-    commerce.addInternalNetwork(str(COMPANY_ASN), 'applications', [commerce_ip, address('applications', 121), address('applications', 122)])
-    platform.addInternalNetwork(str(COMPANY_ASN), 'applications', [developer_ip])
-    audit.addInternalNetwork(str(COMPANY_ASN), 'management',
-                             [f'10.{COMPANY_ASN}.40.{index}' for index in (20, 21, 22)])
-    for name, (_, offset, app_count, data_count) in applications.items():
-        for lan, count in zip(placement[name], (app_count, data_count)):
-            bundles[name].addInternalNetwork(str(COMPANY_ASN), lan,
-                                             [address(lan, offset + n) for n in range(count)])
-    identity.addInternalNetwork(str(COMPANY_ASN), 'applications',
-                                [f'10.{COMPANY_ASN}.20.{index}' for index in range(70, 73)])
-    identity.addInternalNetwork(str(COMPANY_ASN), 'data', [f'10.{COMPANY_ASN}.30.70', f'10.{COMPANY_ASN}.30.71'])
-    # Install the directory last, after applications have registered their clients.
-    return emu, [*bundles.values(), payment, commerce, identity, audit, platform]
+    # All application clients must be registered before the directory is installed.
+    bundles.update(payment=payment, commerce=commerce, identity=identity, audit=audit, platform=platform)
+    return emu, bundles
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=Path('output'))
-    parser.add_argument('--platform', choices=['amd', 'arm'], default='amd')
-    parser.add_argument('--state', type=Path)
-    args = parser.parse_args()
-    if args.state and (args.state.resolve() == args.output.resolve()
-                       or args.output.resolve() in args.state.resolve().parents):
-        parser.error('state must be outside output')
-    logins = initial_logins(args.state)
-    emu, bundles = createworld(args.state, logins)
-    platform = Platform.AMD64 if args.platform == 'amd' else Platform.ARM64
+def createcompiler(emu, bundles, platform=Platform.AMD64):
+    """Attach company containers to the rendered campus networks."""
+    asn = str(COMPANY_ASN)
+    bundles['payment'].addInternalNetwork(asn, 'data', [address('data', i) for i in range(130, 144)],
+                                          default_route=address('data', 254))
+    bundles['commerce'].addInternalNetwork(asn, 'applications',
+                                           [COMMERCE_IP, address('applications', 121), address('applications', 122)])
+    bundles['platform'].addInternalNetwork(asn, 'applications', [DEVELOPER_IP])
+    bundles['audit'].addInternalNetwork(asn, 'management', [address('management', i) for i in (20, 21, 22)])
+    for name, (_, offset, app_count, data_count, networks) in APPLICATIONS.items():
+        for lan, count in zip(networks, (app_count, data_count)):
+            bundles[name].addInternalNetwork(asn, lan, [address(lan, offset + n) for n in range(count)])
+    for lan, count in (('applications', 3), ('data', 2)):
+        bundles['identity'].addInternalNetwork(asn, lan, [address(lan, 70 + n) for n in range(count)])
+
     compiler = Docker(platform=platform)
     internet_map = InternetMap(emu)
     internet_map.setPorts([8080, 8084])
     compiler.addContainerBundle(internet_map)
-    for bundle in bundles:
+    for bundle in bundles.values():
         compiler.addContainerBundle(bundle)
-    emu.compile(compiler, str(args.output.resolve()), override=True)
-    prepare_compose(args.output.resolve())
-    write_logins(args.output.resolve() / 'initial-logins.json', logins)
+    return compiler
+
+
+def parse_args(description):
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument('--output', type=Path, default=Path('output'))
+    parser.add_argument('--platform', choices=['amd', 'arm'], default='amd')
+    parser.add_argument('--state', type=Path)
+    args = parser.parse_args()
+    args.output = args.output.resolve()
+    if args.state:
+        args.state = args.state.resolve()
+        if args.state.is_relative_to(args.output):
+            parser.error('state must be outside output')
+    return args
+
+
+def compile_company(emu, bundles, args, logins):
+    """Compile once and return the Compose project for the selected scenario."""
+    emu.render()
+    platform = Platform.AMD64 if args.platform == 'amd' else Platform.ARM64
+    emu.compile(createcompiler(emu, bundles, platform), str(args.output), override=True)
+    write_logins(args.output / 'initial-logins.json', logins)
+    return prepare_compose(args.output)
+
+
+def main():
+    args = parse_args(__doc__)
+    logins = initial_logins(args.state)
+    emu, bundles = createworld(args.state, logins)
+    project = compile_company(emu, bundles, args, logins)
+    write_compose(args.output, project, 'h98')
 
 
 if __name__ == '__main__':

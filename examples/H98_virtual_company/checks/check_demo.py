@@ -9,6 +9,7 @@ from uuid import uuid4
 from time import monotonic, sleep
 
 HERE = Path(__file__).resolve().parent
+SCENARIO = HERE.parent
 VISITOR = 'hnode_163_visitor'
 REMOTE = 'hnode_163_remote_employee'
 OFFICE = 'hnode_164_office_employee'
@@ -197,7 +198,7 @@ def check_network(demo):
     assert '/visitor/assets/visitor.js' in demo.ready(VISITOR, jobs)
     board = json.loads(demo.ready(VISITOR, website + 'visitor/jobs'))
     vacancies = [row['job_title'] for row in board['openings']]
-    for title in json.loads((HERE / 'company.json').read_text())['business']['openings']:
+    for title in json.loads((SCENARIO / 'company.json').read_text())['business']['openings']:
         assert title in vacancies, f'Missing public job listing: {title}'
     recruitment = demo.curl(VISITOR, jobs, '-o', '/dev/null', '-w', '%{url_effective}')
     assert demo.require(recruitment, 'Could not follow the recruitment redirect') == jobs + '/'
@@ -281,7 +282,8 @@ def check_audit(demo):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=Path('output'))
+    parser.add_argument('--output', type=Path, default=SCENARIO / 'output',
+                        help='Compiled project directory. Defaults to %(default)s')
     parser.add_argument('--project', help='Compose project name, if explicitly set at startup')
     parser.add_argument('--failover', action='store_true',
                         help='Temporarily disable the simulated inter-DC link and verify OSPF recovery')

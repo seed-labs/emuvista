@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from bundles.IdentityBundle.gateway import apache_configuration
-from examples.H98_virtual_company.staff_access import site
+from examples.H98_virtual_company.deployment.staff_access import site
 
 
 class StaffAccessTest(unittest.TestCase):
