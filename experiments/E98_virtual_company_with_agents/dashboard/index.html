@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mirage · 员工工作监控</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><b>ev</b><span>EmuVista<small>MIRAGE</small></span></a>
+    <nav aria-label="监控面板">
+      <a href="#overview"><svg viewBox="0 0 24 24"><path d="M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z"/></svg>运行总览</a>
+      <a href="#people"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M16 4a4 4 0 0 1 0 7m2 3q4 1 4 7"/></svg>员工动态<span id="headcount"></span></a>
+      <a href="#sessions"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4"/></svg>DSH 事件</a>
+      <a href="#queue"><svg viewBox="0 0 24 24"><path d="M8 5H4v16h16V5h-4M8 3h8v4H8zM8 12h8M8 16h5"/></svg>事项队列<span id="pending"></span></a>
+      <a href="#activity"><svg viewBox="0 0 24 24"><path d="M2 12h5l4-9 4 17 3-8h4"/></svg>业务流水</a>
+    </nav>
+    <div class="about"><strong>DeepSeek Harness</strong>EmuVista AgentService<br>只读监控 · 每 5 秒刷新</div>
+  </aside>
+  <main>
+    <header>
+      <div><div class="eyebrow">MIRAGE &nbsp; / &nbsp; OBSERVATORY</div><h1>员工工作监控</h1></div>
+      <div class="connection"><b id="status">正在读取</b><div id="asof">等待业务记录</div></div>
+    </header>
+    <div id="warning" role="alert" hidden></div>
+    <div id="content" hidden>
+      <section id="overview" aria-label="运行总览">
+        <div id="stats"></div>
+        <div class="charts">
+          <section class="panel">
+            <div class="heading"><h2>员工业务操作趋势</h2><span>近 24 小时 · 按整点分组</span></div>
+            <div class="legend"><span class="dsh">DSH 员工</span><span class="legacy">旧调度记录</span></div>
+            <div id="plot"></div>
+            <div id="readout" class="muted"></div>
+          </section>
+          <section class="panel">
+            <div class="heading"><h2>新增事项来源</h2><label>近 <select id="hours" aria-label="事项统计时段"><option>1</option><option selected>8</option><option>24</option></select> 小时</label></div>
+            <div id="mix"></div>
+          </section>
+        </div>
+        <div class="panel" id="outcomes"></div>
+      </section>
+      <section id="workspace">
+        <div class="heading tools">
+          <h2 id="section-name">员工动态</h2>
+          <div class="filters">
+            <select id="dept" aria-label="部门"></select>
+            <select id="filter" aria-label="筛选"></select>
+            <input type="search" id="search" placeholder="姓名、工号或事项" aria-label="查找记录">
+          </div>
+        </div>
+        <div class="split">
+          <section class="panel list">
+            <div class="scroll"><table><thead id="thead"></thead><tbody id="rows"></tbody></table></div>
+            <div class="pager"><span id="count"></span><div><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div></div>
+          </section>
+          <aside class="panel inspector">
+            <div class="eyebrow" id="detail-label"></div>
+            <div id="detail"></div>
+          </aside>
+        </div>
+      </section>
+      <footer>北京时间 · DSH 事件取每名员工最近一次运行的末尾 50 条，业务流水来自工作台数据库。</footer>
+    </div>
+  </main>
+</body>
+</html>
