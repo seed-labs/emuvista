@@ -11,15 +11,23 @@ wallet functions and internal systems covered by the simulation.
 Employees reach the internal portal from the office LAN or after connecting
 to the demo VPN.
 
-The [legacy business snapshot](initial_data/README.md) includes linked orders,
-tickets and collaboration records for offline use. H98 does not import it
-at startup.
+The standard build includes the [historical business records](initial_data/README.md).
+The compiler verifies and indexes the orders. On startup, the application
+initializers load the related records into the employee systems.
+
+H98 is the standalone company. You operate its applications manually.
+The public assistants run locally and require no external model settings.
+For autonomous employees, scripted visitors and the workforce monitor,
+use [E98](../../experiments/E98_virtual_company_with_agents/).
 
 ## Start
 
-H98 generates the complete network. Stop any running H00 or H01 example
-before starting it. From this directory, with the project's Python environment active and Docker
-Compose installed on Linux, run:
+H98 generates the complete network. H00, H01 and E98 share network resources
+with H98. Before switching or recompiling, run `docker compose down` in the
+previous deployment's `output/` directory. A new compile starts with fresh
+data unless you reuse a [persistent state directory](#build-cache-and-persistent-data).
+
+From this directory, use the project's Python environment and Docker Compose on Linux.
 
 ```sh
 python3 virtual_company.py
@@ -38,12 +46,38 @@ In `output/`, use `docker compose ps -a` to check progress. The
 `company-commerce-initialize` and `company-bank-initialize` to finish, and
 for `company-local-model` to become healthy before testing all workflows.
 
+### Find the historical records
+
+From the office LAN or VPN, sign in as `EMP0001` or `EMP0003` and open
+**员工门户 → 历史订单查询** (`http://ops.alipay.com/office#history`).
+Search for ticket `GD-2609-001` to see the ¥17.69 order `DD2609120154` at 望江食集.
+The same ticket number appears in Helpdesk, Work Chat and Projects.
+Knowledge page `KB-001` records the outcome.
+
+| Application | Records available after initialization |
+| --- | --- |
+| Staff workspace | 34,629 historical orders, searchable by order, ticket, merchant or customer alias |
+| ERP / HR | 8 departments, 40 employee profiles, 100 merchants and 150 expense claims |
+| Helpdesk and Work Chat | 300 tickets and 5,000 channel messages |
+| Projects and Knowledge | 3 projects, 150 tasks and 80 case notes |
+| Cloud drive | 10 original reconciliation files in the shared folder **澄栈业务对账** |
+
+Historical orders are available for lookup. Wallet balances use the payment
+backend's opening balances. Historical expense claims retain the recorded approval
+status and generate no new accounting entries. Restarting with the same application
+data preserves these records and subsequent edits.
+
 ### Browser access
 
-Keep Compose running. In a second terminal, from `examples/H98_virtual_company`, run
+Open the [website](http://127.0.0.1:8094/) and [wallet](http://127.0.0.1:8095/)
+directly in a host browser. The gateway also publishes VPN on UDP 1194.
+From a separate machine on the test network, replace `127.0.0.1` with the
+server's test IP. The [network map](http://127.0.0.1:8080/) is local to the host.
+
+To browse using simulated domains or reach internal applications, start a
+workstation proxy in another terminal from `examples/H98_virtual_company/`.
 
 ```sh
-cat output/demo-wallet.json
 python3 preview.py
 ```
 
@@ -98,27 +132,21 @@ Only use the simulated domains inside H98 or a dedicated browser profile using
 the H98 proxy and remote DNS. Use the loopback links below from a normal host
 browser. No public DNS, system hosts file or certificate changes are needed.
 
-After compiling, run `cat output/demo-wallet.json` from this directory. The keys
-are account names. Each entry has a separate random H98 password, verified by
-the original payment authentication service at every login. Never enter real
-account details. Sign out before changing accounts. Sessions last one hour.
-Compiling without `--state` generates new credentials. Use a new state directory when
-upgrading from the older domain layout.
+For a fresh company, [wallet-logins.json](wallet-logins.json) lists the
+personal, merchant and service provider credentials. For an existing deployment,
+use `output/demo-wallet.json` from that build. Sign out before changing accounts.
+Sessions last one hour.
 
 | Browser on the host | Simulated address | Demo accounts |
 | --- | --- | --- |
 | [Group](http://127.0.0.1:8094/) and [jobs](http://127.0.0.1:8094/jobs/) | `www.alipay.com`, `www.alipay.com/jobs/` | Public |
 | [Personal services](http://127.0.0.1:8094/alipay/) | `www.alipay.com/alipay/` | Public service guide |
-| Wallet (simulation only) | `wallet.alipay.com` | `lin`, `yu` |
+| [Wallet](http://127.0.0.1:8095/) | `wallet.alipay.com` | `lin`, `yu` |
 | [Merchants](http://127.0.0.1:8094/merchant/) | `www.alipay.com/merchant/` | `tea`, `books` under 登录商家平台 |
 | [Service provider](http://127.0.0.1:8094/partner/) | `www.alipay.com/partner/` | `provider` under 登录服务商 |
 | [Open platform](http://127.0.0.1:8094/open/) | `www.alipay.com/open/` | Public, plus signed merchants and delegated providers |
 | [Help](http://127.0.0.1:8094/help/) | `www.alipay.com/help/` | Public, plus all demo accounts |
 | [Model catalog](http://127.0.0.1:8094/models/) | `www.alipay.com/models/` | Public |
-
-The wallet has no link on the website or host port. Run `python3 preview.py`
-from H98 and use a dedicated profile with SOCKS5 on `127.0.0.1:10899` and
-remote DNS to visit `http://wallet.alipay.com/` inside the simulation.
 
 ## Employee applications and login
 
@@ -138,15 +166,15 @@ remote DNS to visit `http://wallet.alipay.com/` inside the simulation.
 | Open-platform operations | WSO2 developer portal `https://developers.alipay.com:9443/devportal` and publisher `https://developers.alipay.com:9443/publisher` |
 | Operations and audit | Grafana `http://audit.alipay.com:3000/` from the management LAN |
 
-Inside the simulation use the DNS resolver at `10.150.0.54`. The host can open the public
-site at [localhost:8094](http://127.0.0.1:8094/) and the
-[network map](http://localhost:8080/). Internal applications use their company
-domains for login and callbacks. Chat and WSO2 use demo HTTPS certificates.
+Inside the simulation use the DNS resolver at `10.150.0.54`. Internal applications
+use their company domains for login and callbacks. Chat and WSO2 use demo HTTPS
+certificates.
 
 Use the [HQ, VPN or branch browser profile](#browser-access) for the employee
 portal. Grafana requires the operations workstation.
 
-Open the portal to sign in with an employee ID below and `EmployeeDemo123!`.
+Sign in at the portal with an employee ID below. Look up the initial password
+under `employees` in this build's `output/initial-logins.json`.
 Each gateway keeps its own session for up to eight hours with a 30-minute
 idle timeout. The portal, operations, projects and helpdesk offer **切换账号**
 and **退出本系统**. The operations console and staff workspace share one login.
@@ -172,25 +200,24 @@ identity provider and application accounts through their native APIs every
 
 For a new employee, HR creates the Employee with a stable employee number. An
 administrator opens that Employee, fills **Company Email**, selects **Company
-Email** as the preferred contact email, saves, and clicks **Create User**. The directory creates the central login; its initial
-password is `EmployeeDemo123!`, with a password change required at first login.
+Email** as the preferred contact email, saves, and clicks **Create User**.
+The directory creates the central login. Find the temporary password under
+`onboardingPassword` in `output/initial-logins.json`. The new employee changes
+it at first login.
 
-On applications with a **Company** login, sign in with `admin` /
-`IdentityAdminDemo123!` to access their management accounts. The identity
-administration console uses the same credentials. WSO2 and Grafana use their
-own demo logins.
+For setup and recovery, look up the indicated `administrators` keys in
+`output/initial-logins.json`. The Company login and identity administration
+console share the identity administrator account.
 
-Native backend accounts remain available for setup and recovery:
-
-| Application | Account | Password |
+| Application | Account | Password source |
 | --- | --- | --- |
-| Identity administration at `http://sso.alipay.com/admin/` | `admin` | `IdentityAdminDemo123!` |
-| ERP / HR | `Administrator` | `ERPAdminDemo123!` |
+| Identity administration at `http://sso.alipay.com/admin/` | `admin` | `administrators.identity` |
+| ERP / HR | `Administrator` | `administrators.erp` |
 | Cloud drive | `admin` | `CompanyDrive123!` |
-| Work chat | `admin@company.com` | `WorkChatAdminDemo123!` |
-| Helpdesk backend | `glpi` | `HelpdeskAdminDemo123!` |
+| Work chat | `admin@company.com` | `administrators.chat` |
+| Helpdesk backend | `glpi` | `administrators.helpdesk` |
 | WSO2 API Manager | `admin` | `admin` |
-| Grafana | `admin` | `CompanyAuditDemo123!` |
+| Grafana | `admin` | `administrators.audit` |
 
 Projects and Helpdesk use their native trusted-header login behind an OIDC
 gateway. Project employee lookup uses IdentityBundle's LDAP catalog. Their browser entry points require Company login; API routes retain
@@ -203,7 +230,7 @@ is available at `/login?direct=1`.
 From the H98 directory, after the application initializers have finished:
 
 ```sh
-python3 check_demo.py
+python3 checks/check_demo.py
 ```
 
 The check exercises public recruitment and redirects, OSPF adjacencies, inter-site routes,
@@ -219,7 +246,7 @@ ends of the link between the two data centers. The test checks a request from
 DC A to the wiki in DC B via HQ, restores the link and checks the direct route.
 While routing converges, other cross-site requests may be interrupted.
 
-Run `python3 check_demo.py --commerce` on a fresh deployment to include merchant
+Run `python3 checks/check_demo.py --commerce` on a fresh deployment to include merchant
 onboarding, publication, delegated access, payment, refund, risk review,
 reconciliation, support assignment, internal mail, meetings, permission changes,
 asset return, repairs, simulated release and rollback,
@@ -233,7 +260,7 @@ coupons and developer releases. Use `--onboard` to include creation of a
 new employee and directory synchronization. Use fresh data for this
 scenario because it changes balances, applications and authorization.
 
-Run `python3 check_demo.py --all` to combine `--commerce`, `--onboard`,
+Run `python3 checks/check_demo.py --all` to combine `--commerce`, `--onboard`,
 `--enterprise` and `--models`. Link failover requires the separate
 `--failover` option. `--onboard` includes `--public`. The enterprise test posts
 procurement and sales documents, reconciles inventory and payments, and
@@ -354,5 +381,4 @@ to check application status. No real applicant data is required.
 [WSO2 Docker distribution](https://github.com/wso2/docker-apim)
 
 ERP trusts the chat certificate for notifications. The configured ERP image
-uses AMD64. Older H98 implementation notes are in the
-[company research document](../../docs/virtual-company-research.md).
+uses AMD64.

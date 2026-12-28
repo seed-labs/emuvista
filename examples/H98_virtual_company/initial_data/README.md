@@ -1,12 +1,12 @@
 # Legacy H98 initial data
 
 This directory contains a fixed history for the fictional company 杭州澄栈数智服务有限公司
-(CZ), from 2026-09-12 through 2026-12-11 in Asia/Shanghai. The H98 startup
-scripts do not load it. Keep the current demo configuration unchanged.
+(CZ), from 2026-09-12 through 2026-12-11 in Asia/Shanghai. The [standard H98
+build and startup](../README.md#start) load this snapshot automatically.
 
-这批数据可单独查看和校验。先从[工单与订单索引](collaboration/files/01%20工单与订单索引.csv)
-选一张工单，用订单号查当月流水，用工单号查相关消息、复核任务和知识库纪要。
-数据包不包含登录凭据，启动 H98 时不会自动导入。
+启动后，可从员工门户的“历史订单查询”用工单号查订单，再到工单、聊天、项目和知识库核对记录。
+原始文件可在员工网盘的“澄栈业务对账”目录查看，也可离线查阅[工单与订单索引](collaboration/files/01%20工单与订单索引.csv)。
+历史员工编号用于标记业务归属，登录仍使用现有员工账号。
 
 ## Check the snapshot
 
@@ -45,11 +45,6 @@ order of the three project names.
 | [collaboration/projects.json](collaboration/projects.json) | 3 | Project names in legacy index order |
 | [collaboration/tasks.json](collaboration/tasks.json) | 150 | `project` is a zero-based index into the project names. `ticket` links to the source ticket. |
 | [collaboration/knowledge.json](collaboration/knowledge.json) | 80 | `key` identifies a page and `ticket` links to the resolved case. |
-
-For an importer, load the departments, employees, merchants and projects first.
-Use the original employee IDs to resolve reporting lines, authors and assignees.
-Then load orders, expenses and tickets before the records that refer to them.
-Keep the CZ identifiers separate from the default demo identities.
 
 [Shared files](collaboration/files/) contain a reconciliation guide, the
 ticket index and four pairs of monthly ledgers and merchant summaries. The CSVs

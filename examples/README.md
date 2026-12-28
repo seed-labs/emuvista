@@ -20,8 +20,9 @@ company campus, public site, and VPN to the mini Internet.
 
 [H98_virtual_company](H98_virtual_company/) builds the full company on H01,
 including public services, a wallet, a partner bank and employee applications.
-Launch H98 directly for the [business workflows](H98_virtual_company/README.md#try-the-business-workflows).
-It includes the network and generates its own demo accounts.
+Run H98 to try the [business workflows](H98_virtual_company/README.md#try-the-business-workflows) manually.
+[E98](../experiments/E98_virtual_company_with_agents/) adds 18 DSH employees,
+scripted visits and the workforce monitor.
 
 [H23_shop_service](H23_shop_service/) demonstrates multi-vendor shopping with Payment balance and bank-card checkout.
 
