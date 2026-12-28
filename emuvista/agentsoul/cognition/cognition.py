@@ -86,6 +86,7 @@ class Cognition:
         self._unfinished = None
         self._lock = Lock()
         self._physical_event_ids: set[str] = set()
+        self._last_wake_id = None
         if start_time is not None:
             self._start_clock(parse_time(start_time))
 
@@ -143,6 +144,8 @@ class Cognition:
             sleeping = None if kind == "eat" else kind == "sleep"
             self._advance_state(now, sleeping=sleeping, satiety_hours=hours)
             self.character_state.physical_world = True
+            if kind == "wake":
+                self._last_wake_id = event_id
             self._physical_event_ids.add(event_id)
             return True
 

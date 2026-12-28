@@ -4,7 +4,7 @@ from pathlib import Path
 
 from ...assets import BuildingAsset, Layout, read_object
 from ...places.building import Building
-from ..items import Listing
+from ..items import CashRegister, Listing
 from .layout import compact, randomize
 
 
@@ -44,8 +44,8 @@ class Supermarket:
     @staticmethod
     def shop_store(building: Building) -> dict:
         """Shop maps each store-local code to a numeric WooCommerce product."""
-        checkout = building.get_room("sales_floor").get_item("checkout")
-        return checkout.shop_store(building.name, primary=True)
+        registers = CashRegister.in_room(building.get_room("sales_floor"))
+        return CashRegister.shop_store(building.name, registers)
 
     def add_product(self, code: str | None = None, name: str = "", *, price, stock: int | None = None,
                     type: str | None = None, display: str | None = None,

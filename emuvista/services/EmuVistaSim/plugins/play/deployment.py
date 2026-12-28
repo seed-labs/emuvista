@@ -3,10 +3,11 @@
 import os
 import sys
 from contextlib import contextmanager
-from hashlib import sha256
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+from emuvista.deployment_paths import project_name
 
 ASN = 171
 SIM = f"hnode_{ASN}_emuvistasim"
@@ -32,7 +33,7 @@ def register_resident(game, person, node):
     node.addSoftware("curl")
     node.appendStartCommand(f'until curl -fsS -X POST http://{SIM_IP}:8088/join >/dev/null; do sleep 2; done')
     public = {key: person[key] for key in ('id', 'name', 'spawn_position', 'mesh_path') if key in person}
-    game.addResidentHost(public, node)
+    game.addResidentHost({**public, "agentsoul": True}, node)
 
 
 def write_speech_key(output, speech_key):
@@ -55,11 +56,6 @@ def require_seedemu(parser, root):
         parser.error("请使用安装了 seedemu 的 Python 环境编译部署。")
 
 
-def project_name(experiment, output):
-    digest = sha256(str(output.expanduser().resolve()).encode()).hexdigest()[:12]
-    return f"{experiment.lower()}-{digest}"
-
-
 def compose_file(experiment, output):
     path = output.expanduser().resolve() / "docker-compose.yml"
     if not path.exists():
@@ -70,15 +66,6 @@ def compose_file(experiment, output):
         if stream.readline().strip() == f"name: {project_name(experiment, path.parent)}":
             return path
     raise ValueError(f"{path} 与当前 {experiment} 部署目录不匹配，请用 --output 指定独立目录。")
-
-
-def validate_map(map_path, output):
-    path = map_path.expanduser().resolve()
-    if path.is_relative_to(output.expanduser().resolve()):
-        raise ValueError("请将地图放在部署目录之外。")
-    if not path.is_file():
-        raise ValueError(f"找不到 {path}，请用 --map 指定已有地图。")
-    return path
 
 
 def prepare_deployment(directory, experiment, output=None):

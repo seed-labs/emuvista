@@ -44,6 +44,8 @@ class StateConfig:
     meal_shape: float = 2
     social_growth: float = 0.1
     initial_hunger: float = 0
+    min_sleep_fatigue: float = 1
+    natural_wake_fatigue: float = 0.05
 
     def __post_init__(self):
         for key, value in vars(self).items():
@@ -56,4 +58,6 @@ class StateConfig:
                 if not 0 <= value <= 5:
                     raise ValueError("initial_hunger 应在 0–5 之间")
             elif value < 0 or (value == 0 and key != "social_growth"):
-                raise ValueError(f"{key} 的时间参数无效")
+                raise ValueError(f"{key} 的参数无效")
+        if not self.natural_wake_fatigue < self.min_sleep_fatigue < 5:
+            raise ValueError("自然醒阈值必须低于入睡门槛，且入睡门槛须小于 5")

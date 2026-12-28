@@ -11,8 +11,11 @@ sys.path.insert(0, str(ROOT))
 
 from emuvista.services.EmuVistaSim.plugins.play import deployment
 from emuvista.services.EmuVistaSim.world.world_map import WorldMap
-from map.experiment import add_map_arguments, experiment_map
-from map.yuquan import DIRECTORY
+from map.prepare_world_map import (
+    add_map_arguments,
+    prepare_world_map,
+    validate_map_path,
+)
 
 
 def build_emulator(map_path):
@@ -28,7 +31,7 @@ def compile_experiment(map_path, output):
 
     compose = deployment.compose_file("H40", output)
     output = compose.parent
-    map_path = deployment.validate_map(map_path, output)
+    map_path = validate_map_path(map_path, output)
     world = WorldMap.load(map_path)
     emu = build_emulator(map_path)
     emu.render()
@@ -39,12 +42,12 @@ def compile_experiment(map_path, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    add_map_arguments(parser, housing=False)
+    add_map_arguments(parser)
     parser.add_argument("--output", type=Path, default=HERE / "output", help="部署目录，默认 output/")
     args = parser.parse_args()
     deployment.require_seedemu(parser, ROOT)
     try:
-        path = experiment_map(HERE, DIRECTORY, {}, args)
+        path = prepare_world_map(HERE, {}, args)
         compile_experiment(path, args.output)
     except (OSError, KeyError, ValueError, TypeError) as exc:
         parser.exit(1, f"部署生成失败：{exc}\n")

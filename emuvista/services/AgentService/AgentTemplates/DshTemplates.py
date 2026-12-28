@@ -163,7 +163,8 @@ if (import.meta.main) await main();
 
 DshAgentFileTemplates['agentsoul.mjs'] = r'''import py from 'node-calls-python';
 import { randomUUID } from 'node:crypto';
-import { globSync } from 'node:fs';
+import { globSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -190,8 +191,11 @@ async function watchClock(agent, advance, signal) {
             if (!response.ok) throw new Error('Clock HTTP ' + response.status);
             for await (const line of createInterface({input: Readable.fromWeb(response.body)})) {
                 const {time} = JSON.parse(line);
-                const {stimulus, needs} = await advance(time);
-                if (stimulus && !signal.aborted && agent.status === 'idle') {
+                const {stimulus, needs, woke} = await advance(time);
+                if (woke && !signal.aborted) {
+                    deliver(agent, '我已经睡够了，自然醒来并起床了。', {kind: 'emuvista-wake'});
+                    emit('soul_natural_wake', {simulation_time: time});
+                } else if (stimulus && !signal.aborted && agent.status === 'idle') {
                     deliver(agent, stimulus, {kind: 'emuvista-need', needs});
                     emit('soul_stimulus', {simulation_time: time, needs});
                 }
@@ -268,7 +272,7 @@ function receipt(call, message) {
         {tool: call.name, result: {failed: message.isError, output: result}}]};
 }
 
-export const inject = ['systemPrompt'];
+export const inject = ['systemPrompt', 'tools'];
 
 export async function apply(ctx) {
     let soul, seen;
@@ -307,26 +311,27 @@ export async function apply(ctx) {
         return String(error).trim().split('\n').at(-1).split(':')[0];
     }
 
-    async function applyPhysical(time, item) {
-        if (!item.physical?.length) return;
-        for (const event of item.physical) {
+    // CLI output only signals that an event occurred. Consume private receipts in
+    // order and keep them until the checkpoint records their deduplication keys.
+    async function applyPhysical(time) {
+        if (!config.tool_config?.game) return;
+        const folder = join(dirname(config.soul.checkpoint), 'game-events');
+        const files = globSync('*.json', {cwd: folder}).sort();
+        if (!files.length) return;
+        for (const file of files) {
+            const event = JSON.parse(readFileSync(join(folder, file), 'utf8'));
             try {
                 await py.call(soul, 'apply_physical_event', time, event);
             } catch (error) {
-                // A malformed receipt must not block all subsequent observations.
                 if (errorName(error) !== 'ValueError') throw error;
                 emit('soul_error', {error: 'Invalid physical event', event_id: event.event_id});
             }
         }
         await py.call(soul, 'save', config.soul, {seen});
-        item.physical = [];
+        for (const file of files) rmSync(join(folder, file), {force: true});
     }
 
     async function update(time, events) {
-        // Retry an interrupted handoff before committing any observation IDs.
-        for (const event of events) {
-            if (event.physical?.length) await applyPhysical(time, event);
-        }
         const records = [];
         for (const event of events) {
             if (seen.some(([source, id]) => source === event.source && id === event.id)) continue;
@@ -348,12 +353,32 @@ export async function apply(ctx) {
         return {time, prompt, records: records.length, retried};
     }
 
+    // Read the live Python property, including after checkpoint restore.
+    const sleeping = () => config.tool_config?.game && py.call(soul, '__getattribute__', 'sleeping');
+
+    async function wakeResident(time, signal) {
+        // Run inside the same queue as manual receipts, even while the agent is busy.
+        const response = await fetch(config.tool_config.game.game.url + '/command', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({command: 'wake'}),
+            signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+        });
+        if (!response.ok) throw new Error('Wake HTTP ' + response.status);
+        const reply = await response.json();
+        const event = reply.physical_event;
+        if (reply.action_status !== 'completed' || event?.type !== 'wake') return false;
+        const applied = await py.call(soul, 'apply_physical_event', time, event);
+        if (applied) await py.call(soul, 'save', config.soul, {seen});
+        return applied;
+    }
+
     ctx.on('agent/created', ({agent}) => {
         if (agent.session.id !== config.framework.session_id) return;
         resident = agent;
         stop = new AbortController();
         const advance = time => run(async () => {
             const state = await py.call(soul, 'advance', time, agent.status === 'idle');
+            if (state.natural_wake) return {woke: await wakeResident(time, stop.signal)};
             if (state.first || state.stimulus) await py.call(soul, 'save', config.soul, {seen});
             return state;
         });
@@ -371,8 +396,10 @@ export async function apply(ctx) {
         )) return;
         pending.push(item);
         if (item.physical.length) {
-            void run(async () => applyPhysical(await readClock(stop.signal), item))
-                .catch(error => emit('soul_error', {error: error.message}));
+            void run(async () => {
+                await applyPhysical(await readClock(stop.signal));
+                item.physical = [];
+            }).catch(error => emit('soul_error', {error: error.message}));
         }
     }
 
@@ -391,32 +418,79 @@ export async function apply(ctx) {
         }
     });
 
+    // DSH runs tool calls serially. A sleep receipt can arrive halfway through a batch.
+    ctx.on('tools/pre-execute', async (exec, next) => {
+        if (exec.agent !== resident || !config.tool_config?.game) return next();
+        await queue;
+        if (await sleeping() || pending.some(item => item.physical?.some(e => e.type === 'sleep'))) {
+            return {kind: 'deny', reason: '已经入睡，本轮剩余操作已停止。'};
+        }
+        return next();
+    });
+
+    async function resumeQueuedTurn(agent, signal) {
+        // A rejected step parks even follow-ups already queued during this turn.
+        await agent.whenIdle();
+        if (signal.aborted || agent.status !== 'idle') return;
+        const last = agent.inbox.nextTurn.at(-1);
+        if (last && agent.inbox.remove(last.id)) agent.followup(last);
+    }
+
     // The runtime context provider is refreshed after pre-step, just before request admission.
     ctx.on('agent/pre-step', async ({agent, messages, turn, step, signal}, next) => {
         const decision = await next();
         if (agent !== resident || decision.kind === 'reject') return decision;
         signal.throwIfAborted();
         // A session restored after delivery may only see the queued message here.
-        for (const message of messages) enqueue(backgroundReceipt(message));
+        const receipts = messages.map(backgroundReceipt);
+        for (const item of receipts) enqueue(item);
+        // A background sleep completion may itself open a turn. It is not a wake-up.
+        const sleepOnly = messages.length > 0 && receipts.every(item =>
+            item?.physical.some(event => event.type === 'sleep'));
         const notices = messages.map(notice).filter(Boolean);
         // Each step owns its inputs. Later receipts belong to the next step, even on timeout.
         const events = pending.splice(0).concat(notices);
         const meta = {observation_id: randomUUID(), turn, step,
             sources: [...new Set(notices.map(item => item.source))],
-            feedback_count: events.length - notices.length};
-        emit('soul_observing', meta);
+            feedback_count: events.filter(item => item.source === 'tool').length};
         reference = '';
         const started = performance.now();
+        let admitted = false;
         try {
-            const {time, prompt, records, retried} = await run(async () => {
-                return update(await readClock(signal), events);
+            const outcome = await run(async () => {
+                const time = await readClock(signal);
+                // Retry unfinished handoffs before deciding whether this step may run.
+                await applyPhysical(time);
+                for (const event of events) {
+                    if (event.physical) event.physical = [];
+                }
+                if (await sleeping()) {
+                    if (step > 1 || sleepOnly) return null;
+                    if (!await wakeResident(time, signal)) throw new Error('Game did not confirm wake');
+                    reference = '你已醒来并起床。\n';
+                    emit('soul_wake', {turn, simulation_time: time});
+                }
+                admitted = true;
+                emit('soul_observing', meta);
+                return update(time, events);
             });
-            reference = prompt;
+            if (!outcome) {
+                // A sleep guard blocked admission. No observation has consumed these inputs.
+                pending.unshift(...events);
+                void resumeQueuedTurn(agent, stop.signal).catch(error => emit('soul_error', {error: error.message}));
+                return {kind: 'reject'};
+            }
+            const {time, prompt, records, retried} = outcome;
+            reference += prompt;
             emit('soul_updated', {...meta, simulation_time: time, records, retried});
         } catch (error) {
-            // DSH retains the originals. Do not feed a failed batch back into every later step.
+            // Never replay a failed observation. Preserve only inputs blocked before admission.
             emit('soul_error', {...meta, error: error.message, elapsed_ms: Math.round(performance.now() - started),
                 event_ids: events.map(({source, id}) => [source, id])});
+            if (!admitted && config.tool_config?.game) {
+                pending.unshift(...events);
+                return {kind: 'reject'};
+            }
         }
         return decision;
     });

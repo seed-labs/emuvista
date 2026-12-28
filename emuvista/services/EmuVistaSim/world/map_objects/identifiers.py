@@ -24,6 +24,11 @@ def display_names(objects):
                 break
 
 
+def display_name(obj, peers):
+    """Use the same label for a single target as in the full directory."""
+    return next(label for peer, label in zip(peers, display_names(peers)) if peer is obj)
+
+
 def name_id(name: str, fallback: str) -> str:
     """Keep readable Unicode names, replacing command separators and punctuation."""
     if not isinstance(name, str) or not name.strip():

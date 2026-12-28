@@ -33,11 +33,28 @@ current state. These values are derived from the walk, seat, bed and shared sess
 | Waiting in a seat | `idle` | `sitting` | `idle` |
 | Attending class | `idle` | `sitting` | `attending` |
 | Teaching | `idle` | `standing` | `teaching` |
+| Working at a desk | `idle` | `sitting` | `working` |
 | Sleeping | `idle` | `lying` | `sleeping` |
 
 Use commands to change state so the world can enforce capacity and activity membership.
 `player.state.snapshot()` supplies the existing `walk`, `seated_on`, `sleeping_on` and
 `activity` fields to Play and multiplayer clients. Runtime state stays out of saved maps.
+
+### Paid office work
+
+Set an existing building's interior to `{"prefab": "office", "desks": 6}` or use
+`BuildingAsset.load("office")`. The [office template](world/map_objects/prefabs/office/template.json)
+adds an office and a meeting room. Each desk supports one independent shift.
+Use `work 工位01` at a free desk, then `status` to check the remaining time.
+Standing up, changing seats, leaving the room or using `leave_activity` cancels unfinished work.
+
+After connecting Payment, call `enableActivityIncome(payment, rules, employer, state=directory)`
+on the Sim server. For example, `{"working": {"seconds": 600, "amount_minor": 600}}`
+pays USD 6 for a ten-minute shift. Supply a new SEED wallet record with a name, email,
+password and opening balance for the employer. Keep its credentials stable with saved state.
+Only rostered agents with wallets can work. Classrooms do not generate wages.
+The [payment worker](world/activity_income.py) records completed shifts in SQLite
+and checks uncertain transfers by ID before retrying. Active shifts end on server restart.
 
 ## Running an experiment
 
@@ -81,7 +98,7 @@ In a local preview, type `say Hello` in Play to test a bubble without running ag
 - Call `connectPayment(payment, wallets)` before `agents.addToolsFrom(game)`. Map resident IDs to public Payment account IDs in `wallets`. Install the Payment tools with `agents.addToolsFrom(payment)`.
 - Set the cash register owner to the merchant’s name. Add products to its catalog with `register.add_product("bread", "面包", price=3, type="food")`. Direct wallet transfers support up to USD 100 per unit. In spatial rooms, `buy <product name>` moves the buyer within 1.5 m of the register in Python. Virtual rooms only require the buyer to be in the room.
 - For Payment-only purchases, the LangChain handler requires `payment.balance`, `payment.transfer` and `payment.receipt`. The register supplies the seller, price and transfer UUID. The handler checks the committed receipt against the UUID, payer, payee, amount and currency before calling `/purchase/confirm`. The game trusts the deployed tool with a shared confirmation token and delivers once per pending transfer. This flow is for trusted simulation nodes. The game has no independent access to the wallet ledger.
-- For in-store and online purchases, call `game.connectShop(shop, building_id, delivery_key)` after `connectPayment`. The [physical world plugin](plugins/physical_world.py) installs the [Shop loader](plugins/shop.php) and exports each staffed register through `CashRegister.shop_store()`. The optional `registers` argument lists additional register IDs. Their Shop product keys include the register ID, so local codes can repeat across stores. The original supermarket keeps its unprefixed product keys. DSH requires both Shop and Payment for in-store purchases. For LangChain, allow `game.command`, `payment.balance`, `shop.order`, `shop.checkout`, `shop.pay` and `shop.orders`.
+- For in-store and online purchases, call `game.connectShop(shop, delivery_key, registers=register_ids)` after `connectPayment`. The [physical world plugin](plugins/physical_world.py) installs the [Shop loader](plugins/shop.php) and creates one Shop storefront and Payment wallet per sales room. All registers in the room must share the same merchant name. Use distinct merchant names for different sales rooms. Give each register a stable ID. It prefixes that register’s product keys, so local codes can repeat across counters. DSH requires both Shop and Payment for in-store purchases. For LangChain, allow `game.command`, `payment.balance`, `shop.order`, `shop.checkout`, `shop.pay` and `shop.orders`.
 - In the store, read product names in the room description and send `buy 全麦面包` once. For online purchases with [LangChain’s Shop tools](../ShopService/app/tools/tools.json), find numeric product IDs with `shop.catalog`, pass an `items` list to `shop.order`, review the order with `shop.checkout` and confirm with `shop.pay`. Shop verifies payment and sends a keyed request to `/shop/deliver`.
 
 Use `game.command` with `say <message>` to speak a single line of up to 120 characters. Only listeners within 10 m at that instant can hear it. Both players must be outdoors or in the same room. New speech is delivered in the next ordinary command’s `heard` array. `listen` returns the last ten messages received by this player and `look` lists who can currently hear them.
@@ -101,7 +118,7 @@ earshot. The standalone `look` command remains available.
 
 `move <building name>` walks to the entrance and stays outside, including at buildings without open rooms. Use `enter` to go inside.
 
-`move <surface name, type or ID>` walks onto an outdoor area. For example, `move 灯光球场` selects a named court and `move 篮球场` tries basketball courts in order of distance to their boundaries. Use the ID shown by `look` to choose one specific area. The route avoids blocked destinations and holes in the target. If already on the surface, the command returns `arrived`. Use `exit` first in a virtual room.
+`move <surface name or type>` walks onto an outdoor area. For example, `move 灯光球场` selects a named court and `move 篮球场` tries basketball courts in order of distance to their boundaries. The route avoids blocked destinations and holes in the target. If already on the surface, the command returns `arrived`. Use `exit` first in a virtual room.
 
 `move x y z` plans a route and returns `walking` when the player sets off. It returns `arrived` if the player is already there. The map's top-level `walk_speed` sets metres per real second and defaults to 1.75. A new `move` redirects the player from their current position. Use `stop` to halt or `status` to check for `arrived`. While walking, command responses and both state APIs include the current `position` and a `walk` object with `target`, `speed`, `remaining_distance` in metres and `remaining_seconds`.
 
@@ -109,7 +126,7 @@ The server samples elapsed time when processing commands and snapshots. Movement
 
 `Player.move(target, world)` starts a timed walk. The `move` command and automatic approaches use this method. `Player.teleport(position, world)` immediately places a player at spawn or explicitly relocates them and cancels any active walk. It is only available to Python code.
 
-`look` shows building entrances and lists the available `enter <building name> [room name]` commands for up to six rooms. Larger buildings show a `rooms <building name>` hint. This command also works while walking. Inside a building, `rooms` lists the current building's destinations. Buildings need a unique name on the map and rooms need a unique name within their building for selection by name. IDs remain valid and disambiguate duplicate names. A single room can be selected by building name alone. Buildings without rooms only support an outdoor approach.
+`look` shows building entrances and lists the available `enter <building name> [room name]` commands for up to six rooms. Larger buildings show a `rooms <building name>` hint. This command also works while walking. Inside a building, `rooms` lists the current building's destinations. Choose the displayed name. Duplicate building and room names have numbered labels. Use the full room name, for example 301寝室. A single room can be selected by building name alone. Buildings without rooms only support an outdoor approach.
 
 `enter`, `exit`, `get`, `sit`, `sleep` and custom item commands return `walking` when an approach is needed. On arrival the game rechecks the interaction and runs it once. Query `status` for the outcome. A successful redirect or `stop` cancels the pending action. Spatial rooms use the indoor entry point and outdoor doorway. Virtual rooms keep the player's position at the doorway while the avatar is hidden.
 
@@ -119,7 +136,7 @@ For in-store purchases the agent tool and Play automatically resume `buy` after 
 
 ### Dormitories
 
-[H40](../../../examples/H40_build_map_from_realworld/experiment.py) uses [Dormitory](world/map_objects/prefabs/dormitory/) to furnish all dormitory buildings. The [E99 customization script](../../../experiments/E99_virtual_world_with_agents/customize.py) assigns existing beds and personal items to residents. Customization runs offline using the built-in housing plan or a local JSON file supplied with `--annotations`.
+[H40](../../../examples/H40_build_map_from_realworld/experiment.py) uses [Dormitory](world/map_objects/prefabs/dormitory/) to furnish all dormitory buildings. The [E99 customization script](../../../experiments/E99_virtual_world_with_agents/customize.py) assigns existing beds and personal items to residents. Edit `HOUSING` in the experiment’s `customize.py` to change assignments before offline generation.
 
 ```python
 dorm = Dormitory(building)
@@ -146,12 +163,12 @@ Classroom(building).generate_rooms()
 For a single room, use `Classroom(building).add_room("101", seats=6)` on an empty
 building. For a custom layout, `generate_rooms(rooms_per_floor=[2, 1], seats=24)`
 creates rooms 101, 102 and 201. [H40](../../../examples/H40_build_map_from_realworld/README.md#教学楼)
-selects teaching buildings by name and accepts a local template or a per-building plan
-with `--classrooms`. The first standing player to use the public podium starts
+selects teaching buildings by name. Edit `CLASSROOMS` in the experiment's
+`customize.py` to change the layout or teachers. The first standing player to use the public podium starts
 the class. Pass `teacher="张老师"` to restrict it by player name, following the bed ownership
 convention. This is a simulation rule. Classes start and end manually.
 
-Use two players in the same multiplayer world. Each sends `enter 第五教学大楼 101`
+Use two players in the same multiplayer world. Each sends `enter 第五教学大楼 计算机网络教室`
 and waits for arrival. A single-player preview can try the teacher commands.
 
 | Player | Commands in order |
@@ -162,9 +179,13 @@ and waits for arrival. A single-player preview can try the teacher commands.
 | Student | `leave_activity` stops attending and keeps the seat. Standing or changing seats also stops attendance. |
 | Teacher | `leave_activity` ends class for everyone and clears the board. |
 
-While participating, command replies, `/api/world` and `/api/agents` include an
+While participating, the internal command protocol, `/api/world` and `/api/agents` include an
 `activity` object with a shared `id`, `kind` (`class`), `role` (`授课` or `听课`),
 `leader` and a `participants` count including the teacher. The field is absent when idle.
+Agent-facing game tools show names and activity details only. They omit identifiers
+for places, objects, activities, speakers, orders and events. DSH hands physical
+receipts to AgentSoul through the resident's private game-events directory and
+removes them after saving the checkpoint. LangChain passes the receipt in memory.
 
 [Activity](world/map_objects/session.py) models a stationary group with a leader.
 For example, a custom action can call
@@ -177,16 +198,16 @@ text stay in memory and are excluded from saved maps.
 
 ## OpenStreetMap import
 
-The [OSM plugin](plugins/osm/) reads local Overpass JSON with `out geom;`. The shared builder uses model enrichment by default, reading settings from `map/.env`. Pass `--offline` to skip enrichment and use only the Python standard library. Follow the [download guide](../../../map/data/README.md) to export the [Zijingang query](../../../map/data/zijingang.overpassql) to `map/zijingang/raw.json`. From the repository root, run the [shared builder](../../../map/build_map.py) and load the resulting projected base.
+The [OSM importer](../../../map/osm/) reads local Overpass JSON with `out geom;`. The shared builder uses model enrichment by default, reading settings from `map/.env`. Pass `--offline` to skip enrichment and use only the Python standard library. Follow the [download guide](../../../map/regions/README.md) to export the [Zijingang query](../../../map/regions/zijingang/query.overpassql) to `map/regions/zijingang/raw.json`. From the repository root, run the [shared builder](../../../map/build_base_map.py) and load the resulting projected base.
 
 ```sh
-python3 map/build_map.py --input map/zijingang/raw.json --name 浙江大学紫金港校区
+python3 map/build_base_map.py --input map/regions/zijingang/raw.json --name 浙江大学紫金港校区
 ```
 
 ```python
-from emuvista.services.EmuVistaSim.plugins.osm import MapBase
+from map.osm import MapBase
 
-base = MapBase.load("map/zijingang/base_map.json")
+base = MapBase.load("map/regions/zijingang/base_map.json")
 world = base.instantiate(output="/tmp/zijingang-map.json")
 ```
 
@@ -221,7 +242,7 @@ Each [Surface](world/map_objects/places/surface.py) uses absolute world XY coord
 
 In the UE project, `JsonGroundSurfaces.cpp` triangulates the polygons with their holes. On the level's map generator, **Ground → Surface Materials** maps finish and feature names to materials. A valid `/Game/...` material path on a patch takes precedence. Include custom assets in the packaged build. H40 uses Premium Concrete for paving, GrassMat on lawns and WaterMaterials on flat water. **Woodland Tree** selects the instanced tree for `wood` areas. Tree locations are estimated from the woodland outline. Ground meshes and trees leave collision and pathfinding unchanged, including across water. Maps without ground settings retain the original floor.
 
-For an existing H40 Docker deployment, stop it, then run `python3 experiment.py --base ../../map/yuquan/base_map.json`, `docker compose -f output/docker-compose.yml build` and `python3 start.py` from H40 to include the new map model in the image.
+For an existing H40 Docker deployment, stop it, then run `python3 experiment.py --base ../../map/regions/yuquan/base_map.json`, `docker compose -f output/docker-compose.yml build` and `python3 start.py` from H40 to include the new map model in the image.
 
 ## Map objects
 
@@ -260,7 +281,7 @@ Use `Room(name="阅览室", items=[Item(name="书"), Item(name="书")])` to let 
 
 After placement, use `destination.add_item(source.remove_item(item.id))` to transfer the same instance. Its ID stays reserved while it is carried or detached. Saving a map stores the assigned IDs. Generating a new map with a different order can change the numbering.
 
-A preset fixture's `code` selects the UE component within its room. The register resolves product names to store-local codes. Legacy commands using codes still work. Both are independent of the map-wide item ID. Two stores can each offer `buy apple`. Each purchased unit receives a fresh ID based on its Shop order or payment transfer.
+A preset fixture's `code` selects the UE component within its room. The register resolves product names to store-local codes. The game accepts displayed names only. Use `buy 全麦面包` in a store. If several registers in the room sell products with the same name, use the numbered names shown in `status`. Residents can also order online using Shop. Each purchased unit receives a fresh ID based on its Shop order or payment transfer.
 
 ### Adding a building
 
@@ -389,13 +410,18 @@ This callable replaces the preset layout. Each placement has its own register an
 
 ### Building inspection
 
-Use `inspect 求是生活超市` to read the building description, owner when applicable, entrance, distance and entry options. Outdoors, choose a building shown by `look`, including buildings with no open rooms. Indoors, you can inspect the building you are in. Inspection leaves any current walk in progress. Visible and carried items take precedence over buildings with the same name. For duplicate buildings, choose one of the numbered commands shown with its distance.
+Use `inspect 建筑名` to read the building description, owner when applicable, entrance, distance and entry options. Outdoors, choose a building shown by `look`, including buildings with no open rooms. Indoors, you can inspect the building you are in. Inspection leaves any current walk in progress. Visible and carried items take precedence over buildings with the same name. For duplicate buildings, choose one of the numbered commands shown with its distance.
 
 ### Item commands
 
-Use the names shown by `look` and `inventory`, for example `inspect 篮球`, `get 篮球` and `sit 1号椅子`. Names can contain spaces. Duplicate names in the current view and bag get numbered labels such as `书1` and `书2`. Use the current labels after a change. Automatic approaches remember the chosen instance and recheck it on arrival. Item IDs remain available to scripts and legacy clients.
+Use the names shown by `look` and `inventory`, for example `inspect 篮球`, `get 篮球` and `sit 1号椅子`. Names can contain spaces. Duplicate names in the current view and bag get numbered labels such as `书1` and `书2`. Use the current labels after a change. Automatic approaches remember the chosen instance and recheck it on arrival. Commands resolve displayed names only. The server keeps object identifiers for queued actions and storage.
 
 A [`Chair`](world/map_objects/prefabs/items/chair.py) supplies the `sit` action. Use `Chair(name="椅子")` for a single seat or `Chair(name="长椅", type="bench", seats=4)` for a bench. The loader also recognizes older furniture with a positive `seats` count. The action checks capacity before walking and again on arrival. The world tracks occupants for the current session. The player can use `stand` without naming the chair.
+
+For residents registered with `agentsoul: true`, the game client includes
+`sleep_check` in a `sleep` request. It carries AgentSoul's `allowed` decision and
+the most recent `wake_id`. The game rejects a missing or stale decision before
+the resident can occupy a bed. Human Play clients need no AgentSoul state.
 
 A [Bed](world/map_objects/prefabs/items/bed.py) supplies `sleep`. Use `Bed(name="1号床", owner="Alice")` or set `type="bed"` in map data. Each bed sleeps one person. An assigned bed checks its owner, and anyone can use an unoccupied public bed. Use `sleep 1号床`, check `status` if approaching, and use `wake` to release the bed. The server reports `sleeping_on` while asleep and blocks most actions until the player wakes. In virtual rooms residents use beds immediately. Successful `sleep` and `wake` commands return a `physical_event` that switches [AgentSoul](../../agentsoul/cognition/cognition.py) between sleep recovery and waking fatigue. An arrival result returned by `status` keeps its original event ID. DSH also applies completed game receipts delivered through background job notices, even while the resident is idle.
 

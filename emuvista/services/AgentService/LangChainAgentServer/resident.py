@@ -54,11 +54,12 @@ class Resident:
         """Keep parallel tool calls in game order, including their clock reads and checkpoints."""
         with self._game_lock:
             reply = context.tools.invoke('game.command', arguments)
-            if reply.get('action_status') == 'completed' and 'physical_event' in reply:
+            event = getattr(reply, 'physical_event', None)
+            if reply.get('action_status') == 'completed' and event:
                 # Retry only the receipt. The game has already consumed the item or changed the bed.
                 for attempt in range(2):
                     try:
-                        self.soul.apply_physical_event(context.clock.now().isoformat(), reply['physical_event'])
+                        self.soul.apply_physical_event(context.clock.now().isoformat(), event)
                         self._save()
                         break
                     except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
@@ -66,6 +67,18 @@ class Resident:
                             self.emit('soul_error', error=f'Physical event sync failed ({type(error).__name__}).')
                             break
             return reply
+
+    def wake_if_rested(self, context, now=None):
+        if not self.soul.sleeping:
+            return False
+        if not self.soul.advance(now or context.clock.now(), idle=False).get('natural_wake'):
+            return False
+        try:
+            reply = self.game_command(context, {'command': 'wake'})
+        except OSError as error:
+            self.emit('soul_error', error=f'Natural wake failed ({type(error).__name__}).')
+            return False
+        return reply.get('action_status') == 'completed' and not self.soul.sleeping
 
     def observe(self, events, now):
         """One clock reading and one decision per batch, even if observation needs a retry."""

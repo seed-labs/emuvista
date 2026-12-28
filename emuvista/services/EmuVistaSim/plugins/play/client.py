@@ -88,11 +88,11 @@ class OnlinePlayer:
         avatar = self.request("/join", {"name": self.name})
         self.identity = avatar["id"]
         self.history.clear()
-        self.history.append(("联机", "已加入街区，输入 look 观察周围，用 move 建筑名 走到入口，用 move 地表名或ID 走进区域，或用 move x y z 步行到坐标。"))
+        self.history.append(("联机", "已加入街区，输入 look 观察周围，用 move 建筑名 走到入口，用 move 地表名或类型 走进区域，或用 move x y z 步行到坐标。"))
 
     def execute(self, command=None, *, checkout_walk_id=None):
         # Polling status collects unread speech without interrupting a walk.
-        if command and (command.split()[0].lower() in ("buy", "buy_online") or command.lower() in ("balance", "orders")):
+        if command and (command.split()[0].lower() == "buy" or command.lower() in ("balance", "orders")):
             if not self.wallet:
                 self.history.append((command, "当前角色没有绑定钱包。"))
                 return
@@ -121,8 +121,7 @@ class OnlinePlayer:
         return {**state, "me": self.identity, "history": list(self.history)}
 
 
-def game_handler(path=None, actions=None, *, online=None, osm=False, monitor=None, monitor_html="", experiment=None,
-                 online_item="apple"):
+def game_handler(path=None, actions=None, *, online=None, osm=False, monitor=None, monitor_html="", experiment=None):
     if not online:
         world, player = load_game(path, actions)
         scene = scene_map(world)
@@ -239,7 +238,7 @@ def game_handler(path=None, actions=None, *, online=None, osm=False, monitor=Non
             body = page.substitute(name=escape(name), player=escape(username), online=json.dumps(bool(online)),
                                    walking=json.dumps(walking), location=escape(location),
                                    osm="" if osm else "hidden",
-                                   shopping="" if online and online.wallet else "hidden", online_item=escape(online_item),
+                                   shopping="" if online and online.wallet else "hidden",
                                    log=log, street_map=street_map, map_script=map_script, monitor=monitor_html,
                                    monitor_link='<a href="#monitor">居民监控 ↓</a>' if monitor_html else "").encode("utf-8")
             self.respond(body, "text/html")
@@ -260,7 +259,14 @@ def game_handler(path=None, actions=None, *, online=None, osm=False, monitor=Non
                 connection.request("POST", self.path, self.rfile.read(length),
                                    {"Authorization": authorization, "Content-Type": "application/json"})
                 response = connection.getresponse()
-                self.respond(response.read(), response.headers.get_content_type(), response.status)
+                if self.path == "/command" and response.status == 200:
+                    from emuvista.services.EmuVistaSim.tools.game.skills.game.scripts.client import (
+                        public_result,
+                    )
+
+                    self.respond_json(public_result(json.load(response)))
+                else:
+                    self.respond(response.read(), response.headers.get_content_type(), response.status)
             except (OSError, HTTPException):
                 self.send_error(503)
             finally:

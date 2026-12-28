@@ -7,7 +7,12 @@ from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from ...world.map_format import expand_layers, format_map, pack_layers
+from emuvista.services.EmuVistaSim.world.map_format import (
+    expand_layers,
+    format_map,
+    pack_layers,
+)
+
 from .converter import Geometry, project
 from .enrichment import known_fields
 from .geometry import LocalMap
@@ -92,9 +97,9 @@ class MapBase:
 
     def instantiate(self, **scenario):
         """Instantiate a fresh playable map without reprojecting or changing the base."""
-        from .generator import build_map
+        from ..world_generator import generate_world
 
-        return build_map(self, **scenario)
+        return generate_world(self, **scenario)
 
     def _new_world(self, premises=None):
         return deepcopy(self.geometry).into_world(self.name, self.area.radius, premises)

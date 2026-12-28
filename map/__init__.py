@@ -1,1 +1,1 @@
-"""Geographic inputs and shared scenario descriptions for EmuVista experiments."""
+"""Geographic inputs and map construction for EmuVista experiments."""

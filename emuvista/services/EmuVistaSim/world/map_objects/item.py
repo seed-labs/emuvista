@@ -49,6 +49,10 @@ class Item(ItemActions):
     @classmethod
     def create(cls, **fields) -> "Item":
         """Resolve the item type for placement templates and saved items."""
+        if cls is Item and fields.get("type") == "workstation":
+            from .prefabs.office import Workstation
+
+            return Workstation(**fields)
         if cls is Item and fields.get("type") == "podium":
             from .prefabs.classroom import Podium
 
@@ -128,9 +132,6 @@ class Item(ItemActions):
             Chair.register(self)
         if type(self.pickable) is not bool:
             raise ValueError("pickable 必须是布尔值。")
-
-    def matches(self, code: str) -> bool:
-        return code in (self.name, self.id) or (bool(self._actions) and self.local_code == code)
 
     def pickup_obstacle(self, world: "WorldMap") -> ActionResult | None:
         if not self.pickable:

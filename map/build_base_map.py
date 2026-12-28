@@ -11,8 +11,8 @@ HERE = Path(__file__).resolve().parent
 if __name__ == "__main__":
     sys.path.insert(0, str(HERE.parent))
 
-from emuvista.services.EmuVistaSim.plugins.osm import MapBase
-from emuvista.services.EmuVistaSim.plugins.osm.model import ModelEnrichment
+from map.osm import MapBase
+from map.osm.model_client import ModelEnrichment
 
 DEFAULT_ENV = HERE / ".env"
 

@@ -36,8 +36,8 @@ out geom;
 
 | 校区 | 查询文件 | 中心纬度、经度 | 半径 | 保存路径 |
 | --- | --- | --- | --- | --- |
-| 玉泉 | [yuquan.overpassql](yuquan.overpassql) | `30.26655 120.11692` | 700 米 | `map/yuquan/raw.json` |
-| 紫金港 | [zijingang.overpassql](zijingang.overpassql) | `30.306 120.08075` | 700 米 | `map/zijingang/raw.json` |
+| 玉泉 | [yuquan/query.overpassql](yuquan/query.overpassql) | `30.26655 120.11692` | 700 米 | `map/regions/yuquan/raw.json` |
+| 紫金港 | [zijingang/query.overpassql](zijingang/query.overpassql) | `30.306 120.08075` | 700 米 | `map/regions/zijingang/raw.json` |
 
 要查询其他圆形区域，复制一份查询文件，替换其中所有的范围表达式。例如 `(around:700,30.26655,120.11692)` 中的三个数字依次是半径（米）、WGS84 纬度、经度。
 
@@ -52,16 +52,16 @@ out geom;
 只需指定 `--input`，输入可以是任意目录中的原始导出。省略 `--output` 时写入输入文件旁的 `base_map.json`。同一目录存放多份输入时，请指定各自的输出文件名。省略 `--name` 时使用原点坐标命名。
 
 ```sh
-python3 map/build_map.py --input /tmp/area.json --output /tmp/area.base.json
-python3 map/build_map.py --input map/yuquan/raw.json --name 浙江大学玉泉校区
-python3 map/build_map.py --input map/zijingang/raw.json --name 浙江大学紫金港校区
+python3 map/build_base_map.py --input /tmp/area.json --output /tmp/area.base.json
+python3 map/build_base_map.py --input map/regions/yuquan/raw.json --name 浙江大学玉泉校区
+python3 map/build_base_map.py --input map/regions/zijingang/raw.json --name 浙江大学紫金港校区
 ```
 
 构建成功后，E41 和 E99 可直接复用[玉泉底图](../README.md#加载和定制)。H40 可以直接预览同一份底图。
 
 ```sh
 cd examples/H40_build_map_from_realworld
-python3 start.py play --base ../../map/yuquan/base_map.json
+python3 start.py play --base ../../map/regions/yuquan/base_map.json
 ```
 
 ## 模型配置
@@ -72,7 +72,7 @@ python3 start.py play --base ../../map/yuquan/base_map.json
 cp -n map/.env.example map/.env
 python3 -m pip install python-dotenv
 # 填写 map/.env 后运行
-python3 map/build_map.py --input map/yuquan/raw.json --name 浙江大学玉泉校区
+python3 map/build_base_map.py --input map/regions/yuquan/raw.json --name 浙江大学玉泉校区
 ```
 
 可通过 `--env-file 路径` 指定其他配置文件。缓存未命中时会请求模型服务，可能产生费用。使用 `--offline` 跳过模型调用和补全缓存，已有底图的加载与实验定制始终离线运行。
@@ -83,7 +83,7 @@ python3 map/build_map.py --input map/yuquan/raw.json --name 浙江大学玉泉�
 
 脚本以原始数据中第一个有效经纬度为原点，按输入顺序检查节点、几何顶点和关系成员。范围由查询语句控制，导入时保留所有支持的地物，包括延伸到选区外的完整道路和轮廓。重新下载后，数据顺序变化可能导致原点变化。
 
-[OSM 导入器](../../emuvista/services/EmuVistaSim/plugins/osm/) 使用适合街区尺度的局部平面投影。
+[OSM 导入器](../osm/) 使用适合街区尺度的局部平面投影。
 
 | 地物 | 处理方式 |
 | --- | --- |

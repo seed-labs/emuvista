@@ -19,7 +19,7 @@ if __package__:
         Surface,
         Vector3,
     )
-    from .map_objects.identifiers import assign_ids, bind_items
+    from .map_objects.identifiers import assign_ids, bind_items, display_name
     from .navigation import Navigation
 else:
     from map_format import WORLD_FORMAT, expand_layers, format_map, pack_layers
@@ -37,7 +37,7 @@ else:
         Surface,
         Vector3,
     )
-    from map_objects.identifiers import assign_ids, bind_items
+    from map_objects.identifiers import assign_ids, bind_items, display_name
     from navigation import Navigation
 
 
@@ -198,15 +198,8 @@ class WorldMap:
     def building(self, building_id: str) -> Building | None:
         return next((b for b in self.all_buildings if b.id == building_id), None)
 
-    @staticmethod
-    def command_name(obj, peers):
-        """Prefer names, falling back to IDs for ambiguous command arguments."""
-        if any(p is not obj and obj.name in (p.name, p.id) for p in peers):
-            return obj.id
-        return obj.name
-
     def entry_names(self, building, room):
-        return self.command_name(building, self.all_buildings), self.command_name(room, building.rooms)
+        return display_name(building, self.all_buildings), display_name(room, building.rooms)
 
     @classmethod
     def load(cls, path: Path) -> "WorldMap":

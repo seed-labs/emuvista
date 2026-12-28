@@ -5,14 +5,13 @@ from math import dist
 from typing import TYPE_CHECKING
 
 from ..actions import ActionResult
-from ..identifiers import display_names
 from ..item import Item
 from ..places.building import Building
 from ..places.road import Road
 from ..places.room import SpatialRoom
 from ..places.surface import Surface
 from ..transform import format_coords
-from .targets import entry_options, match_item
+from .targets import building_labels, entry_options, match_item
 
 if TYPE_CHECKING:
     from ...world_map import WorldMap
@@ -35,7 +34,8 @@ def inspect_target(player, target: str, world: "WorldMap") -> ActionResult:
     if item is not None:
         return ActionResult("success", item.inspect(player, world, names[item.id]))
 
-    labels = dict(zip(display_names(buildings), buildings))
+    visible_ids = {b.id for b in buildings}
+    labels = {name: b for name, b in building_labels(world).items() if b.id in visible_ids}
     building = labels.get(target)
     if building is None:
         matches = [(label, b) for label, b in labels.items() if " ".join(b.name.split()) == target]
@@ -43,11 +43,9 @@ def inspect_target(player, target: str, world: "WorldMap") -> ActionResult:
             options = "、".join(f"inspect {label}（{dist(player.position, b.doorway):.1f} {world.unit}）"
                                for label, b in matches)
             return ActionResult("denied", f"建筑重名，请选择：{options}")
-        building = next((b for b in buildings if b.id == target), None)
-    if building is None:
-        return ActionResult("denied", f"找不到可见的物品或建筑 {target}。请用 status 或 inventory 查看名称。")
+        return ActionResult("denied", "找不到可见的物品或建筑。请用 status 或 inventory 查看名称。")
 
-    lines = [building.name, building.description or "暂无描述。"]
+    lines = [target, building.description or "暂无描述。"]
     if building.owner != "public":
         lines.append(f"所有者：{building.owner}")
     if building.entrance is not None:
@@ -76,12 +74,15 @@ def look(player, world: "WorldMap") -> str:
     posture = [f"你正坐在{seat.name}上。"] if seat else []
     if activity := player.state.session:
         posture.append(f"你正在{activity.role(player)}。用 leave_activity 结束。")
+    if world.activities.income and (wages := world.activities.income.status(player)):
+        posture.append(wages)
     if bed := player.state.bed:
         posture.append(f"你正在{bed.name}上睡觉。用 wake 起床。")
     room = player.current_room(world)
     if room:
         building = world.building(player.location_id)
-        lines = [f"当前房间：{building.name} / {room.name}"]
+        name, destination = world.entry_names(building, room)
+        lines = [f"当前房间：{name} / {destination}"]
         if building.owner != "public":
             lines.append(f"所有者：{building.owner}")
         if isinstance(room, SpatialRoom):
@@ -122,6 +123,8 @@ def look(player, world: "WorldMap") -> str:
         [f"坐标 {format_coords(player.position)} {world.unit}", f"周围 {player.look_radius:g} {world.unit}："]
     )
     # OSM splits roads at every bend. Keep only the nearest segment per name in the text.
+    labels = building_labels(world)
+    building_names = {b.id: name for name, b in labels.items()}
     road_counts = Counter(obj.name for _, _, obj in nearby if isinstance(obj, Road))
     for distance, kind, obj in nearby:
         if isinstance(obj, Surface):
@@ -131,7 +134,9 @@ def look(player, world: "WorldMap") -> str:
                 point = tuple(round(v, 2) for v in obj.nearest_point(player.position))
                 location = f"最近点 {format_coords(point)}｜距离 {distance:.1f} {world.unit}"
             area = f"｜用地约 {obj.area:,.0f} m²" if kind == "场所" else ""
-            lines.append(f"{kind} · {obj.label}｜{location}{area}｜move {obj.id}")
+            # A building can share its name with the surrounding site.
+            target = obj.type_label if obj.label in labels else obj.label
+            lines.append(f"{kind} · {obj.label}｜{location}{area}｜move {target}")
             if obj.description:
                 lines.append(obj.description)
             continue
@@ -144,6 +149,7 @@ def look(player, world: "WorldMap") -> str:
                 label += f"（共 {count} 段，最近一段）"
             location = f"起点 {format_coords(obj.start)}，终点 {format_coords(obj.end)}"
         elif isinstance(obj, Building):
+            label = building_names[obj.id]
             if obj.owner != "public":
                 label += f"｜所有者 {obj.owner}"
             location = entry_options(obj, world)

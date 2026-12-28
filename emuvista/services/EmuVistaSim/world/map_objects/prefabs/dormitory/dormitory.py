@@ -5,6 +5,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from ...assets import read_object
+from ...identifiers import display_names
 from ...item import Item
 from ...places.building import Building
 from ...places.room import Room
@@ -46,34 +47,33 @@ class Dormitory:
 
     def assign(self, number, resident, *, bed):
         room = self.get_room(number)
-        if type(bed) is not int or bed < 1 or not resident or resident == "public":
+        if (type(bed) is not int or bed < 1 or not isinstance(resident, str)
+                or not resident.strip() or resident == "public"):
             raise ValueError("需要有效的居民和床位。")
         furniture = [room.get_item(f"{spec['type']}_{bed}") for spec in self.template["bedspace"]]
         if any(item.owner != "public" for item in furniture):
             raise ValueError(f"{room.name} 的 {bed} 号床位已分配。")
-        if any(item.type == "bed" and item.owner == resident for r in self.building.rooms for item in r.items):
-            raise ValueError(f"{resident} 已有床位。")
         for item in furniture:
             item.owner = resident
 
     @staticmethod
     def directory(building):
-        """Compact only the known room numbering scheme. Keep arbitrary IDs visible."""
+        """Show bedroom ranges and the command names of shared rooms."""
         floors = defaultdict(list)
         bedrooms = defaultdict(list)
-        for room in building.rooms:
+        for room, label in zip(building.rooms, display_names(building.rooms)):
             if re.fullmatch(r"[1-9][0-9]{2,5}", room.id) and room.name == room.id + "寝室":
                 bedrooms[int(room.id[:-2])].append(int(room.id))
             elif re.fullmatch(r"[1-9][0-9]{0,3}F\..+", room.id) and room.id.split(".", 1)[1] == room.name:
-                floors[int(room.id.split("F.")[0])].append(room.name)
+                floors[int(room.id.split("F.")[0])].append(label)
             else:
                 return building.room_list()
         for floor, numbers in bedrooms.items():
             numbers.sort()
             if len(numbers) > 1 and numbers[-1] - numbers[0] + 1 == len(numbers):
-                floors[floor].append(f"{numbers[0]}～{numbers[-1]}")
+                floors[floor].append(f"{numbers[0]}寝室～{numbers[-1]}寝室")
             else:
-                floors[floor].extend(map(str, numbers))
+                floors[floor].extend(f"{n}寝室" for n in numbers)
         lines = [f"{len(building.rooms)} 个房间"]
         for floor, names in sorted(floors.items()):
             lines.append(f"{floor}楼：" + "、".join(names))

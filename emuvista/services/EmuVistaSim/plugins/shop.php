@@ -20,12 +20,12 @@ add_filter('pre_update_option_emuvista_initialized', function ($ready) {
         }
     }
     wp_set_current_user(0);
-    update_option('e40_products', $products);
+    update_option('emuvistasim_products', $products);
     return $ready;
 });
 
 function em_sim_products() {
-    return get_option('e40_products', get_option('e20_products', []));
+    return get_option('emuvistasim_products', []);
 }
 
 // Only products seeded from this world's map are delivered into a player's inventory.
@@ -53,7 +53,7 @@ function em_sim_deliver($id) {
     $order = wc_get_order($id);
     if (!$order || $order->get_parent_id() || !$order->is_paid() || !$order->get_meta('_em_checkout')
         || $order->get_transaction_id() !== $order->get_meta('_em_checkout')) return false;
-    if ($order->get_meta('_e40_delivered') || $order->get_meta('_e20_delivered')) return true;
+    if ($order->get_meta('_emuvistasim_delivered')) return true;
     $products = em_sim_products();
     $items = [];
     foreach ($order->get_items() as $line) {
@@ -70,7 +70,7 @@ function em_sim_deliver($id) {
             'requestId' => $order->get_meta('_em_request'), 'currency' => $order->get_currency()]),
     ]);
     if (wp_remote_retrieve_response_code($response) !== 200) return false;
-    $order->update_meta_data('_e40_delivered', true);
+    $order->update_meta_data('_emuvistasim_delivered', true);
     $order->save_meta_data();
     return true;
 }

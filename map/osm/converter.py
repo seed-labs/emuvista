@@ -20,7 +20,6 @@ from emuvista.services.EmuVistaSim.world.navigation import obstacles
 from emuvista.services.EmuVistaSim.world.world_map import WorldMap
 
 from .geometry import LocalMap, center, outlines
-from .premises import place_premises
 from .surfaces import polygons_for, surfaces_for
 
 WIDTHS = {
@@ -200,6 +199,8 @@ class Geometry:
     def into_world(self, name, radius, premises=None):
         """Consume fresh layers, placing scenario buildings before spawn and ID binding."""
         if premises:
+            from ..building_placement import place_premises
+
             place_premises(premises, self.sites, self.buildings, self.roads, self.ground_surfaces)
         player = Player("玩家", position=spawn(self.roads, self.buildings, radius))
         return WorldMap(name, roads=self.roads, round_road_caps=True, buildings=self.buildings,

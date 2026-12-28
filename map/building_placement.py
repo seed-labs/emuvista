@@ -2,10 +2,19 @@
 
 from math import ceil, isfinite
 
-from ...world.map_objects import Building, Item, Room, Transform
-from ...world.map_objects.prefabs import INTERIOR_PREFABS, SITE_PREFABS
-from ...world.navigation import obstacles
-from .geometry import center
+from emuvista.services.EmuVistaSim.world.map_objects import (
+    Building,
+    Item,
+    Room,
+    Transform,
+)
+from emuvista.services.EmuVistaSim.world.map_objects.prefabs import (
+    INTERIOR_PREFABS,
+    SITE_PREFABS,
+)
+from emuvista.services.EmuVistaSim.world.navigation import obstacles
+
+from .osm.geometry import center
 
 
 def intersects(a, b, box):

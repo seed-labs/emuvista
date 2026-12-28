@@ -32,8 +32,7 @@ def possession_overview(value):
 
 def build_system_prompt(persona, *, encode_template_braces=False, show_logins=False):
     """Render the model-facing part of a resident's configuration."""
-    profile = {'id': persona['id'], 'name': persona.get('name', persona['id']),
-               'background': persona.get('background', '')}
+    profile = {'name': persona.get('name', ''), 'background': persona.get('background', '')}
     for field in ('interests', 'relationships', 'overview'):
         if field in persona:
             profile[field] = persona[field]

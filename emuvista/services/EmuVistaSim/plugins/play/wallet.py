@@ -59,8 +59,8 @@ class PlayWallet:
             sys.path.pop(0)
 
     def __init__(self, account, ports):
-        import shop_client
         import payment_client
+        import shop_client
         from checkout import shop_purchase, signed_in_shop
 
         self.identity = account["id"]
@@ -76,7 +76,6 @@ class PlayWallet:
                             "username": email, "password": wallet["password"],
                             "scope": "email accounting:read accounting:write"}
         self.payment = payment_client
-        self.online_quotes = {}
         provider = {"url": f"http://127.0.0.1:{ports.get('shop', 8449)}"}
         shop = signed_in_shop(shop_client.Shop(provider, self.identity), email, accounts["shop"]["password"])
         self.store = shop.call
@@ -87,14 +86,11 @@ class PlayWallet:
             raise RuntimeError("游戏角色与钱包不匹配。")
         if command.lower() == "orders":
             orders = self.store('/orders?limit=100')["orders"]
-            delivered = {order["id"] for order in orders if order.get("delivered")}
-            self.online_quotes = {code: quote for code, quote in self.online_quotes.items()
-                                  if quote.get("order") not in delivered}
             lines = []
             for order in orders:
                 status = "已收货" if order.get("delivered") else "已付款，待收货" if order["paid"] else "待付款"
                 items = "、".join(f"{i['title']} ×{i['quantity']}" for i in order["items"])
-                lines.append(f"#{order['id']} {items} USD {order['amountMinor'] / 100:.2f}（{status}）")
+                lines.append(f"{items} USD {order['amountMinor'] / 100:.2f}（{status}）")
             return {"result": "\n".join(lines) or "暂无订单。"}
         token = self.payment.payment_request(self.auth_url + "/token", method="POST",
                                              data=self.credentials)["access_token"]
@@ -105,11 +101,6 @@ class PlayWallet:
         balance = account["data"]["attributes"]["balance"]
         if command.lower() == "balance":
             return {"result": f"钱包余额 USD {balance / 100:.2f}。"}
-        words = command.split()
-        if words[0].lower() == "buy_online":
-            if len(words) != 2:
-                return {"result": "用法：buy_online 商品ID。"}
-            return self.buy_online(words[1], balance, session)
         body = {"command": command, "budget_minor": balance}
         if checkout_walk_id:
             body["checkout_walk_id"] = checkout_walk_id
@@ -117,22 +108,3 @@ class PlayWallet:
         if quote.get("action_status") != "payment_required":
             return quote
         return self.checkout(quote, session)
-
-    def buy_online(self, code, balance, session):
-        """Play-only shortcut. Keep the same Shop request ID if checkout is uncertain."""
-        quote = self.online_quotes.get(code)
-        if quote is None:
-            products = self.store('/catalog?limit=100')["products"]
-            product = next((p for p in products if p.get("item") == code and p["currency"] == "USD"), None)
-            if product is None or product["stock"] == 0:
-                return {"result": "找不到该商品或已售罄。"}
-            if balance < product["priceMinor"]:
-                return {"result": "钱包余额不足，未购买。"}
-            quote = {"requestId": str(uuid4()), "product": product["id"], "amountMinor": product["priceMinor"]}
-            self.online_quotes[code] = quote
-        result = self.checkout(quote, session)
-        if result["action_status"] != "pending":
-            del self.online_quotes[code]
-        elif "order" in result:
-            quote["order"] = result["order"]
-        return result

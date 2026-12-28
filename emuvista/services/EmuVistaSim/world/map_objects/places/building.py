@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from math import cos, isfinite, radians, sin
 from typing import TYPE_CHECKING
 
-from ..identifiers import assign_ids, available_id, bind_items, name_id
+from ..identifiers import assign_ids, available_id, bind_items, display_names, name_id
 from ..transform import Transform, Vector3
 from .road import Road
 from .room import Room, SpatialRoom
@@ -112,8 +112,8 @@ class Building(HasRooms):
 
     def room_list(self) -> str:
         labels = "、".join(
-            f"{room.name}（{room.id}）" + (" [空间房间]" if isinstance(room, SpatialRoom) else "")
-            for room in self.rooms
+            label + (" [空间房间]" if isinstance(room, SpatialRoom) else "")
+            for room, label in zip(self.rooms, display_names(self.rooms))
         )
         return f"{len(self.rooms)} 个房间" + (f"：{labels}" if labels else "。")
 

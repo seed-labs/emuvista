@@ -27,7 +27,7 @@ ITEM_ACTION_METHODS = {"get": "pickup", "eat": "eat"}
 # Include the scene even if a destination, seat or class is unavailable.
 SCENE_ACTIONS = {
     "move", "stop", "status", "enter", "exit", "wake", "sit", "stand", "get",
-    "teach", "attend", "leave_activity", "listen",
+    "teach", "work", "attend", "leave_activity", "listen",
 }
 
 
@@ -115,9 +115,9 @@ def _approach_target(player, command: str, world: "WorldMap") -> Vector3 | Item 
     return None
 
 
-def interact(player, action: str, world: "WorldMap", item_id: str | None = None, *, after_walk=False) -> ActionResult:
+def interact(player, action: str, world: "WorldMap", target_name: str | None = None, *, after_walk=False) -> ActionResult:
     if action == "stand":
-        if item_id:
+        if target_name:
             return ActionResult("denied", "起身请直接输入 stand。")
         seat = player.state.seat
         if seat is None:
@@ -126,15 +126,15 @@ def interact(player, action: str, world: "WorldMap", item_id: str | None = None,
         return ActionResult("completed", f"你从{seat.name}上站起来了。")
 
     if action == "inspect":
-        if not item_id:
+        if not target_name:
             return ActionResult("denied", "用法：inspect 物品名或建筑名。")
-        return inspect_target(player, " ".join(item_id.split()), world)
+        return inspect_target(player, " ".join(target_name.split()), world)
 
     method = ITEM_ACTION_METHODS.get(action)
-    if not item_id:
+    if not target_name:
         return ActionResult("denied", f"请输入 {action} 物品名。")
 
-    item = resolve_item(player, action, " ".join(item_id.split()), world, after_walk=after_walk)
+    item = resolve_item(player, action, " ".join(target_name.split()), world, after_walk=after_walk)
     if isinstance(item, ActionResult):
         return item
     if (action != "eat" and not player.in_virtual_room(world)
@@ -161,25 +161,28 @@ def execute_at_position(player, command: str, world: "WorldMap", *, after_walk=F
         return ActionResult("success", player.look(world))
     if action == "rooms":
         args = command.split()[1:]
-        if not args and player.room_id is not None:
-            args = [player.location_id]
-        if not args:
-            return ActionResult("denied", "用法：rooms 建筑名")
-        destination = resolve_building(args, world)
-        if isinstance(destination, ActionResult):
-            return destination
-        building, extra = destination
-        if extra:
+        if args:
+            destination = resolve_building(args, world)
+            if isinstance(destination, ActionResult):
+                return destination
+            building, extra = destination
+            if extra:
+                return ActionResult("denied", "用法：rooms 建筑名")
+        elif player.room_id is not None:
+            building = world.building(player.location_id)
+        else:
             return ActionResult("denied", "用法：rooms 建筑名")
         name, _ = world.entry_names(building, building.rooms[0])
         directory = room_directory(building)
-        return ActionResult("success", f"{building.name}｜{directory}\n进入：enter {name} 房间名或ID")
+        return ActionResult("success", f"{name}｜{directory}\n进入：enter {name} 房间名")
     if action == "wake" and len(words) == 1:
         bed = player.state.bed
         if not bed:
             return ActionResult("unchanged", "你已经醒着了。")
         world.wake(player)
-        return ActionResult.physical(f"你醒来并离开了{bed.name}。", "wake")
+        result = ActionResult.physical(f"你醒来并离开了{bed.name}。", "wake")
+        player.state.last_wake_id = result.physical_event["event_id"]
+        return result
     if action == "attend" and len(words) == 1:
         return ClassSession.attend(player, world)
     if action == "write" and len(words) == 2:
@@ -210,8 +213,8 @@ def execute_at_position(player, command: str, world: "WorldMap", *, after_walk=F
     if action == "buy":
         return ActionResult("denied", "购买需要在启用支付的多人实验中使用居民钱包。")
     if action in ("stand", "inspect") or action in ITEM_ACTION_METHODS:
-        item_id = words[1].strip() if len(words) == 2 else None
-        return interact(player, action, world, item_id, after_walk=after_walk)
+        target_name = words[1].strip() if len(words) == 2 else None
+        return interact(player, action, world, target_name, after_walk=after_walk)
     if action == "move":
         target = move_target(words, world)
         if isinstance(target, ActionResult):
@@ -234,5 +237,5 @@ def execute_at_position(player, command: str, world: "WorldMap", *, after_walk=F
         return interact(player, action, world, words[1].strip(), after_walk=after_walk)
     return ActionResult(
         "denied",
-        "可用命令：look、rooms 建筑名、say 内容、listen、move 建筑名或地表名、move x y z、status、stop、enter 建筑名 [房间名]、exit、inspect 物品名或建筑名、get 物品名、stand、inventory、eat 食物名、sleep 床名、wake、teach 讲台、attend、leave_activity。",
+        "可用命令：look、rooms 建筑名、say 内容、listen、move 建筑名、地表名或地表类型、move x y z、status、stop、enter 建筑名 [房间名]、exit、inspect 物品名或建筑名、get 物品名、stand、inventory、eat 食物名、sleep 床名、wake、teach 讲台、attend、leave_activity。",
     )

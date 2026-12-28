@@ -5,10 +5,10 @@ H40 提供单人预览和 SEED 网络实验两种运行方式。可以直接用�
 | 你想做什么 | 从哪里开始 | 所需环境 |
 | --- | --- | --- |
 | 试用自带地图或已有地图 | [快速预览](#快速预览) | Python 3.10+，只用标准库 |
-| 用 OpenStreetMap 生成街区或校园底图 | [下载数据并生成底图](../../map/data/README.md) | Python 3.10+，补全缺失属性时需要文本模型 |
+| 用 OpenStreetMap 生成街区或校园底图 | [下载数据并生成底图](../../map/regions/README.md) | Python 3.10+，补全缺失属性时需要文本模型 |
 | 添加房间、家具或教室 | [定制地图](#定制地图) | 已生成的地图或原始街区数据 |
 | 将地图部署到模拟网络 | [启动实验](#启动实验) | SEED Emulator、Docker 和 Docker Compose |
-| 为玉泉校区的居民分配床位、设置授课人和超市 | [E99 地图定制说明](../../experiments/E99_virtual_world_with_agents/README.md#prepare-the-yuquan-map) | 玉泉底图和 E99 居民名单 |
+| 为玉泉校区的居民分配床位、设置授课人和超市 | [E99 地图定制说明](../../experiments/E99_virtual_world_with_agents/README.md#prepare-the-yuquan-map) | 玉泉底图和场景配置 |
 
 下文命令均在 H40 目录执行。如果当前位于仓库根目录，先运行以下命令。
 
@@ -18,20 +18,20 @@ cd examples/H40_build_map_from_realworld
 
 ## 快速预览
 
-在 H40 目录选择一条命令。省略参数时，Play 优先读取项目的 `map/yuquan/base_map.json`，缺少底图时加载[共享示例街区](../../map/example.json)。
+在 H40 目录选择一条命令。省略地图参数时，预览和编译都使用[共享示例街区](../../map/example.json)。使用 `--base` 指定要预览的地区。
 
 ```bash
-# 使用默认地图
+# 使用示例街区
 python3 start.py play
 
 # 指定一份共享底图，离线生成房间和入口
-python3 start.py play --base ../../map/zijingang/base_map.json
+python3 start.py play --base ../../map/regions/zijingang/base_map.json
 
 # 直接加载已有的可玩地图
 python3 start.py play --map ../../map/example.json
 ```
 
-预览和编译使用同一套地图选择规则。H40 展示通用场景，E41、E99 会额外应用实验配置。H40 的预览文件和部署地图分别保存在项目 `map/.runtime/previews/` 和 `map/.runtime/worlds/` 下。
+预览和编译使用同一套地图选择规则。H40 使用通用的宿舍、教室和[餐饮模板匹配规则](../../map/prepare_world_map.py)，E41、E42、E99 还会应用各自的实验配置。H40 的预览文件和部署地图分别保存在项目 `map/.runtime/previews/` 和 `map/.runtime/worlds/` 下。
 
 打开 <http://127.0.0.1:8088/>，用「全图」检查覆盖范围，用「定位」回到角色附近。滚轮或双指可缩放，拖动可平移，悬停可查看地物名称。
 
@@ -40,11 +40,11 @@ python3 start.py play --map ../../map/example.json
 | Play 指令 | 用途 |
 | --- | --- |
 | `look` | 查看当前位置、附近道路、建筑和地表 |
-| `move 灯光球场`、`move 篮球场` | 按名字或类型走到场内，也可用 `look` 列出的地表 ID 指定目标 |
+| `move 灯光球场`、`move 篮球场` | 按名称走到指定场地，或按类型寻找附近可达的场地 |
 | `move 25 -18 0` | 前往示例坐标，实际目标请选地图上的可达位置 |
 | `stop` | 停止行走 |
 | `rooms 建筑名` | 查看已配置的房间，使用地图中的实际建筑名 |
-| `enter 建筑名 房间号` | 自动走到入口并进入房间 |
+| `enter 建筑名 房间名` | 自动走到入口并进入房间 |
 | `exit` | 离开房间 |
 
 坐标单位为米，向东为 +X，向北为 +Y，地面为 Z = 0。玩家出生点可能与地图原点不同。
@@ -59,22 +59,22 @@ python3 start.py play --stop
 
 ### 从场景描述生成地图
 
-[地图生成器](../../emuvista/services/EmuVistaSim/plugins/osm/generator.py) 接收一份 `MapBase` 和场景参数。基础文件保存 OSM 地物、投影参数、来源信息及可选的模型补全结果。多个实验可以复用同一份文件。每次调用都会新建世界，房间、床位、库存、玩家与入口互相独立。
+[地图生成器](../../map/world_generator.py) 接收一份 `MapBase` 和场景参数。基础文件保存 OSM 地物、投影参数、来源信息及可选的模型补全结果。多个实验可以复用同一份文件。每次调用都会新建世界，房间、床位、库存、玩家与入口互相独立。
 
-从 [Overpass 数据](../../map/data/README.md)生成[共享底图](../../map/)。以下命令在 H40 目录运行，已有底图时只需第二条。第一条命令默认读取 [map/.env](../../map/data/README.md#模型配置) 补全缺失属性，使用 `--offline` 可跳过补全。
+从 [Overpass 数据](../../map/regions/README.md)生成[共享底图](../../map/)。以下命令在 H40 目录运行，已有底图时只需第二条。第一条命令默认读取 [map/.env](../../map/regions/README.md#模型配置) 补全缺失属性，使用 `--offline` 可跳过补全。
 
 ```bash
-python3 ../../map/build_map.py --input ../../map/yuquan/raw.json --name 浙江大学玉泉校区
-python3 start.py play --base ../../map/yuquan/base_map.json
+python3 ../../map/build_base_map.py --input ../../map/regions/yuquan/raw.json --name 浙江大学玉泉校区
+python3 start.py play --base ../../map/regions/yuquan/base_map.json
 ```
 
 在仓库根目录运行以下 Python 示例。校医院在 OSM 中只有场所边界。示例在边界内生成一座模拟门诊楼，并指定候诊椅的容量。
 
 ```python
-from emuvista.services.EmuVistaSim.plugins.osm import MapBase
-from emuvista.services.EmuVistaSim.plugins.osm.generator import build_map
+from map.osm import MapBase
+from map.world_generator import generate_world
 
-base = MapBase.load("map/yuquan/base_map.json")
+base = MapBase.load("map/regions/yuquan/base_map.json")
 clinic = {
     "type": "医院",
     "buildings": {
@@ -88,7 +88,7 @@ clinic = {
         }
     },
 }
-world = build_map(base, premises={"osm_way_252081342": clinic}, output="campus.json")
+world = generate_world(base, premises={"osm_way_252081342": clinic}, output="campus.json")
 ```
 
 也可用 `MapBase.from_overpass("area.json", name="街区")` 直接读取原始数据。它默认离线运行。投影原点取首个有效坐标，范围由 Overpass 查询控制。
@@ -98,7 +98,7 @@ world = build_map(base, premises={"osm_way_252081342": clinic}, output="campus.j
 | `premises` | 按场所 ID 组织楼栋。`size` 指宽度和进深（米），`levels` 默认为 1。每栋楼的 `rooms` 按房号组织，每个房间可提供 `items`。 |
 | `interiors` | 按建筑 ID 指定房间，可使用[医院、餐馆和食堂预制件](../../map/README.md#加载和定制)，例如 `{"prefab": "canteen", "tables": 6, "seats": 4}`。 |
 | `classrooms` | 使用下文的教学楼模板。打开 `include_default_classrooms` 会保留其他教学楼的默认教室，并支持按房号指定个别教室。 |
-| `housing`、`residents` | 按宿舍 ID 提供 `assignments` 和 `descriptions`，居民名单用于验证每人恰好分到一个床位。 |
+| `housing` | 按宿舍 ID 提供床位分配 `assignments` 或寝室描述 `descriptions`。床位按姓名分配，`room` 和 `bed` 必填，`item` 可选。 |
 | `supermarkets` | 按建筑 ID 指定 `owner`、`products` 和可选的入口，例如 `["east", 0.25]` 表示东侧从南向北四分之一处。 |
 | `spawn_road`、`all_entrances` | 在指定路段中点出生。默认只为带房间的建筑生成入口，打开此选项可为所有建筑生成入口。 |
 | `floor_defaults`、`unique_names` | 按建筑 ID 补充缺失层数，或给重名的楼栋依次编号。 |
@@ -109,21 +109,21 @@ world = build_map(base, premises={"osm_way_252081342": clinic}, output="campus.j
 
 建图时，名称含“教学楼”或“教学大楼”且尚无房间的建筑会自动套用[教室模板](../../emuvista/services/EmuVistaSim/world/map_objects/prefabs/classroom/template.json)。默认每层两间，每间六座，配有讲台和黑板。层数取自 `building_profile.levels`，缺失时按一层生成。
 
-要统一调整所有自动识别的教学楼，可以新建 `classrooms.json`，写入以下配置。
+要调整实验中的教学楼，直接修改实验目录下的 [customize.py](../../experiments/E99_virtual_world_with_agents/customize.py)。例如，要给所有自动识别的教学楼应用相同布局，设置以下变量。
 
-```json
-{
+```python
+CLASSROOMS = {
   "rooms_per_floor": 3,
   "seats": 20,
   "teacher": "public"
 }
 ```
 
-要在特定建筑内生成教室，也可以将该文件改成按建筑 ID 或唯一楼名组织的方案。此时只处理列出的建筑。请把下面的 `osm_way_123456` 换成自己地图中的 ID。
+也可以按建筑 ID 或唯一楼名指定布局。例如，下面的配置只定制第五教学大楼。启用 `include_default_classrooms` 时，其他教学楼沿用默认模板。
 
-```json
-{
-  "osm_way_123456": {
+```python
+CLASSROOMS = {
+  "第五教学大楼": {
     "rooms_per_floor": [2, 1],
     "seats": 24,
     "rooms": {
@@ -133,12 +133,12 @@ world = build_map(base, premises={"osm_way_252081342": clinic}, output="campus.j
 }
 ```
 
-这个方案在一楼生成 101 和 102，二楼生成 201。101 限 Alice 授课，另外两间使用公开讲台。数组中填 `0` 可跳过某层。只配置 `rooms` 时，脚本只创建列出的房间。
+这个方案在一楼生成 101 和 102，二楼生成 201。101 限 Alice 授课，另外两间使用公开讲台。数组中填 `0` 可跳过某层。
 
-将方案保存到 H40 目录的 `classrooms.json`，直接预览。部署时可以向 `experiment.py` 传入相同的参数。
+修改后重新编译实验即可生效。若想先在 H40 预览 E99 的修改，在 E99 目录运行 `python3 customize.py`，再回到 H40 目录加载导出的地图。
 
 ```bash
-python3 start.py play --base ../../map/yuquan/base_map.json --classrooms classrooms.json
+python3 start.py play --map ../../map/.runtime/previews/E99_virtual_world_with_agents/map.json
 ```
 
 进入教室后可用 `teach 讲台` 开课。学生坐下后用 `attend` 听课。详见[课堂与活动](../../emuvista/services/EmuVistaSim/README.md#classrooms-and-activities)。
@@ -188,9 +188,9 @@ python3 start.py
 
 ## 常见问题
 
-- **打开后仍是示例街道**　确认建图成功，并用 `python3 start.py play --base ../../map/yuquan/base_map.json` 显式加载底图。`--map` 只接受成品地图。
+- **打开后仍是示例街道**　确认建图成功，并用 `python3 start.py play --base ../../map/regions/yuquan/base_map.json` 显式加载底图。`--map` 只接受成品地图。
 - **地图上有建筑但进不去**　先用 `rooms 建筑名` 查看房间。多数建筑只生成外观，需另外配置房间和可达入口。
-- **道路超出选区或地图显得很小**　检查原始数据里是否有很长的道路或大面积地块。可以[缩小查询范围后重新导出](../../map/data/README.md#下载原始数据)，或在 Play 中用「定位」查看角色附近。
+- **道路超出选区或地图显得很小**　检查原始数据里是否有很长的道路或大面积地块。可以[缩小查询范围后重新导出](../../map/regions/README.md#下载原始数据)，或在 Play 中用「定位」查看角色附近。
 
 ## 数据许可
 

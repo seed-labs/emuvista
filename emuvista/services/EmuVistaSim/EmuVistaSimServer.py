@@ -24,6 +24,7 @@ class EmuVistaSimServer(Server):
         self._speech_key = None
         self._hostname = None
         self._payment = None
+        self._income_state = None
 
     def setResidents(self, residents):
         """Set the roster of residents identified by their emulator network address."""
@@ -90,7 +91,7 @@ class EmuVistaSimServer(Server):
         config = {'url': f'http://{self._hostname}:8088'}
         if self._payment:
             if 'shop' in self._payment:
-                config['shop'] = self._payment['shop']['building']
+                config['shop'] = True
             else:
                 config['purchase_token'] = self._payment['purchase_token']
         from emuvista.services.AgentService import AgentApp
@@ -106,12 +107,30 @@ class EmuVistaSimServer(Server):
         }
         return self
 
-    def connectShop(self, shop, building, delivery_key, *, registers=()):
-        """Use Shop checkout and accept fulfillment only from its server."""
-        if not self._payment or not building or not delivery_key:
-            raise ValueError('Shop needs connectPayment(), a building ID and a delivery key')
+    def enableActivityIncome(self, payment, rules, employer, *, state=None):
+        """Register a separate payroll wallet after resident wallet assignment."""
+        if not self._payment or not rules:
+            raise ValueError("Connect Payment and specify a paid activity")
+        for rule in rules.values():
+            if any(type(rule.get(k)) is not int or rule[k] <= 0 for k in ("seconds", "amount_minor")):
+                raise ValueError("Activity duration and wage in cents must be positive integers")
+        payment.addUser("SEED", employer)
+        self._payment["income"] = {
+            "rules": rules,
+            "employer": {"url": payment.getURL(), "email": employer["email"], "password": employer["password"],
+                         "account": payment.getInitialAccountId("SEED", employer["email"])},
+        }
+        if state is not None:
+            self._income_state = Path(state).resolve()
+            self._income_state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        return self
+
+    def connectShop(self, shop, delivery_key, *, registers):
+        """Enable Shop checkout for the supplied cash register IDs."""
+        if not self._payment or not delivery_key:
+            raise ValueError('Shop needs connectPayment() and a delivery key')
         self._payment['shop'] = {
-            'building': building, 'key': delivery_key, 'registers': list(registers),
+            'key': delivery_key, 'registers': list(registers),
             'catalog': shop.getURL() + '/wp-json/emuvista/v1/catalog?limit=100',
         }
         return self
@@ -145,6 +164,13 @@ class EmuVistaSimServer(Server):
             node.addSharedFolder('/run/emuvistasim', './sim', bind={'create_host_path': False})
             env += 'EMUVISTA_PLAY_SOCKET=/run/emuvistasim/api.sock '
         if self._payment:
+            if "income" in self._payment:
+                node.addSoftware("python3-requests")
+                client = HERE.parents[1] / "bundles/PaymentBundle/tools/skills/payment/scripts"
+                for module in ("client.py", "payment.py", "transactions.py"):
+                    node.importFile(str(client / module), "/opt/world/wage_client/" + module)
+                if self._income_state:
+                    node.addSharedFolder("/var/lib/activity-income", str(self._income_state))
             node.setFile('/etc/game-payment.json', json.dumps(self._payment))
             node.addBuildCommandAtEnd('chmod 600 /etc/game-payment.json')
             env += 'EMUVISTA_PAYMENT_FILE=/etc/game-payment.json '

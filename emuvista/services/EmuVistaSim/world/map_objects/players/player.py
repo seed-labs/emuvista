@@ -120,23 +120,24 @@ class Player:
         if isinstance(destination, ActionResult):
             return destination
         building, room = destination
+        name, label = world.entry_names(building, room)
         if self.in_virtual_room(world) and self.location_id != building.id:
             return ActionResult("denied", "请先用 exit 离开当前建筑。")
         if isinstance(room, SpatialRoom):
             if self.position is None or not room.contains(self.position):
                 return ActionResult("denied", "尚未走进目标房间。")
             if not after_walk:
-                return ActionResult("unchanged", f"你已在{room.name}。")
-            return ActionResult("completed", f"已进入{room.name}。")
+                return ActionResult("unchanged", f"你已在{label}。")
+            return ActionResult("completed", f"已进入{label}。")
         if self.location_id == building.id and self.room_id == room.id:
-            return ActionResult("unchanged", f"你已在{building.name}的{room.name}。")
+            return ActionResult("unchanged", f"你已在{name}的{label}。")
         if self.position != building.doorway:
             return ActionResult("denied", "尚未到达建筑入口。")
         world.leave_position(self)
         self._speech = None
         self.location_id = building.id
         self.room_id = room.id
-        return ActionResult("completed", f"已进入{building.name}的{room.name}。")
+        return ActionResult("completed", f"已进入{name}的{label}。")
 
     def exit(self, world: "WorldMap", *, after_walk=False) -> ActionResult:
         if after_walk and self.room_id is None:
@@ -261,8 +262,8 @@ class Player:
     def resolve_item(self, action, target, world, *, after_walk=False):
         return targets.resolve_item(self, action, target, world, after_walk=after_walk)
 
-    def interact(self, action, world, item_id=None, *, after_walk=False):
-        return commands.interact(self, action, world, item_id, after_walk=after_walk)
+    def interact(self, action, world, target_name=None, *, after_walk=False):
+        return commands.interact(self, action, world, target_name, after_walk=after_walk)
 
     def execute(self, command: str, world: "WorldMap") -> str:
         return self.execute_local(command, world).result

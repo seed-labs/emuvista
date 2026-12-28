@@ -16,8 +16,9 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 
+from emuvista.deployment_paths import project_name
 from emuvista.services.EmuVistaSim.plugins.play.background import READY_FD, announce_ready, manage
-from emuvista.services.EmuVistaSim.plugins.play.deployment import SIM, project_name
+from emuvista.services.EmuVistaSim.plugins.play.deployment import SIM
 
 AGENT_LABEL = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.'
 
@@ -220,7 +221,9 @@ def serve_play(output, port, name):
     if not (output / 'sim').is_dir():
         raise RuntimeError('Play requires a world compiled with EmuVistaSim.')
     services = Compose(output / 'docker-compose.yml').services()
-    handler = online_play(output, services, HERE / '.runtime', name, 'E99')
+    ports = {label: int(services[service]['ports'][0]['published'])
+             for label, service in (('payment', 'payment-gateway'), ('shop', 'hnode_154_shop'))}
+    handler = online_play(output, ports, HERE / '.runtime', name, 'E99')
     with ThreadingHTTPServer(('127.0.0.1', port), handler) as server:
         announce_ready(f'E99 Play → http://127.0.0.1:{port}/')
         # Compose can leave api.sock behind after the simulator stops.

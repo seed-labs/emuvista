@@ -57,6 +57,10 @@ if reply.get("action_status") == "completed" and "physical_event" in reply:
 
 `eat` 抵消 `satiety_hours` 小时的饥饿积累。`sleep` 和 `wake` 切换疲惫公式。接口首次应用返回 `True`，重复的 `event_id` 返回 `False`。宿主调用 `save()` 时，事件编号与状态一同保存。接入物理世界后，模型对事件的评价不再改变饥饿和疲惫。
 
+接入游戏的居民执行 `sleep` 时，游戏客户端用 [sleep_check()](checkpoint.py) 从最近一次疲劳起点推算当前分值。低于 1 分时不能占床。起床回执尚未存档时，游戏会拒绝使用旧状态再次入睡。
+
+睡眠时，`advance(time, idle=...)` 在疲劳降至 0.05 或以下时返回 `natural_wake=True`。宿主执行 `wake`，收到成功回执后才切换到清醒状态。DSH 在时钟推送时检查，LangChain 在决策前和休息等待期间检查。两个阈值见 [StateConfig](character_state/config.py)。
+
 ## 运行约定
 
 - 内置模型客户端保留 120 秒连接超时，不设响应读取时限。仅理解请求附加 `chat_template_kwargs={"enable_thinking": false}`。请求日志保留阶段、耗时和用量，不记录提示词及回复正文。

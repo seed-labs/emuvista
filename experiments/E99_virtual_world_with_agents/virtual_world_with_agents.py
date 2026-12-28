@@ -8,19 +8,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from seedemu.core import Binding, Filter
-
 from emuvista.persona import InterviewError, createpersonas
 from emuvista.services.AgentService import AgentService
 from emuvista.services.AgentService.AgentService import DEFAULT_FRAMEWORK, SERVER_TYPES
 from examples.H99_virtual_world import (
-    createcompiler,
-    createworld,
+    bind_resident,
+    compile_world,
+    create_experiment_world,
     parse_world_arguments,
 )
-from experiments.E99_virtual_world_with_agents.customize import SCENARIO
-from map.experiment import add_map_arguments, experiment_map
-from map.yuquan import DIRECTORY
+from experiments.E99_virtual_world_with_agents.customize import SCENARIO, validate_housing
 
 HERE = Path(__file__).resolve().parent
 AGENT_ASN = 171
@@ -46,48 +43,33 @@ def main():
                         help='Generate or resume short interviews in --personas using these seed stories')
     parser.add_argument('--framework', choices=SERVER_TYPES, default=DEFAULT_FRAMEWORK,
                         help='Agent framework for each resident (default: %(default)s)')
-    add_map_arguments(parser)
-    args, world_options = parse_world_arguments(parser)
+    args, world_options = parse_world_arguments(parser, with_map=True)
     if args.personas and args.personas.resolve().is_relative_to(args.output.resolve()):
         parser.error('store interviews outside output to preserve them during compilation')
+
     agents = AgentService(HERE / '.env')
     try:
         personas = createpersonas(HERE / 'personas.json', args.personas, seed_manifest=args.seed_manifest,
                                   model_settings=agents.model_settings)
-    except (InterviewError, ValueError, OSError) as error:
+        emu, systems = create_experiment_world(
+            args, experiment='E99', directory=HERE, scenario=SCENARIO,
+            validate_scenario=lambda plan: validate_housing(plan, personas),
+            extra_asns=(AGENT_ASN,), **world_options,
+        )
+    except (InterviewError, KeyError, TypeError, ValueError, OSError) as error:
         parser.error(str(error))
-    if args.services is None or 'emuvistasim' in args.services:
-        try:
-            world_options['map_path'] = experiment_map(HERE, DIRECTORY, SCENARIO, args)
-        except (KeyError, TypeError, ValueError, OSError) as error:
-            parser.error(str(error))
-        print(f"EmuVistaSim map: {world_options['map_path']}", flush=True)
-    emu, systems = createworld(args.state, extra_asns=(AGENT_ASN,), **world_options)
-    physical_world = systems.get('emuvistasim')
-    if physical_world:
-        physical_world.enable_play(HERE / '.runtime', 'E99')
-    initialize_accounts(personas, systems)
 
+    initialize_accounts(personas, systems)
     agents.setClock(emu.getLayer('ClockService'))
     for system in systems.values():
         agents.addToolsFrom(system)
 
-    network = emu.getLayer('Base').getAutonomousSystem(AGENT_ASN)
-    prefix = f'10.{AGENT_ASN}.0.'
-    for index, persona in enumerate(personas, 1):
+    for host_id, persona in enumerate(personas, start=80):
         agent = agents.createagent(persona, framework=args.framework)
-        node = network.createHost(agent.vnode).joinNetwork('net0', address=prefix + str(79 + index))
-        if physical_world:
-            physical_world.register(persona, node)
-        if args.state:
-            node.setLabel('org.emuvista.agent.state-root', str(args.state.resolve()))
-        emu.addBinding(Binding(agent.vnode, filter=Filter(asn=AGENT_ASN, nodeName=agent.vnode)))
+        bind_resident(emu, systems, persona, agent.vnode, asn=AGENT_ASN, host_id=host_id, state=args.state)
+
     emu.addLayer(agents)
-    emu.render()
-    emu.compile(createcompiler(emu, systems), str(args.output.resolve()), override=True)
-    if physical_world:
-        (args.output / 'sim').mkdir(mode=0o700)
-        physical_world.install_play(args.output)
+    compile_world(emu, systems, args.output)
 
 
 if __name__ == '__main__':

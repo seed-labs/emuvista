@@ -6,6 +6,8 @@ import json
 import os
 import sys
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from time import time_ns
 
 
 def buy(settings, game, text):
@@ -20,8 +22,20 @@ def buy(settings, game, text):
     return buy_from_shop(settings, game, text, payment_client, Shop)
 
 
+def stage_event(settings, result):
+    """Pass the private receipt to the resident bridge without printing its ID."""
+    if not settings.get('soul') or result.get('action_status') != 'completed' or not result.get('physical_event'):
+        return
+    folder = Path(settings['soul']['checkpoint']).parent / 'game-events'
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with NamedTemporaryFile('w', dir=folder, prefix=f'{time_ns()}-', delete=False) as stream:
+        json.dump(result['physical_event'], stream)
+    path = Path(stream.name)
+    path.rename(path.with_suffix('.json'))
+
+
 def main():
-    from skills.game.scripts.client import public_result, send_command
+    from skills.game.scripts.client import public_result, resident_command
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['command'])
@@ -36,7 +50,8 @@ def main():
         if text.split(maxsplit=1)[0].lower() == 'buy':
             result = buy(settings, game, text)
         else:
-            result = send_command(game, {'command': text})
+            result = resident_command(settings, game, text)
+        stage_event(settings, result)
     except Exception as error:
         print(json.dumps({'error': str(error)}, ensure_ascii=False))
         return 1

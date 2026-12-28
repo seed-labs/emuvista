@@ -54,8 +54,12 @@ def add_world_arguments(parser, *, choices=tuple(_SERVICES)):
                         help='Override the social recommendation strategy in world.json')
 
 
-def parse_world_arguments(parser, *, choices=tuple(_SERVICES)):
+def parse_world_arguments(parser, *, choices=tuple(_SERVICES), with_map=False):
     """Share deployment options between H99 and experiments built on it."""
+    if with_map:
+        from map.prepare_world_map import add_map_arguments
+
+        add_map_arguments(parser)
     parser.add_argument('--output', type=Path, default=Path('output'))
     parser.add_argument('--state', type=Path, help='Preserve state in this directory')
     add_world_arguments(parser, choices=choices)
@@ -233,6 +237,34 @@ def createworld(state=None, *, topology='full', services=None, extra_asns=(), so
     return emu, systems
 
 
+def create_experiment_world(args, *, experiment, directory, scenario, validate_scenario=None, **world_options):
+    """Prepare the selected systems and the Play account before resident initialization."""
+    services = world_options.get('services')
+    if services is None or 'emuvistasim' in services:
+        from map.prepare_world_map import prepare_world_map
+
+        map_path = prepare_world_map(directory, scenario, args, validate_scenario=validate_scenario)
+        print(f'EmuVistaSim map: {map_path}', flush=True)
+        world_options['map_path'] = map_path
+
+    emu, systems = createworld(args.state, **world_options)
+    if 'emuvistasim' in systems:
+        systems['emuvistasim'].enable_play(directory / '.runtime', experiment)
+    return emu, systems
+
+
+def bind_resident(emu, systems, persona, vnode, *, asn, host_id, state=None):
+    """Place a resident on the network and register the same host with the physical world."""
+    network = emu.getLayer('Base').getAutonomousSystem(asn)
+    node = network.createHost(vnode).joinNetwork('net0', address=f'10.{asn}.0.{host_id}')
+    if 'emuvistasim' in systems:
+        systems['emuvistasim'].register(persona, node)
+    if state:
+        node.setLabel('org.emuvista.agent.state-root', str(Path(state).resolve()))
+    emu.addBinding(Binding(vnode, filter=Filter(asn=asn, nodeName=vnode)))
+    return node
+
+
 def createcompiler(emu, systems):
     """Attach application containers to rendered networks using the native compiler."""
     compiler = Docker(platform=Platform.AMD64)
@@ -249,12 +281,21 @@ def createcompiler(emu, systems):
     return compiler
 
 
+def compile_world(emu, systems, output):
+    """Render once, then install Play files in the newly compiled output directory."""
+    output = Path(output).resolve()
+    emu.render()
+    emu.compile(createcompiler(emu, systems), str(output), override=True)
+    if 'emuvistasim' in systems:
+        (output / 'sim').mkdir(mode=0o700)
+        systems['emuvistasim'].install_play(output)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     args, world_options = parse_world_arguments(parser, choices=tuple(_CONFIGURATION))
     emu, systems = createworld(args.state, **world_options)
-    emu.render()
-    emu.compile(createcompiler(emu, systems), str(args.output.resolve()), override=True)
+    compile_world(emu, systems, args.output)
 
 
 if __name__ == '__main__':

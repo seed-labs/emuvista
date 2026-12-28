@@ -93,6 +93,10 @@ class AgentSoul:
         """按模拟时间应用本居民的进食、入睡或起床回执。已处理过的事件返回 False。"""
         return self._cognition.apply_physical_event(time, event)
 
+    @property
+    def sleeping(self):
+        return self._cognition.character_state._sleeping
+
     def advance(self, time, idle=None):
         """时钟推送只更新情绪和需求，不进行观察、联想或记忆整理。"""
         previous = self._cognition._time
@@ -102,7 +106,12 @@ class AgentSoul:
         now = self._cognition._time
         if now == previous:
             return {}
-        signals = self._cognition.character_state.signals
+        character = self._cognition.character_state
+        if (character.physical_world and self.sleeping
+                and state["scores"]["needs"]["fatigue"] <= character.config.natural_wake_fatigue):
+            # The game must confirm that the bed was released before fatigue can grow again.
+            return {"natural_wake": True, "needs": [], "stimulus": "", "first": False}
+        signals = character.signals
         due = signals.check(now, state["scores"]["needs"], idle)
         return {"needs": due, "stimulus": "".join(signals.messages[key] for key in due),
                 "first": previous is None}

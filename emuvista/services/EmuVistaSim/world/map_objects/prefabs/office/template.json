@@ -1,0 +1,24 @@
+{
+  "name": "办公楼",
+  "width": 24,
+  "depth": 16,
+  "desks": 6,
+  "rooms": [
+    {
+      "id": "office",
+      "name": "办公室",
+      "description": "窗边是一排配有电脑的独立工位。选一个空位，用 work 工位01 开始办公，会自动入座。用 status 查看进度。提前起身、换座、离开或 leave_activity 会中断本次工作。",
+      "items": []
+    },
+    {
+      "id": "meeting",
+      "name": "会议室",
+      "description": "长桌旁有一块白板，适合当面讨论。办公请去办公室。",
+      "items": [
+        {"id": "table", "name": "会议桌", "type": "table"},
+        {"id": "chairs", "name": "会议椅", "type": "chair", "seats": 8},
+        {"id": "board", "name": "白板"}
+      ]
+    }
+  ]
+}

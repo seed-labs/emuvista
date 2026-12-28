@@ -72,8 +72,7 @@ def load_game(path: Path, actions: Path | None = None):
 
 def bearer_identity(key: UUID) -> str:
     """Derive a public avatar ID without exposing the private Play credential."""
-    # Keep the original UUID namespace so existing players retain their wallet identities.
-    return str(uuid5(NAMESPACE_URL, f"emuvista:e20:join:{key}"))
+    return str(uuid5(NAMESPACE_URL, f"emuvista:join:{key}"))
 
 
 class AgentGame:
@@ -109,8 +108,6 @@ class AgentGame:
         if payment:
             self.shop = payment.get("shop")
             if self.shop:
-                building = self.world.building(self.shop["building"])
-                self.shop_register = building.get_room("sales_floor").get_item("checkout")
                 self.shop_items = {}
                 self.shop_products = {}
                 self.delivered_orders = set()
@@ -121,19 +118,17 @@ class AgentGame:
             self.sellers = {self.profiles[i]["name"]: account for i, account in self.wallets.items()}
             if len(self.sellers) != len(self.wallets):
                 raise ValueError("Wallet owners must have unique names")
-            enabled = set(self.shop.get("registers", ())) if self.shop else set()
-            if self.shop:
-                enabled.add(self.shop_register.id)
+            enabled = set(self.shop["registers"]) if self.shop else set()
             for building in self.world.all_buildings:
                 for room in building.rooms:
-                    for item in room.items:
-                        if not isinstance(item, CashRegister) or (self.shop and item.id not in enabled):
+                    for item in CashRegister.in_room(room):
+                        if self.shop and item.id not in enabled:
                             continue
                         item.payment_enabled = True
                         if self.shop:
                             enabled.remove(item.id)
                             for code in item.catalog:
-                                key = item.shop_item(code, primary=item is self.shop_register)
+                                key = item.shop_item(code)
                                 if key in self.shop_items:
                                     raise ValueError(f"重复的商店商品码 {key}")
                                 self.shop_items[key] = (item, code)
@@ -209,6 +204,8 @@ class AgentGame:
 
     def advance_walks(self):
         # Sample everyone at the same instant under the world lock, including listeners.
+        if self.world.activities.income:
+            self.world.activities.income.advance()
         now = monotonic()
         for player in self.players.values():
             player.advance(self.world, now)
@@ -218,8 +215,9 @@ class AgentGame:
         if player.room_id is not None:
             room = player.current_room(self.world)
             building = self.world.building(player.location_id)
+            name, destination = self.world.entry_names(building, room)
             state.update(building_id=player.location_id, room_id=player.room_id,
-                         building_name=building.name, room_name=room.name, room_kind=room.kind)
+                         building_name=name, room_name=destination, room_kind=room.kind)
         return state
 
     def avatars(self, *, include_speech=False):
@@ -302,18 +300,12 @@ class AgentGame:
                     continue
                 self.shop_products[key], listing.price_minor, listing.stock = product
 
-    def buy(self, identity, code, budget_minor, checkout_walk_id=None):
+    def buy(self, identity, product_name, budget_minor, checkout_walk_id=None):
         player = self.players[identity]
         room = player.current_room(self.world)
-        register = next((item for item in room.items if isinstance(item, CashRegister)), None) if room else None
-        if register:
-            target = " ".join(code.split())
-            names = register.product_names()
-            if target in names:
-                code = names[target]
-            elif any(" ".join(entry.name.split()) == target for entry in register.catalog.values()):
-                return {"action_status": "denied", "result": "有多种同名商品，请按 status 列出的完整名称购买。",
-                        **self.player_state(player)}
+        registers = [r for r in CashRegister.in_room(room) if r.payment_enabled] if room else []
+        target = " ".join(product_name.split())
+        register, code = CashRegister.product_names(registers).get(target, (None, None))
         # Only resume the same product and walk. A cancelled or superseded
         # approach must never start another walk or issue a payment quote.
         if checkout_walk_id is not None and (
@@ -326,10 +318,13 @@ class AgentGame:
             return {"action_status": "denied", "result": "正在步行，请到达后再购买，或用 stop 原地停下。",
                     **self.player_state(player)}
         self.checkout_walks.pop(identity, None)
-        if not register or not register.payment_enabled:
+        if not registers:
             return {"action_status": "denied", "result": "请先进入有收银台的房间，例如食堂取餐区或超市营业厅。",
                     **self.player_state(player)}
-        if code not in register.catalog:
+        if register is None:
+            if any(" ".join(entry.name.split()) == target for r in registers for entry in r.catalog.values()):
+                return {"action_status": "denied", "result": "有多种同名商品，请按 status 列出的完整名称购买。",
+                        **self.player_state(player)}
             return {"action_status": "denied", "result": "当前房间没有该商品。用 status 查看商品和价格。",
                     **self.player_state(player)}
         if checkout_walk_id is None and not player.can_reach(register, room):
@@ -376,7 +371,7 @@ class AgentGame:
             del self.pending[key]
             return purchase.deliver(self.players[identity])
 
-    def execute(self, identity, command, *, budget_minor=None, checkout_walk_id=None):
+    def execute(self, identity, command, *, budget_minor=None, checkout_walk_id=None, sleep_check=None):
         words = command.split(maxsplit=1)
         action = words[0].lower()
         arguments = words[1:] if action == "say" else command.split()[1:]
@@ -387,6 +382,13 @@ class AgentGame:
         with self.lock:
             player = self._ensure_player(identity)
             self.advance_walks()
+            if action == "sleep" and (self.profiles[identity].get("agentsoul") or sleep_check is not None):
+                # A batched wake + sleep can arrive before the client has saved the wake receipt.
+                last = player.state.last_wake_id
+                if not sleep_check or (last and sleep_check.get("wake_id") != last):
+                    return {"action_status": "denied", "result": "睡眠状态尚未同步，暂时无法入睡。",
+                            **self.player_state(player)}
+                player.state.sleep_allowed = sleep_check["allowed"]
             if command == "listen":
                 return {**self.execute_here(identity, command), "heard": player.messages(history=True)}
             if action == "buy" and (self.purchase_token or self.shop) and not player.state.bed:

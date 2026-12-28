@@ -182,21 +182,28 @@ when host access is enabled; inside the emulator, use the corresponding service
 URL with the same path and token. E99 remains the optional way to initialize people
 and run Agents automatically.
 
+## Build a world from Python
+
 H99 loads `world.json` once. `createworld(state=None)` returns a native, unrendered
-SEED `Emulator` and a separate system map. Additional services can be added before rendering:
+SEED `Emulator` and a separate system map. Add any extra services before calling
+`compile_world`.
 
 ```python
 emu, systems = createworld()
-emu.render()
-emu.compile(createcompiler(emu, systems), "output", override=True)
+compile_world(emu, systems, "output")
 ```
 
-World settings remain internal to H99. `createcompiler(emu, systems)` attaches containers to rendered
-networks and registers them with the native Docker compiler. `emu.compile()` then
-calls each Bundle's `configure()` and `install()`.
-E99 supplies personal accounts through `EmailBundle.addUser`, `PaymentBundle.addUser`,
-`ShopServer.addUser`, `NextcloudServer.addUser` and `BankBundle.addCustomer` before compilation. Agent setup
-and tool registration are in E99; the marketplace runs on a native host through ShopService.
+For experiments with residents, follow the [E99 entry point](../../experiments/E99_virtual_world_with_agents/virtual_world_with_agents.py).
+
+1. Call `parse_world_arguments(parser, with_map=True)` to include map options.
+   `create_experiment_world` uses the experiment's directory, name and scenario
+   to prepare the map and Play account when EmuVistaSim is selected.
+2. Initialize accounts, register tools and create agents in the experiment. Call
+   `bind_resident` once per agent to place its host, label saved state and register
+   the host with EmuVistaSim when enabled.
+3. Add the agent layer and call `compile_world`. H99 renders the network, attaches
+   containers with `createcompiler` and invokes the native Docker compiler. After
+   compilation, deployments with EmuVistaSim receive the Play client and socket directory.
 
 Each application declares its partners in `world.json`, for example:
 

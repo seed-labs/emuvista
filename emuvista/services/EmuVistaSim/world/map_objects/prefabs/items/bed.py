@@ -20,6 +20,8 @@ class Bed(Item):
             return ActionResult("denied", f"{bed.name}是{bed.owner}的床位。")
         if player.state.bed:
             return ActionResult("unchanged", "你已经在睡觉了。用 wake 起床。")
+        if not player.state.sleep_allowed:
+            return ActionResult("denied", "你现在精力很充沛，暂时睡不着。")
         if world.sleeper(bed) or world.occupants(bed):
             return ActionResult("denied", f"{bed.name}已有人使用。")
         return None

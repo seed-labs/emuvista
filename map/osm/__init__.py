@@ -4,7 +4,7 @@ from pathlib import Path
 
 from emuvista.services.EmuVistaSim.world.world_map import WorldMap
 
-from .base import MapBase, read_overpass
+from .base_map import MapBase, read_overpass
 from .converter import build_map
 from .geometry import LocalMap
 

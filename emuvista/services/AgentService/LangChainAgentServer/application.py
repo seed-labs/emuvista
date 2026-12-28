@@ -41,6 +41,7 @@ class ResidentState(TypedDict, total=False):
     acting: bool
     scheduled: bool
     retry_event: dict | None
+    natural_wake: bool
 
 
 class ResidentStopped(Exception):
@@ -126,6 +127,8 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
         counters.update(calls=0, error=None)
         if state.get('retry_event'):
             event = state['retry_event']
+        elif state.get('natural_wake') or resident.wake_if_rested(context):
+            event = {'source': 'device', 'type': 'natural_wake', 'text': '我已经睡够了，自然醒来并起床了。'}
         elif state.get('scheduled'):
             event = {'source': 'schedule', 'type': 'due', 'text': state['rest_reason']}
         else:
@@ -184,10 +187,19 @@ def build_graph(context, model, checkpoints, stop, *, default_rest=120, maximum=
         return 'wait'
 
     def wait(state):
-        remaining = max(0, state.get('wake_at', 0) - context.clock.now().timestamp())
-        if stop.wait(remaining):
-            raise ResidentStopped()
-        return {}
+        while True:
+            now = context.clock.now()
+            remaining = state.get('wake_at', 0) - now.timestamp()
+            if remaining <= 0:
+                return {'natural_wake': False}
+            if not resident.soul.sleeping:
+                if stop.wait(remaining):
+                    raise ResidentStopped()
+                return {'natural_wake': False}
+            if resident.wake_if_rested(context, now):
+                return {'natural_wake': True}
+            if stop.wait(min(60, remaining)):
+                raise ResidentStopped()
 
     graph = StateGraph(ResidentState)
     graph.add_node('wake', wake)

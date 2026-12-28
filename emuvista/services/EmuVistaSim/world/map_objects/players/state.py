@@ -20,6 +20,8 @@ class PlayerState:
     walk: "Walk | None" = None
     seat: "Item | None" = None
     bed: "Item | None" = None
+    sleep_allowed: bool = True
+    last_wake_id: str | None = None
     session: "Activity | None" = None
 
     @property

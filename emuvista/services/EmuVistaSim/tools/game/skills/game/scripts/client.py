@@ -1,5 +1,6 @@
 """Shared Sim command and checkout protocol for resident clients."""
 
+from datetime import datetime
 from decimal import Decimal
 from time import sleep
 
@@ -9,13 +10,23 @@ from .checkout import shop_purchase, signed_in_shop
 
 
 def public_result(result):
-    # Keep instance IDs in the Sim API for renderers and legacy clients.
-    if isinstance(result, dict):
-        result.pop('item_id', None)
-        for key in ('seated_on', 'sleeping_on'):
-            if isinstance(result.get(key), dict):
-                result[key].pop('id', None)
-    return result
+    """Keep protocol keys and payment references out of model-visible replies."""
+    public = {k: result[k] for k in (
+        "action_status", "result", "position", "building_name", "room_name", "room_kind",
+        "amountMinor", "owner",
+    ) if k in result}
+    for key, fields in (
+        ("walk", ("target", "speed", "remaining_distance", "remaining_seconds")),
+        ("seated_on", ("name",)),
+        ("sleeping_on", ("name",)),
+        ("activity", ("kind", "role", "leader", "participants")),
+        ("physical_event", ("type", "satiety_hours")),
+    ):
+        if isinstance(result.get(key), dict):
+            public[key] = {k: result[key][k] for k in fields if k in result[key]}
+    if "heard" in result:
+        public["heard"] = [{"name": m["name"], "text": m["text"]} for m in result["heard"]]
+    return public
 
 
 def send_command(game, body, path='/command', headers=None):
@@ -26,6 +37,21 @@ def send_command(game, body, path='/command', headers=None):
             raise RuntimeError(response.json().get('error', 'Physical world unavailable.'))
         response.raise_for_status()
         return response.json()
+
+
+def resident_command(settings, game, text):
+    body = {'command': text}
+    words = text.split(maxsplit=1)
+    if words and words[0].lower() == 'sleep' and settings.get('soul'):
+        from emuvista.agentsoul.checkpoint import sleep_check
+
+        with Session() as client:
+            client.trust_env = False
+            response = client.get(settings['clock'] + '/time', timeout=15)
+            response.raise_for_status()
+            now = datetime.fromisoformat(response.json()['time'])
+        body['sleep_check'] = sleep_check(settings['soul'], now)
+    return send_command(game, body)
 
 
 def buy_from_shop(settings, game, text, payment_client, shop_class):

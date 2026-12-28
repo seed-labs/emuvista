@@ -107,6 +107,11 @@ def sim_handler(game, *, speech_key=None):
                 payload = json.loads(self.rfile.read(size))
                 if self.path == "/command":
                     command = payload["command"]
+                    sleep_check = payload.get("sleep_check")
+                    if sleep_check is not None and (not isinstance(sleep_check, dict)
+                            or type(sleep_check.get("allowed")) is not bool
+                            or not isinstance(sleep_check.get("wake_id"), (str, type(None)))):
+                        raise ValueError
                     budget = payload.get("budget_minor")
                     checkout_walk_id = payload.get("checkout_walk_id")
                     if checkout_walk_id is not None and not isinstance(checkout_walk_id, str):
@@ -125,7 +130,8 @@ def sim_handler(game, *, speech_key=None):
                 return
             try:
                 if self.path == "/command":
-                    result = game.execute(identity, command.strip(), budget_minor=budget, checkout_walk_id=checkout_walk_id)
+                    result = game.execute(identity, command.strip(), budget_minor=budget,
+                                          checkout_walk_id=checkout_walk_id, sleep_check=sleep_check)
                 else:
                     result = game.confirm_purchase(identity, product, transfer_id)
             except (ConnectionError, TimeoutError) as exc:
@@ -178,14 +184,25 @@ def main():
     parser.add_argument("--agents", type=Path, help="可选的预设居民名册，省略时仅允许持有密钥的玩家加入")
     parser.add_argument("--play-socket", type=Path, default=os.getenv("EMUVISTA_PLAY_SOCKET"),
                         help="Optional private Unix socket for host Play")
-    parser.add_argument("--speech-key-file", type=Path, default=os.getenv("EMUVISTA_SPEECH_KEY_FILE") or os.getenv("E20_SPEECH_KEY_FILE"),
+    parser.add_argument("--speech-key-file", type=Path, default=os.getenv("EMUVISTA_SPEECH_KEY_FILE"),
                         help="Optional read-only key for avatar speech bubbles")
     args = parser.parse_args()
     speech_key = args.speech_key_file.read_text().strip() if args.speech_key_file else None
-    payment_file = os.getenv("EMUVISTA_PAYMENT_FILE") or os.getenv("E20_PAYMENT_FILE")
+    payment_file = os.getenv("EMUVISTA_PAYMENT_FILE")
     payment = json.loads(Path(payment_file).read_text()) if payment_file else None
     roster = json.loads(args.agents.read_text()) if args.agents else []
     game = AgentGame(args.map, roster, payment=payment, actions=args.actions)
+    if payment and (income := payment.get("income")):
+        from functools import partial
+        if __package__:
+            from .activity_income import ActivityIncome, transfer_wage
+        else:
+            from activity_income import ActivityIncome, transfer_wage
+        directory = Path("/var/lib/activity-income")
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        payroll = ActivityIncome(game, income["rules"], directory / "wages.sqlite")
+        game.world.activities.income = payroll
+        payroll.start(partial(transfer_wage, income["employer"]))
     handler = sim_handler(game, speech_key=speech_key)
     with ThreadingHTTPServer((args.bind, args.port), handler) as server, play_socket(args.play_socket, handler):
         print(f"EmuVistaSim：http://{args.bind}:{server.server_port}/api/world", flush=True)

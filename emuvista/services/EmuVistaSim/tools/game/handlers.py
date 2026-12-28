@@ -4,7 +4,15 @@ from decimal import Decimal
 
 from requests import HTTPError
 
-from .skills.game.scripts.client import buy_from_shop, public_result, quote, send_command
+from .skills.game.scripts.client import buy_from_shop, public_result, quote, resident_command, send_command
+
+
+class GameReply(dict):
+    """Only the JSON fields go to LangChain. AgentSoul also needs the original receipt."""
+
+    def __init__(self, result):
+        super().__init__(public_result(result))
+        self.physical_event = result.get("physical_event")
 
 
 def command(arguments, context):
@@ -15,8 +23,8 @@ def command(arguments, context):
     if words and words[0].lower() == 'buy':
         result = buy(context, game, text)
     else:
-        result = send_command(game, {'command': text})
-    return public_result(result)
+        result = resident_command(context.config, game, text)
+    return GameReply(result)
 
 
 def buy(context, game, text):

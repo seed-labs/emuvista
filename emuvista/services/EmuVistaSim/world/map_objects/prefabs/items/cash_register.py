@@ -34,10 +34,10 @@ class Listing:
         elif self.satiety_hours is not None:
             raise ValueError("只有食物可以设置饱食时长。")
 
-    def offer(self, code):
+    def offer(self, label):
         stock = "" if self.stock is None else f"（库存 {self.stock}）"
         food = f" · 饱食 {self.satiety_hours:g} 小时" if self.type == "food" else ""
-        return f"{self.name} USD {self.price_minor / 100:.2f}{stock}{food} · buy {code}"
+        return f"{self.name} USD {self.price_minor / 100:.2f}{stock}{food} · buy {label}"
 
 
 @dataclass
@@ -98,22 +98,34 @@ class CashRegister(Item):
         self.catalog[code] = listing
         return listing
 
-    def shop_item(self, code, *, primary=False):
-        """Preserve legacy supermarket codes while isolating other stores' listings."""
-        return code if primary else f"{self.id}.{code}"
+    def shop_item(self, code):
+        """Scope each local product code to its register."""
+        return f"{self.id}.{code}"
 
-    def shop_store(self, name, *, primary=False):
+    @classmethod
+    def in_room(cls, room):
+        """All named registers in a room must pay the same merchant."""
+        registers = [item for item in room.items if isinstance(item, cls)]
+        owners = {r.owner for r in registers if r.owner and r.owner != "public"}
+        if len(owners) > 1:
+            location = f"{room._building.name}的{room.name}" if room._building else room.name
+            raise ValueError(f"{location}的收银台只能有一位店主，当前有{'、'.join(sorted(owners))}。")
+        return registers
+
+    @staticmethod
+    def shop_store(name, registers):
         return {"name": name, "listings": [
-            {"item": self.shop_item(code, primary=primary), "title": entry.name,
+            {"item": register.shop_item(code), "title": entry.name,
              "description": entry.description or "", "priceMinor": entry.price_minor, "stock": entry.stock}
-            for code, entry in self.catalog.items()
+            for register in registers for code, entry in register.catalog.items()
         ]}
 
-    def matches(self, code: str) -> bool:
-        return super().matches(code) or self.local_code == code
-
-    def product_names(self):
-        return dict(zip(display_names(self.catalog.values()), self.catalog))
+    @staticmethod
+    def product_names(registers):
+        """Use the same room-wide labels for displayed offers and buy commands."""
+        products = [(register, code) for register in registers for code in register.catalog]
+        names = display_names(register.catalog[code] for register, code in products)
+        return dict(zip(names, products))
 
     def action_commands(self, target=None) -> list[str]:
         commands = super().action_commands(target)
@@ -124,7 +136,11 @@ class CashRegister(Item):
     def action_help(self, target=None) -> str:
         text = super().action_help(target)
         if self.catalog:
-            text += "\n在售商品：" + "、".join(self.catalog[code].offer(name) for name, code in self.product_names().items())
+            registers = self.in_room(self._room) if self._room else [self]
+            products = self.product_names(r for r in registers if r.payment_enabled == self.payment_enabled)
+            text += "\n在售商品：" + "、".join(
+                self.catalog[code].offer(name) for name, (register, code) in products.items() if register is self
+            )
         return text
 
     def buy(self, game, identity, code, balance):
@@ -150,7 +166,7 @@ class CashRegister(Item):
             return denied("单件价格超过钱包转账上限 USD 100。")
 
         # Reservations and Shop callbacks share a store-specific product key.
-        product = self.shop_item(code, primary=bool(game.shop and self is game.shop_register))
+        product = self.shop_item(code)
         key = identity, product
         purchase = game.pending.get(key)
         retry = purchase is not None

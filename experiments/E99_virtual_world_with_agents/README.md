@@ -63,8 +63,8 @@ python3 virtual_world_with_agents.py --topology compact --services emuvistasim
 ## Prepare the Yuquan map
 
 Follow the [shared map guide](../../map/README.md) once to create
-`map/yuquan/base_map.json` at the repository root. Compilation then runs
-the same offline flow for both campus experiments. Each deployment mounts
+`map/regions/yuquan/base_map.json` at the repository root. Compilation then runs
+offline using the path in `SCENARIO["base"]` in [customize.py](customize.py). Each deployment mounts
 its own generated `map/.runtime/worlds/<deployment>/map.json` at the repository root. The shared geographic
 base and any manually exported maps stay unchanged.
 
@@ -74,17 +74,27 @@ standalone preview to `map/.runtime/previews/E99_virtual_world_with_agents/map.j
 
 ```sh
 python3 virtual_world_with_agents.py --topology compact --services emuvistasim \
-    --base ../../map/yuquan/base_map.json
+    --base ../../map/regions/yuquan/base_map.json
 python3 customize.py
 ```
 
-- [customize.py](customize.py) sets `HOUSING` and `CLASSROOMS`. Both commands
-  accept `--annotations housing.json` and `--classrooms room_changes.json`.
-  An empty classroom object selects the default teaching rooms.
-- The [shared scenario](../../map/yuquan/__init__.py) specifies the supermarket,
-  starting road, simulated hospital buildings and dining interiors. The
-  underlying OSM clinic boundary stays in the base. Rooms, seating and
-  beds are simulated. The five [canteens](../../map/README.md#食堂供餐) sell meals through Shop and Payment.
+- Edit `HOUSING` in [customize.py](customize.py) to assign beds by name. Personal
+  items and room descriptions are optional. Standalone map export needs no
+  `personas.json`. When compiling from a base, E99 checks the assignments against
+  the loaded roster so each resident has exactly one bed.
+- Edit `CLASSROOMS` in the same file to configure teaching
+  rooms. Set `CLASSROOMS = {}` to use the default layout.
+- The [map preparation code](../../map/prepare_world_map.py) selects dining interiors from the base.
+  The [experiment scenario](customize.py) sets the supermarket, starting road, simulated
+  hospital buildings and the restaurant layout for 靓园. The underlying OSM clinic
+  boundary stays in the base. The five [canteens](../../map/README.md#食堂供餐)
+  sell meals through Shop and Payment.
+- Define each supermarket in `SCENARIO["supermarkets"]` in [customize.py](customize.py).
+  Use the building ID as the key and set its owner, products and optional entrance.
+  To move a store, change its key, adjust or remove the entrance, and recompile.
+  Registers in the same room share one owner, storefront and wallet. Use a
+  distinct owner for each sales room. Maps supplied with `--map` use their
+  own registers and skip customization.
 
 Try `rooms 浙江大学校医院` and `enter 浙江大学校医院 挂号大厅`, then `sit 候诊椅`.
 Use `exit` before walking to another building with `enter 校医院医技楼 检验科`,
@@ -95,20 +105,19 @@ Use `buy 番茄鸡蛋面` once. When delivery is confirmed, `enter 一食堂 就
 `sit 1号桌座位` and `eat 番茄鸡蛋面` let the buyer eat at a table.
 Taking the meal elsewhere is also supported. Only eating reduces hunger.
 
-For example, this `room_changes.json` adjusts two existing rooms by building ID
-and room number. Use a resident's exact name for a restricted podium or
-`public` for one anyone can use.
+For example, edit the following entries in `CLASSROOMS` to change the seating
+and equipment in room 101 and open room 102 to all teachers.
 
-```json
-{
-  "osm_way_288873567": {
-    "101": {"seats": 12, "equipment": ["投影仪"]},
-    "102": {"teacher": "public", "description": "可供小组讨论。"}
-  }
+```python
+CLASSROOMS = {
+    "osm_way_288873567": {
+        "101": {"name": "计算机网络教室", "teacher": "Alice", "seats": 12, "equipment": ["投影仪"]},
+        "102": {"name": "操作系统教室", "teacher": "public", "description": "可供小组讨论。"},
+    }
 }
 ```
 
-Room edits also support `name`. To create missing rooms, use the
+For custom floor counts, use the
 [H40 building template format](../../examples/H40_build_map_from_realworld/README.md#教学楼).
 Recompile the experiment after changing assignments to update residents' initial knowledge.
 
@@ -122,8 +131,10 @@ Each receives the game Skill or LangChain tool and learns their dorm assignment
 if the map includes one. The supermarket, five canteens and browser player have their own accounts on the Yuquan map.
 E99 reads its own model settings and player key.
 
-With `--state`, use a fresh state directory when upgrading from a deployment
-without the canteen accounts. To explore without model calls, start with
+With `--state`, use a fresh state directory when upgrading from the old fixed
+supermarket account or changing which registers exist. Shop and Payment
+store the merchant identities and product keys created at initialization.
+To explore without model calls, start with
 `python3 start.py --infrastructure-only`. Use `python3 start.py --agents-only`
 when ready to run the residents.
 
@@ -432,33 +443,29 @@ Earlier checkpoints have a different layout. Shop orders are business records.
 Internal service domains are `payment.com`, `mail.com`, `southbank.com` and
 `northbank.com`. Administrator credentials are fixed by the Bundles.
 
-The default [experiment script](virtual_world_with_agents.py) includes EmuVistaSim.
-It passes a map to H99, registers each resident's host and installs the Play client
-after compilation. The following excerpt shows the setup for a fresh deployment.
+The [experiment script](virtual_world_with_agents.py) supplies the campus scenario,
+resident profiles and agent framework. [H99](../../examples/H99_virtual_world/README.md#build-a-world-from-python)
+handles map selection, host placement and Play setup. The same flow works with
+digital services alone.
 
 ```python
-personas = createpersonas(HERE / 'personas.json')
-map_path = experiment_map(HERE, DIRECTORY, SCENARIO, args)
-emu, systems = createworld(extra_asns=(171,), map_path=map_path)
-physical_world = systems['emuvistasim']
-physical_world.enable_play(HERE / '.runtime', 'E99')
+args, world_options = parse_world_arguments(parser, with_map=True)
+emu, systems = create_experiment_world(
+    args, experiment='E99', directory=HERE, scenario=SCENARIO,
+    validate_scenario=lambda plan: validate_housing(plan, personas),
+    extra_asns=(AGENT_ASN,), **world_options,
+)
 initialize_accounts(personas, systems)
-agents = AgentService(HERE / '.env')
 agents.setClock(emu.getLayer('ClockService'))
 for system in systems.values():
     agents.addToolsFrom(system)
-network = emu.getLayer('Base').getAutonomousSystem(171)
-for index, persona in enumerate(personas, 1):
-    agent = agents.createagent(persona)
-    node = network.createHost(agent.vnode).joinNetwork('net0', address=f'10.171.0.{79+index}')
-    physical_world.register(persona, node)
-    emu.addBinding(Binding(agent.vnode, filter=Filter(asn=171, nodeName=agent.vnode)))
+
+for host_id, persona in enumerate(personas, start=80):
+    agent = agents.createagent(persona, framework=args.framework)
+    bind_resident(emu, systems, persona, agent.vnode, asn=AGENT_ASN, host_id=host_id, state=args.state)
+
 emu.addLayer(agents)
-emu.render()
-output = HERE / 'output'
-emu.compile(createcompiler(emu, systems), str(output), override=True)
-(output / 'sim').mkdir(mode=0o700)
-physical_world.install_play(output)
+compile_world(emu, systems, args.output)
 ```
 
 `createpersonas` loads stable UUIDs, names and backgrounds. IDs are saved in
@@ -473,8 +480,6 @@ builds the network and application DNS without reading people.
 H99 loads `world.json` once and keeps it internal. `createworld(state=None)` returns
 the native Emulator and a separate map of application systems. E99 has no `--config`
 option and does not read world settings.
-After Agent setup, `emu.render()` and `emu.compile(createcompiler(emu, systems), ...)`
-use H99's network placement and the native Docker compiler.
 `initialize_accounts(personas, systems)` pairs each resident with their entry in
 [initial.json](initial.json) and calls each selected system's `initialize(residents)`
 method. Email, cloud storage, payment, banking, social and shop
@@ -491,7 +496,7 @@ ShopServer loads the owner's `possessions.shop` inventory and resolves the recei
 wallet through Payment during installation. Only the store name remains in the owner's Agent metadata. Other residents
 start without product knowledge and discover the catalog through tools.
 `agents.createagent(persona)` stores that configuration in one Agent and assigns
-its virtual node name. Host creation and binding are explicit in the main flow.
+its virtual node name. H99 binds the five hosts at `10.171.0.80` through `10.171.0.84`.
 `agents.addToolsFrom(system)` registers each system’s scripts and connection settings.
 DSH copies whole Skills. Email and Cloud Drive are ready at
 startup. For apps that require a login, residents follow the Skill instructions

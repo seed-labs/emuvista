@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING
 
 from ..actions import ActionResult
+from ..identifiers import display_name, display_names
 from ..places.building import Building
 from ..places.room import Room
 from ..places.surface import Surface
@@ -13,41 +14,40 @@ if TYPE_CHECKING:
     from ...world_map import WorldMap
 
 INTERACTION_RADIUS = 1.5
-MOVE_USAGE = "用法：move 建筑名、地表名或 ID，也可用 move 10 18 0 指定坐标。"
+MOVE_USAGE = "用法：move 建筑名、地表名或地表类型，也可用 move 10 18 0 指定坐标。"
+
+
+def building_labels(world):
+    buildings = world.all_buildings
+    return dict(zip(display_names(buildings), buildings))
 
 
 def entry_options(building: Building, world: "WorldMap") -> str:
+    name = display_name(building, world.all_buildings)
     if not building.rooms:
         if building.entrance is None:
             return "室内未开放，未设置入口"
-        return "室内未开放，仅可到门口：move " + world.command_name(building, world.all_buildings)
+        return "室内未开放，仅可到门口：move " + name
     if len(building.rooms) > 6:
-        name, _ = world.entry_names(building, building.rooms[0])
         return f"共 {len(building.rooms)} 个房间，查看目录：rooms {name}"
     return "可进入：" + "、".join(
-        "enter " + " ".join(world.entry_names(building, room)) for room in building.rooms
+        f"enter {name} {label}" for label in display_names(building.rooms)
     )
 
 
 def resolve_building(args: list[str], world: "WorldMap") -> tuple[Building, str] | ActionResult:
-    building = world.building(args[0])
-    room_name = " ".join(args[1:])
-    if building is None:
-        # Both names may contain spaces. Match the longest complete building name.
-        for end in range(len(args), 0, -1):
-            name = " ".join(args[:end])
-            matches = [b for b in world.all_buildings if b.name == name]
-            if len(matches) > 1:
-                return ActionResult("denied", "建筑重名，请使用建筑 ID。")
-            if matches:
-                building = matches[0]
-                room_name = " ".join(args[end:])
-                break
-        else:
-            return ActionResult("denied", "找不到这栋建筑。请核对建筑名称或 ID。")
-    if not building.rooms:
-        return ActionResult("denied", f"{building.name}｜{entry_options(building, world)}")
-    return building, room_name
+    labels = building_labels(world)
+    # Match the longest building name first, including names containing spaces.
+    for end in range(len(args), 0, -1):
+        name = " ".join(args[:end])
+        if building := labels.get(name):
+            if not building.rooms:
+                return ActionResult("denied", f"{name}｜{entry_options(building, world)}")
+            return building, " ".join(args[end:])
+        options = [label for label, b in labels.items() if " ".join(b.name.split()) == name]
+        if options:
+            return ActionResult("denied", "建筑重名，请选择：" + "、".join(options))
+    return ActionResult("denied", "找不到这栋建筑。请核对建筑名称。")
 
 
 def resolve_entry(args: list[str], world: "WorldMap") -> tuple[Building, Room] | ActionResult:
@@ -60,12 +60,10 @@ def resolve_entry(args: list[str], world: "WorldMap") -> tuple[Building, Room] |
     building, room_name = destination
     if not room_name and len(building.rooms) == 1:
         return building, building.rooms[0]
-    room = next((r for r in building.rooms if r.id == room_name), None)
+    rooms = dict(zip(display_names(building.rooms), building.rooms))
+    room = rooms.get(room_name)
     if room is None:
-        rooms = [r for r in building.rooms if r.name == room_name]
-        if len(rooms) != 1:
-            return ActionResult("denied", f"请选择有效房间。{building.name}｜{entry_options(building, world)}")
-        room = rooms[0]
+        return ActionResult("denied", f"请选择有效房间。{entry_options(building, world)}")
     return building, room
 
 
@@ -81,23 +79,17 @@ def move_target(words, world: "WorldMap") -> Vector3 | Building | list[Surface] 
 
     # Unlike enter, the entire argument must match a building, with no room suffix.
     name = " ".join(words[1].split())
-    matches = [b for b in world.all_buildings if " ".join(b.name.split()) == name]
-    if len(matches) > 1:
-        options = "、".join("move " + " ".join(map(str, b.doorway)) for b in matches
-                           if b.entrance is not None or b.rooms)
-        if not options:
-            return ActionResult("denied", f"{name}未设置入口。")
-        return ActionResult("denied", f"建筑重名，请按入口坐标选择：{options}")
-    building = matches[0] if matches else world.building(name)
-    if building:
+    labels = building_labels(world)
+    if building := labels.get(name):
         if building.entrance is None and not building.rooms:
             return ActionResult("denied", f"{building.name}未设置入口。")
         return building
 
+    options = [f"move {label}" for label, b in labels.items() if " ".join(b.name.split()) == name]
+    if options:
+        return ActionResult("denied", "建筑重名，请选择：" + "、".join(options))
+
     surfaces = [*(world.ground_surfaces or ()), *(world.sites or ())]
-    by_id = [s for s in surfaces if s.id == name]
-    if by_id:
-        return by_id
     named = [s for s in surfaces if s.name and " ".join(s.name.split()) == name]
     if named:
         return named
@@ -125,11 +117,11 @@ def resolve_item(player, action, target, world, *, after_walk=False):
     match = match_item(action, target, candidates, names)
     if match is not None:
         return match
-    if action == "get" and any(target in (i.name, i.id, names[i.id]) for i in player.inventory):
+    if action == "get" and any(target in (i.name, names[i.id]) for i in player.inventory):
         return ActionResult("unchanged", "这件物品已经在背包里。")
     if action == "eat":
-        return ActionResult("denied", f"背包里没有可食用的 {target}。用 inventory 查看食物。")
-    return ActionResult("denied", f"找不到物品 {target}。请用 status 或 inventory 查看名称。")
+        return ActionResult("denied", "背包里没有这种食物。用 inventory 查看食物。")
+    return ActionResult("denied", "找不到物品。请用 status 或 inventory 查看名称。")
 
 
 def match_item(action, target, candidates, names):
@@ -146,8 +138,4 @@ def match_item(action, target, candidates, names):
         options = "、".join(f"{action} {names[item.id]}" for item in matches)
         return ActionResult("denied", f"有多件同名物品，请选择：{options}")
 
-    # Keep legacy map commands and store codes usable without advertising them.
-    for item in candidates:
-        if item.matches(target) or (action == "eat" and item.code == target):
-            return item
     return None

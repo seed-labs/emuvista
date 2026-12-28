@@ -5,7 +5,7 @@ from math import dist
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from ...world.map_objects import (
+from emuvista.services.EmuVistaSim.world.map_objects import (
     CashRegister,
     Classroom,
     Dormitory,
@@ -14,9 +14,10 @@ from ...world.map_objects import (
     Supermarket,
     Surface,
 )
-from ...world.world_map import WorldMap
-from .base import MapBase
-from .premises import furnish
+from emuvista.services.EmuVistaSim.world.world_map import WorldMap
+
+from .building_placement import furnish
+from .osm import MapBase
 
 
 def setup_entrances(world: WorldMap, buildings) -> None:
@@ -102,7 +103,7 @@ def setup_classrooms(world: WorldMap, plans: dict | None = None, *, include_defa
         defaults = plans or {}
         plans = {b.id: defaults for b in defaults_for}
         if defaults and not plans:
-            raise ValueError("没有可套用模板的空教学楼。请在生成底图时传入 --classrooms，或按建筑 ID 指定教室。")
+            raise ValueError("没有可套用模板的空教学楼。请在 customize.py 的 CLASSROOMS 中按建筑 ID 或楼名指定教室。")
     targets = list(teaching_buildings(world, plans))
     if include_defaults:
         explicit = {b.id for b, _ in targets}
@@ -150,40 +151,38 @@ def check_text(value, limit):
     return value
 
 
-def setup_housing(world, plans, residents):
+def setup_housing(world, plans):
     """按建筑 OSM ID 查找宿舍，校验并应用床位分配、私人物品和寝室描述。"""
-    pending = set(residents)
-    if not isinstance(plans, dict) or not plans:
+    if not isinstance(plans, dict):
         raise ValueError("需要按建筑 ID 保存室内标注。")
     for key, plan in plans.items():
         building = world.building(key)
         if not building or (building.building_profile or {}).get("building_type") != "dormitory" or not building.rooms:
             raise ValueError(f"{key} 没有已生成的宿舍，请检查建筑用途和层数。")
-        if not isinstance(plan, dict) or not all(isinstance(plan.get(k), dict) for k in ("assignments", "descriptions")):
+        if (not isinstance(plan, dict) or plan.keys() - {"assignments", "descriptions"}
+                or not all(isinstance(value, dict) for value in plan.values())):
             raise ValueError(f"{key} 的住宿方案格式有误。")
         dorm = Dormitory(building)
         try:
-            for number, text in plan["descriptions"].items():
+            for number, text in plan.get("descriptions", {}).items():
                 dorm.get_room(number).description = check_text(text, 160)
-            for resident, assignment in plan["assignments"].items():
-                if resident not in pending:
-                    raise ValueError(f"未知或重复分配的居民：{resident}")
-                if not isinstance(assignment, dict) or set(assignment) != {"room", "bed", "item"}:
+            for resident, assignment in plan.get("assignments", {}).items():
+                if (not isinstance(assignment, dict)
+                        or not {"room", "bed"} <= assignment.keys() <= {"room", "bed", "item"}):
                     raise ValueError(f"{resident} 的床位标注有误。")
                 number, bed = assignment["room"], assignment["bed"]
                 if not isinstance(number, str) or not number.isdecimal():
                     raise ValueError(f"{resident} 的房号应为数字字符串。")
                 dorm.assign(number, resident, bed=bed)
+                if "item" not in assignment:
+                    continue
                 room = dorm.get_room(number)
                 item_id = f"{key}.{number}.personal_{bed}"
                 name = check_text(assignment["item"], 30)
                 item = Item(id=item_id, name=name, type="personal", pickable=True, owner=resident)
                 room.add_item(item)
-                pending.remove(resident)
         except KeyError as exc:
             raise ValueError(f"{building.name} 的房间或床位不存在：{exc}") from exc
-    if pending:
-        raise ValueError("缺少住宿安排：" + "、".join(sorted(pending)))
 
 
 def setup_building_names(world: WorldMap) -> None:
@@ -215,14 +214,14 @@ def setup_supermarket(world, key, *, owner, products, entrance=None):
             "east": (round(max(xs)) + 1, y, 0), "west": (round(min(xs)) - 1, y, 0),
             "north": (x, round(max(ys)) + 1, 0), "south": (x, round(min(ys)) - 1, 0),
         }[side]
-    shop.add_room(Room(id="sales_floor", name="营业厅",
-                       items=[CashRegister(id="checkout", name="收银台", code="checkout")]))
+    register = CashRegister(id=f"{shop.id}.sales_floor.checkout", name="收银台", code="checkout")
+    shop.add_room(Room(id="sales_floor", name="营业厅", items=[register]))
     market = Supermarket(shop, owner=owner)
     for code, product in products.items():
         market.add_product(code, **product)
 
 
-def build_map(base: MapBase, *, premises=None, interiors=None, housing=None, residents=(), classrooms=None,
+def generate_world(base: MapBase, *, premises=None, interiors=None, housing=None, classrooms=None,
               include_default_classrooms=False, supermarkets=None, spawn_road=None,
               unique_names=False, all_entrances=False, floor_defaults=None, output=None) -> WorldMap:
     """Build a fresh world. Only the output file is replaced, after successful generation."""
@@ -249,7 +248,7 @@ def build_map(base: MapBase, *, premises=None, interiors=None, housing=None, res
     if unique_names:
         setup_building_names(world)
     if housing is not None:
-        setup_housing(world, housing, residents)
+        setup_housing(world, housing)
     for key, spec in (supermarkets or {}).items():
         setup_supermarket(world, key, **spec)
     setup_entrances(world, [b for b in world.all_buildings if all_entrances or b.rooms])

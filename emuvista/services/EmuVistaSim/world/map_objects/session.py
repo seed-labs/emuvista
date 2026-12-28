@@ -16,6 +16,7 @@ class Activity:
     kind: str
     leader_role: str
     member_role: str
+    shared: bool = True
     id: str = field(default_factory=lambda: uuid4().hex, init=False)
     members: list["Player"] = field(default_factory=list, init=False)
 
@@ -39,6 +40,7 @@ class ActivityManager:
 
     def __init__(self, world):
         self.world = world
+        self.income = None
         self._rooms: dict[int, Activity] = {}
 
     def in_room(self, room) -> Activity | None:
@@ -46,7 +48,7 @@ class ActivityManager:
 
     def current(self, player) -> Activity | None:
         session = player.state.session
-        return session if session and self.in_room(session.room) is session else None
+        return session if session and (not session.shared or self.in_room(session.room) is session) else None
 
     def snapshot(self, player) -> dict:
         activity = self.current(player)
@@ -59,7 +61,10 @@ class ActivityManager:
     def start(self, activity: Activity) -> bool:
         if self.in_room(activity.room) or not self._available(activity.leader, activity.room):
             return False
-        self._rooms[id(activity.room)] = activity
+        if activity.shared:
+            self._rooms[id(activity.room)] = activity
+        elif self.income:
+            self.income.begin(activity)
         activity.leader.state.session = activity
         return True
 
@@ -74,6 +79,12 @@ class ActivityManager:
         activity = self.current(player)
         if activity is None:
             return None
+        if not activity.shared:
+            if self.income:
+                self.income.finish(activity)
+            player.state.session = None
+            self.world.release_seat(player)
+            return activity
         player.state.session = None
         if activity.leader is player:
             del self._rooms[id(activity.room)]

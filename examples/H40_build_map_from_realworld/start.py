@@ -10,8 +10,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 
 from emuvista.services.EmuVistaSim.plugins.play.client import OnlinePlayer, game_handler
 from emuvista.services.EmuVistaSim.plugins.play.launcher import launch, running_world
-from map.experiment import add_map_arguments, experiment_map
-from map.yuquan import DIRECTORY
+from map.prepare_world_map import add_map_arguments, prepare_world_map
 
 
 @contextmanager
@@ -21,8 +20,8 @@ def online(args):
 
 
 def configure(parser, preview):
-    add_map_arguments(preview, housing=False)
-    preview.set_defaults(resolve_map=lambda args: experiment_map(HERE, DIRECTORY, {}, args, preview=True))
+    add_map_arguments(preview)
+    preview.set_defaults(resolve_map=lambda args: prepare_world_map(HERE, {}, args, preview=True))
 
 
 def main():

@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from .base import write_atomic
+from .base_map import write_atomic
 from .enrichment import (
     PROMPT,
     SURFACE_PROMPT,

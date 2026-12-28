@@ -9,10 +9,10 @@ from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from emuvista.deployment_paths import project_name
 from emuvista.services.EmuVistaSim.plugins.play.background import announce_ready, manage
 from emuvista.services.EmuVistaSim.plugins.play.client import game_handler
 from emuvista.services.EmuVistaSim.plugins.play.compose import compiled_world
-from emuvista.services.EmuVistaSim.plugins.play.deployment import project_name
 
 DEFAULT_PORT = 8088
 

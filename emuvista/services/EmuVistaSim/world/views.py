@@ -23,8 +23,9 @@ def play_location(world, player):
     """Keep display labels independent of the arguments needed to enter a specific room."""
     if room := player.current_room(world):
         building = world.building(player.location_id)
-        return {"location_name": f"{building.name} / {room.name}",
-                "enter_command": "enter " + " ".join(world.entry_names(building, room))}
+        name, destination = world.entry_names(building, room)
+        return {"location_name": f"{name} / {destination}",
+                "enter_command": f"enter {name} {destination}"}
     nearest = min(world.all_buildings, key=lambda b: dist(player.position, b.doorway), default=None)
     if nearest:
         distance = dist(player.position, nearest.doorway)
@@ -121,7 +122,7 @@ def render_players_map(world: WorldMap, markers, paths=()) -> str:
             shape = ET.SubElement(items, "path", {"class": "pickable", "d": f"M {x} {y+1.2} l 1.2 -1.2 -1.2 -1.2 -1.2 1.2 Z"})
         else:
             shape = ET.SubElement(items, "circle", {"class": "fixed-item", "cx": str(x), "cy": str(y), "r": "0.95"})
-        ET.SubElement(shape, "title").text = f"{item.name}（{item.id}） · ({x:g}, {y:g}, {z:g})"
+        ET.SubElement(shape, "title").text = f"{item.name} · ({x:g}, {y:g}, {z:g})"
         points.extend([(x-1.2, y-1.2), (x+1.2, y+1.2)])
 
     xs, ys = zip(*(points or [(0, 0)]))
