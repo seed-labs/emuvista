@@ -38,28 +38,14 @@
 from copy import deepcopy
 
 from ..common.contracts import RecentEvent, SituationResult
-from ..common.events import same_description
+from ..memory.application.observations import collect_progress, ordered_events
 
 
 def visible_event_ids(situation: SituationResult) -> list[str]:
     """先取本轮事件，再补仍驻留的事件。同一事件涉及多人时只触发一次联想。"""
-    ids = [event["id"] for group in situation["by_counterpart"].values() for event in group]
+    ids = [event["id"] for event in ordered_events(situation)]
     ids.extend(event["id"] for event in situation.get("recent_events", []))
     return list(dict.fromkeys(ids))
-
-
-def collect_progress(written, candidates):
-    progress, previous = {}, {}
-    for person, items in written.items():
-        for item in items:
-            old = candidates.get(item["id"])
-            if old:
-                # 仅补全参与人时，记忆要更新，但不应重新刺激情绪或延长驻留。
-                if same_description(old["description"], item["description"]):
-                    continue
-                previous[item["id"]] = {k: old[k] for k in ("id", "event", "description", "persons", "importance")}
-            progress.setdefault(person, []).append(item)
-    return progress, previous
 
 
 class RecentEvents:
@@ -72,13 +58,15 @@ class RecentEvents:
         for event_id, (record, remaining) in self._entries.items():
             if remaining > 0:
                 recent[event_id] = (record, remaining - 1)
-        for person, items in progress.items():
-            for item in items:
-                event_id = item["id"]
-                record = {"id": event_id, "person": person, "observed_at": situation["current_time"],
+        changed = {item["id"]: person for person, items in progress.items() for item in items}
+        current_ids = set()
+        for item in ordered_events(situation):
+            event_id = item["id"]
+            current_ids.add(event_id)
+            if event_id in changed:
+                record = {"id": event_id, "person": changed[event_id], "observed_at": situation["current_time"],
                           "event": item["event"], "description": item["description"]}
                 recent[event_id] = (record, 3)
-        current_ids = {item["id"] for items in situation["by_counterpart"].values() for item in items}
         carried = [record for key, (record, _) in recent.items() if key not in current_ids]
         if carried:
             situation["recent_events"] = deepcopy(carried)

@@ -40,7 +40,8 @@ async function main() {
         patches: [fileURLToPath(new URL('./dsh.yml', import.meta.url))],
         cwd: process.env.HOME,
         dshHome: config.framework.state_directory,
-        env: {...process.env, EMUVISTA_RUN_ID: runId, LLM_PROVIDER: provider, LLM_MODEL: model,
+        env: {...process.env, EMUVISTA_RUN_ID: runId, EMUVISTA_AGENT_LOG: config.framework.log_path,
+            LLM_PROVIDER: provider, LLM_MODEL: model,
             NODE_CALLS_PYTHON_IGNORE_SIGINT: '1'},
         provider, model,
     });
@@ -272,7 +273,7 @@ export const inject = ['systemPrompt'];
 export async function apply(ctx) {
     let soul, seen;
     async function restore() {
-        soul = await py.create(agentSoul, 'create', Boolean(config.tool_config?.game), config.soul.initial_hunger ?? 0);
+        soul = await py.create(agentSoul, 'create', Boolean(config.tool_config?.game), config.soul?.initial_hunger ?? 0);
         const progress = await py.call(soul, 'load', config.soul);
         seen = progress.seen ?? [];
     }
@@ -291,7 +292,12 @@ export async function apply(ctx) {
         const result = queue.then(operation).catch(async error => {
             // Discard partial observations and their uncommitted event IDs together.
             await restore();
-            throw error instanceof Error ? error : new Error(errorName(error));
+            if (error instanceof Error) throw error;
+            // Keep the AgentSoul call site, without exposing the Python traceback or request.
+            const frames = String(error).matchAll(/File "[^"]*\/agentsoul\/([\w/]+)\.py", line \d+, in (\w+)/g);
+            const stage = [...frames].findLast(([, file]) => file !== 'llm');
+            const detail = stage ? ` at ${stage[1]}.${stage[2]}` : '';
+            throw new Error(errorName(error) + detail);
         });
         queue = result.catch(() => {});
         return result;
@@ -393,22 +399,24 @@ export async function apply(ctx) {
         // A session restored after delivery may only see the queued message here.
         for (const message of messages) enqueue(backgroundReceipt(message));
         const notices = messages.map(notice).filter(Boolean);
-        pending.push(...notices);
-        const events = pending.slice();
+        // Each step owns its inputs. Later receipts belong to the next step, even on timeout.
+        const events = pending.splice(0).concat(notices);
         const meta = {observation_id: randomUUID(), turn, step,
             sources: [...new Set(notices.map(item => item.source))],
-            feedback_count: events.filter(item => item.source === 'tool').length};
+            feedback_count: events.length - notices.length};
         emit('soul_observing', meta);
         reference = '';
+        const started = performance.now();
         try {
             const {time, prompt, records, retried} = await run(async () => {
                 return update(await readClock(signal), events);
             });
-            pending.splice(0, events.length);
             reference = prompt;
             emit('soul_updated', {...meta, simulation_time: time, records, retried});
         } catch (error) {
-            emit('soul_error', {...meta, error: error.message});
+            // DSH retains the originals. Do not feed a failed batch back into every later step.
+            emit('soul_error', {...meta, error: error.message, elapsed_ms: Math.round(performance.now() - started),
+                event_ids: events.map(({source, id}) => [source, id])});
         }
         return decision;
     });

@@ -1,5 +1,12 @@
 #!/usr/bin/python3 -I
 """A resident's mail client. IMAP owns the history and read flags."""
+from pathlib import Path
+import sys
+
+# Running "python3 scripts/email.py" puts this script ahead of the standard library.
+if __name__ == '__main__' and sys.path[:1] == [str(Path(__file__).resolve().parent)]:
+    sys.path.pop(0)
+
 import argparse
 from email import policy
 from email.message import EmailMessage
@@ -7,10 +14,8 @@ from email.parser import BytesParser
 from email.utils import formatdate, make_msgid, parseaddr, parsedate_to_datetime
 import imaplib
 import json
-from pathlib import Path
 import re
 import smtplib
-import sys
 import time
 
 CONFIG = Path.home() / 'emuvista/config.json'

@@ -1,8 +1,16 @@
-# AgentSoul V0.2
+# AgentSoul V0.3
 
 AgentSoul 为每位居民维护当前情景、记忆、情绪与需求。宿主传入时间和本轮新增信息，取回一段可供决策模型参考的中文文本。宿主负责通知、计时、决策与工具执行。
 
 DSH 插件在每台设备上维护一个常驻的 AgentSoul 实例。会话空闲时人物状态继续演化，显著变化可以唤醒居民。决策前，插件提供认知参考，由宿主模型选择行动。参见 [AgentSoul 与 DSH 融合设计](../../docs/agent-service/agentsoul-dsh-design.md)。
+
+## 本轮如何处理
+
+1. [信息感知](observation/perception/perception.py) 解析通知、行动和回执，保留账号线索、上下文和原始顺序。未匹配到本地规则的片段集中提取。
+2. [信息理解](observation/comprehension/comprehension.py) 在本地整理明确事实与短对话，其余材料按顺序分批交给模型，得到本轮事项列表。
+3. [记忆](memory/application/observations.py) 检索和接续往事，写回新进展。[认知层](cognition/cognition.py) 组织驻留事项、联想和人物状态，交付中文决策参考。
+
+默认使用 V0.3。仅在回放旧信念与事件流程时传入 `legacy_observation=True`。宿主可在创建实例时显式传入 `persona=`，提供姓名、背景和本人账号。无参 `create()` 仍然有效，不自动载入访谈材料。
 
 ## 接入
 
@@ -51,6 +59,7 @@ if reply.get("action_status") == "completed" and "physical_event" in reply:
 
 ## 运行约定
 
+- 内置模型客户端保留 120 秒连接超时，不设响应读取时限。仅理解请求附加 `chat_template_kwargs={"enable_thinking": false}`。请求日志保留阶段、耗时和用量，不记录提示词及回复正文。
 - 每轮只传新增信息，多条输入使用列表。用返回的 `str` 替换上一轮的参考文本。宿主负责去重。
 - 时间按先后顺序传入。跨日运行从第一轮起使用完整的 ISO 8601 日期时间，时区格式保持一致。
 - 默认使用 `BAAI/bge-small-zh-v1.5` 编码记忆。首次使用可能下载模型，离线运行需提前缓存，或在初始化时传入 `embed(texts)`，按输入顺序返回等维向量。

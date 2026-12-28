@@ -71,4 +71,5 @@ flowchart TB
 - [DSH 配置与插件](../../emuvista/services/AgentService/AgentTemplates/DshTemplates.py) 中，`main.mjs` 启动 SDK、接收应用通知并记录会话状态。`dsh.yml` 单独加载 `agentsoul.mjs`，由它监听工具回执、处理时钟和 `pre-step`，在模型请求前更新动态上下文。
 - 插件用 [node-calls-python](https://github.com/hmenyus/node-calls-python#creating-python-objects) 在 DSH 进程内加载 CPython，每位居民独享一个 [AgentSoul](../../emuvista/agentsoul/agent_soul.py) 实例。插件串行调用 `advance` 和 `update`，保证排在前面的认知更新完成后再推进时间。AgentSoul 用同一份模型配置发起独立的 JSON 请求。居民画像只进入 DSH 系统提示词，AgentSoul 从仿真中的经历开始积累记忆。
 - 四项需求的默认唤醒阈值均为 3/5。忙碌时由决策参考体现需求，空闲时才主动唤醒。持续未缓解时每隔 30 分钟仿真时间再次提醒，回落后重新计时。
-- 成功更新后保存居民快照。遇到 `ValueError` 时，使用原时间和原输入重试一次。若本步认知仍失败，恢复最近快照，保留未交付事件供下一步再试。DSH 清空本步参考，继续使用原始输入。Monitor 展示更新状态、重试、来源、回执数量与对应步骤。
+- 每次 `pre-step` 只取本步通知和已经到达的工具回执。更新期间新到的回执留给下一步。成功后一起保存认知快照和已处理的事件编号。
+- 遇到 `ValueError` 时，使用原时间和原输入重试一次。模型读取超时后直接恢复最近快照，避免每一步都重发积压的历史。失败时 DSH 仍可依据原始会话行动，本步没有认知参考，失败的输入也不会自动补入 AgentSoul 记忆。`agent.log` 的 `soul_error` 记录耗时、事件编号和可定位的出错位置，原始内容留在 DSH 会话中。
