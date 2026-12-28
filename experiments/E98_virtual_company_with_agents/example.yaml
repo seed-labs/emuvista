@@ -1,0 +1,19 @@
+id: e98
+runner: internet
+script: virtual_company_with_agents.py
+compile:
+  standard_args: false
+  args:
+  - --output
+  - output
+  output: output
+  expected:
+  - output/docker-compose.yml
+  - output/company-commerce/workforce.json
+  - output/visitor_activity.py
+  timeout: 600
+build:
+  timeout: 3600
+runtime:
+  compose: output/docker-compose.yml
+  timeout: 1800

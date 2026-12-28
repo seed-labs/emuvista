@@ -401,7 +401,7 @@ class Intranet:
         self.mail(actor, agent, f'{category} · 工单 #{ticket}', note)
         return ticket
 
-    def operate(self, actor, action, body):
+    def operate(self, actor, action, body, *, record=None):
         roles = self.roles(actor)
         labels = {'read': '阅读邮件', 'send': '发送邮件', 'invite': '安排会议', 'respond': '会议回复',
                   'create': '新建事项', 'advance': '办理事项', 'assign': '工单转交', 'sandbox': '沙箱试用'}
@@ -421,6 +421,8 @@ class Intranet:
             else:
                 ref = self.communications(actor, action, body)
             self.ops.event(actor, labels[action], ref)
+            if record is not None:
+                record(ref)
         if action == 'advance' and self.one('SELECT status FROM tasks WHERE id=?', ref)['status'] == '入账中':
             self.finish_posting(actor, ref)
         return {'id': ref, **({'stores': self.ops.catalog()} if action == 'sandbox' else {})}

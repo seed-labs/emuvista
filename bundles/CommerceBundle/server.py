@@ -23,6 +23,7 @@ import assistant_service
 import history_orders
 
 
+team = None
 SITES = {'personal': ('personal',), 'store': ('store',), 'provider': ('provider',),
          'developer': ('store','provider'), 'support': ('personal','store','provider')}
 
@@ -128,6 +129,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply({'stores': service.catalog()})
             if staff:
                 actor = self.user()
+                if path == '/team-activity':
+                    with lock:
+                        require(team is not None, '暂无团队动态', 404)
+                        activity = team.activity(actor)
+                    return self.reply(activity)
                 if path == '/history-orders':
                     params = parse_qs(urlsplit(self.path).query)
                     with lock:
@@ -136,7 +142,9 @@ class Handler(BaseHTTPRequestHandler):
                         params.get('q', [''])[0].strip(), params.get('page', ['1'])[0], roles))
                 if path == '/office-state':
                     with lock:
-                        return self.reply(service.office.snapshot(actor))
+                        snapshot = service.office.snapshot(actor)
+                        snapshot['teamEnabled'] = team is not None and 'manager' in snapshot['roles']
+                    return self.reply(snapshot)
             if path == '/' or (staff and path == '/office') or re.fullmatch(r'/assets/[a-zA-Z0-9_-]+\.(js|css)', path):
                 resource = ('/desk.html' if staff else '/wallet.html') if path in ('/', '/office') else path
                 with urlopen(service.cfg['ledger'] + resource, timeout=12) as response:
@@ -152,8 +160,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not staff and self.site() == 'support':
                     return self.reply(service.support_view(actor))
                 return self.reply(service.snapshot(actor, staff))
+        agent = path == '/staff-agent'
         sync = staff and path == '/directory'
-        if sync:
+        if agent:
+            require(staff and team is not None, '未知操作', 404)
+            actor = team.authenticate(self.client_address[0], self.headers.get('Authorization', ''))
+        elif sync:
             require(hmac.compare_digest(self.headers.get('X-Directory', ''), service.cfg['directory_key']),
                     '仅允许目录同步服务', 403)
         else:
@@ -162,6 +174,10 @@ class Handler(BaseHTTPRequestHandler):
         require(0 < size < 16000, '请求长度无效', 400)
         body = json.loads(self.rfile.read(size))
         require(isinstance(body, dict), '请求格式无效', 400)
+        if agent:
+            with lock:
+                result = team.dispatch(actor, body)
+            return self.reply(result)
         if guest:
             return self.visitor(path, body)
         if not staff and path == '/actions/assistant' and self.site() == 'personal':
@@ -241,6 +257,12 @@ if __name__ == '__main__':
     lock = RLock()
     service = Operations(json.loads(Path('/run/commerce.json').read_text()), '/records/company.db')
     Intranet(service).seed(service.cfg.get('starter_tasks', []))
+    roster = Path(__file__).with_name('workforce.json')
+    if roster.is_file():
+        from workforce import Workforce
+        team = Workforce(service, json.loads(roster.read_text()),
+                         json.loads(Path('/run/employee-keys.json').read_text()))
+        Thread(target=team.customer_visits, args=(lock,), daemon=True).start()
     Thread(target=monitor, daemon=True).start()
     public = ThreadingHTTPServer(('0.0.0.0', 8090), Handler)
     private = ThreadingHTTPServer(('0.0.0.0', 8091), Handler)

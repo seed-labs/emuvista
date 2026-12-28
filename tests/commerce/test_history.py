@@ -27,6 +27,16 @@ class HistoryTest(unittest.TestCase):
         install_history(cls.output)
         cls.db = cls.output / 'company-commerce/history.sqlite'
 
+    def test_history_alone_keeps_staff_agents_disabled(self):
+        for name in ('workforce.json', 'employee-keys.json', 'workforce.py', 'workforce.sql'):
+            self.assertFalse((self.db.parent / name).exists(), name)
+        handler = object.__new__(server.Handler)
+        handler.command, handler.path = 'POST', '/staff-agent'
+        handler.server = Mock(staff=True)
+        with patch.object(server, 'team', None), self.assertRaises(Problem) as rejected:
+            handler.dispatch()
+        self.assertEqual(rejected.exception.status, 404)
+
     def test_case_matches_the_files_used_by_native_apps(self):
         case = history_orders.search(self.db, 'GD-2609-001', '1', {'reconcile'})
         self.assertEqual(case['total'], 1)

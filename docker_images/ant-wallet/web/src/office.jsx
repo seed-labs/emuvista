@@ -1,12 +1,12 @@
 import React, {useEffect, useState} from 'react';
-import {Alert, Button, Descriptions, Empty, Form, Input, InputNumber, Menu, Modal, Select, Space, Statistic, Table, Tabs, Tag, Timeline} from 'antd';
+import {Alert, Button, Descriptions, Empty, Form, Input, InputNumber, Menu, Modal, Select, Space, Spin, Statistic, Table, Tabs, Tag, Timeline} from 'antd';
 import {ApartmentOutlined, AppstoreFilled, BankOutlined, BellOutlined, CalendarOutlined,
   CodeOutlined, FileTextOutlined, MailOutlined, ReloadOutlined, TeamOutlined} from '@ant-design/icons';
 import {StaffActions, Status, kinds, money, party, request, useService, when} from './shared';
 import './office.css';
 
 const groups = [
-  ['工作台', AppstoreFilled, ['home','mail','meetings','directory','access','asset','request']],
+  ['工作台', AppstoreFilled, ['home','team','mail','meetings','directory','access','asset','request']],
   ['业务运营', TeamOutlined, ['account','appeal','credit','partner','cooperation','app_release','version','sandbox','tickets']],
   ['财务中心', BankOutlined, ['cash','split','invoice','fee','shared','reports','history']],
   ['内容与服务', ApartmentOutlined, ['article','campaign','award','catalog','external','claim']],
@@ -59,6 +59,63 @@ function Reports({data,table}) {
   </>;
 }
 
+function TeamActivity({data, table, search}) {
+  const [activity, setActivity] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    let timer;
+    async function refreshTeam() {
+      try {
+        const result = await request('team-activity');
+        if (!active) return;
+        setActivity(result);
+        setError('');
+      } catch (e) {
+        if (!active) return;
+        setError(e.message);
+        if (e.code === 403) return;
+      }
+      timer = setTimeout(refreshTeam, 15000);
+    }
+    refreshTeam();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [data]);
+  if (error) return <Alert showIcon type="error" message={error}/>;
+  if (!activity) return <div className="loading"><Spin/></div>;
+
+  const members = new Map(activity.members.map(person => [person.id, {...person}]));
+  const roots = [];
+  for (const member of members.values()) {
+    const manager = members.get(member.manager);
+    member.managerName = manager?.name;
+    if (manager && !search.trim()) {
+      if (!manager.children) manager.children = [];
+      manager.children.push(member);
+    } else {
+      roots.push(member);
+    }
+  }
+  const recent = activity.recent.map(row => ({...row, name: members.get(row.actor)?.name || row.actor}));
+  return <>
+    <div className="actions"><span>最近办理 · 每 15 秒自动刷新</span></div>
+    {table(recent, [
+      col('时间', 'created', when), col('经办人', 'name'), col('操作', 'action', tag),
+      col('业务摘要', 'summary'), col('关联编号', 'reference', value => value ?? '—'),
+    ], {pagination: {pageSize: 5, showSizeChanger: false, hideOnSinglePage: true}})}
+    <h2>团队成员（{members.size}）</h2>
+    {table(roots, [
+      col('姓名', 'name', (name, member) => <><b>{name}</b> {!member.active && <Tag>已停用</Tag>}</>),
+      col('工号', 'id', value => value.toUpperCase()), col('部门', 'department'), col('岗位', 'title'),
+      col('直属上级', 'managerName', value => value || '—'), col('最近操作', 'lastAction', value => value || '—'),
+      col('办理时间', 'lastAt', value => value ? when(value) : '—'),
+    ], {pagination: false, expandable: {defaultExpandAllRows: true}})}
+  </>;
+}
+
 function HistoricalOrders() {
   const [query, search] = useState('');
   const [page, setPage] = useState(1);
@@ -101,6 +158,7 @@ export default function Office(){
   if(!data) return loading;
   const {actor,directory,roles,forms,options,tasks,mail,meetings}=data;
   const labels={...standardLabels};
+  if(data.teamEnabled) labels.team='团队动态';
   if(data.reports) { labels.reports='经营报表'; labels.history='历史订单查询'; }
   if(data.tickets) labels.tickets='客服分派';
   if(data.checks) labels.health='监控与值班';
@@ -164,6 +222,7 @@ export default function Office(){
         <h2>待我处理</h2>{taskTable(todo)}
         <h2>最近提交</h2>{taskTable(tasks.filter(t=>t.owner===actor).slice(0,5))}</>;
       case 'mine':return taskTable(tasks.filter(t=>t.owner===actor));
+      case 'team':return <TeamActivity data={data} table={table} search={search}/>;
       case 'directory':return table(Object.values(directory),[col('工号','id'),col('员工','name'),col('部门','department'),col('邮箱','email'),
         col('联系','send',(_,r)=><Button onClick={()=>write(r.id)}>写邮件</Button>)]);
       case 'mail':return <>
@@ -207,7 +266,7 @@ export default function Office(){
       onClick={({key})=>location.hash=key}/>
       <div className="content">{notice}<div className="sectionHeading"><h1>{section==='mine'?'我的申请':labels[section]||'岗位权限'}</h1>
         {section !== 'history' && <Input.Search allowClear value={search} onChange={e=>filter(e.target.value)}
-          placeholder="按标题、工号或状态查找"/>}</div>
+          placeholder={section === 'team' ? '按姓名、工号或业务编号查找' : '按标题、工号或状态查找'}/>}</div>
         {available?page():<Alert type="info" message="此岗位尚未开通该功能，可从工作台提交权限申请。"/>}
         <footer>北京时间</footer>
       </div></div>

@@ -82,6 +82,9 @@ class CommerceBundle(ContainerBundle):
 set -eu
 chown nobody /records
 install -o nobody -m 400 /commerce/settings.json /run/commerce.json
+if [ -f /commerce/workforce.json ]; then
+    install -o nobody -m 400 /commerce/employee-keys.json /run/employee-keys.json
+fi
 exec runuser -u nobody -- "$@"
 ''', dockerfile_lines=['RUN apt-get update && apt-get install -y --no-install-recommends python3'])
         company.prepare_container(self.getContainer('gateway'), {

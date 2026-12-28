@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preview H98 in a host browser through the demo workstations."""
+"""Preview H98 or E98 in a host browser through the demo workstations."""
 
 import argparse
 import asyncio
@@ -88,7 +88,7 @@ async def main():
     running = subprocess.check_output(['docker', 'ps', '--format', '{{.Names}}'], text=True)
     missing = set(WORKSTATIONS.values()).difference(running.splitlines())
     if missing:
-        parser.error('Start H98 first. Missing: ' + ', '.join(sorted(missing)))
+        parser.error('Start H98 or E98 first. Missing: ' + ', '.join(sorted(missing)))
     servers = [await asyncio.start_server(partial(preview, node=node), '127.0.0.1', port)
                for port, node in WORKSTATIONS.items()]
     for port, node in WORKSTATIONS.items():
