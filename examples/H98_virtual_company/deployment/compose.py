@@ -187,6 +187,8 @@ def prepare_compose(output):
         services[name]['ports'] = ['127.0.0.1:' + port for port in services[name]['ports']]
     services['traffic_observer.system.seed']['environment']['TRAFFIC_CONTROL_ADDR'] = '172.30.0.1:19090'
     services['internetmap_geo.map.seed']['extra_hosts'] = ['host.docker.internal:172.30.0.1']
+    from examples.H98_virtual_company.history.install import install_history
+    install_history(output)
     for name in aliases:
         (dummies / name).unlink()
     dummies.rmdir()

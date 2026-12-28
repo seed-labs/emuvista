@@ -135,8 +135,12 @@ def main():
                 time.sleep(30 if getattr(error, 'code', None) == 429 else 5)
         raise RuntimeError(f'{job.__name__} did not initialize')
 
+    jobs = [handbook, tasks, files, publish]
+    if (Path(__file__).parent / 'history/collaboration.py').is_file():
+        from history.collaboration import history_files, history_pages
+        jobs.extend([history_files, history_pages])
     with ThreadPoolExecutor(max_workers=4) as workers:
-        list(workers.map(run, [handbook, tasks, files, publish]))
+        list(workers.map(run, jobs))
 
 
 if __name__ == '__main__':

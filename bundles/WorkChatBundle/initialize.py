@@ -47,3 +47,7 @@ channels = [create_stream_if_needed(realm, name, acting_user=admin)[0]
             for name in ('general', 'engineering', 'human-resources', 'finance', 'support')]
 bulk_add_subscriptions(realm, channels, users, acting_user=admin)
 print('Company chat organization, employee profiles and channels are ready.', flush=True)
+history = Path('/chat-config/history/chat.py')
+if history.is_file():
+    from runpy import run_path
+    run_path(str(history))['seed'](realm, admin, users)

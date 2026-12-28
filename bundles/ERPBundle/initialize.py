@@ -276,10 +276,17 @@ def main():
         business_marker = SITES / SITE / '.company-business-initialized'
         if not business_marker.exists():
             initialize_business(configuration, create)
+        history = Path('/opt/emuvista-erp/history/erp.py')
+        history_marker = SITES / SITE / '.cz-history-v1'
+        if history.is_file() and not history_marker.exists():
+            from runpy import run_path
+            run_path(str(history))['seed'](configuration['company']['name'], create)
         frappe.db.set_single_value('System Settings', 'setup_complete', 1)
         frappe.db.set_single_value('System Settings', 'enable_onboarding', 0)
         frappe.clear_cache()
         frappe.db.commit()
+        if history.is_file():
+            history_marker.touch()
         marker.write_text('Company initialized.\n')
         business_marker.write_text('Company operations initialized.\n')
         print('Company employees, shared accounts, and leave allocations are ready.')

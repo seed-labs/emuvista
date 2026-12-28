@@ -55,3 +55,7 @@ configuration.fetch('employees').each do |person|
   end
 end
 puts 'Company projects, shared employee accounts and directory API are ready.'
+if File.file?('/project-config/history/projects.rb')
+  require_relative 'history/projects'
+  CompanyHistory.projects(configuration.fetch('employees'), role)
+end

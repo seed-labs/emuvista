@@ -257,6 +257,7 @@ def createworld(state=None, logins=None, *, application_rules=()):
             '账户与授权管理': commerce.getURL() + '/office#account',
             '内容、会员与营销': commerce.getURL() + '/office#campaign',
             '金融与生活服务': commerce.getURL() + '/office#catalog',
+            '历史订单查询': commerce.getURL() + '/office#history',
             '业务数据报表': commerce.getURL() + '/office#reports',
             '业务运营中心': commerce.getURL() + '/',
             '商户签约与授权': commerce.getURL() + '/#stores',

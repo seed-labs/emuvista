@@ -40,7 +40,7 @@ class CommerceBundle(ContainerBundle):
         root = Path(self._name)
         root.mkdir()
         for filename in ('server.py', 'operations.py', 'integrations.py', 'schema.sql',
-                         'visitors.py', 'checkout.py', 'lifestyle.py', 'bank.py', 'assistant_service.py', 'partners.py', 'intake.py', 'intranet.py', 'workflows.py', 'intranet.sql'):
+                         'visitors.py', 'checkout.py', 'lifestyle.py', 'bank.py', 'assistant_service.py', 'partners.py', 'intake.py', 'history_orders.py', 'intranet.py', 'workflows.py', 'intranet.sql'):
             shutil.copyfile(Path(__file__).with_name(filename), root / filename)
         state = company.state_directory(self._name, self._state, ('records', 'initialized'))
         cfg = self._settings

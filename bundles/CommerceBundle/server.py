@@ -11,6 +11,7 @@ import secrets
 import socket
 from threading import RLock, Thread
 import time
+from urllib.parse import parse_qs, urlsplit
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
@@ -19,6 +20,7 @@ from operations import Operations, Problem, require
 from intranet import Intranet
 import visitors
 import assistant_service
+import history_orders
 
 
 SITES = {'personal': ('personal',), 'store': ('store',), 'provider': ('provider',),
@@ -125,10 +127,16 @@ class Handler(BaseHTTPRequestHandler):
                 with lock:
                     return self.reply({'stores': service.catalog()})
             if staff:
-                self.user()
+                actor = self.user()
+                if path == '/history-orders':
+                    params = parse_qs(urlsplit(self.path).query)
+                    with lock:
+                        roles = service.office.roles(actor)
+                    return self.reply(history_orders.search(Path(__file__).with_name('history.sqlite'),
+                        params.get('q', [''])[0].strip(), params.get('page', ['1'])[0], roles))
                 if path == '/office-state':
                     with lock:
-                        return self.reply(service.office.snapshot(self.user()))
+                        return self.reply(service.office.snapshot(actor))
             if path == '/' or (staff and path == '/office') or re.fullmatch(r'/assets/[a-zA-Z0-9_-]+\.(js|css)', path):
                 resource = ('/desk.html' if staff else '/wallet.html') if path in ('/', '/office') else path
                 with urlopen(service.cfg['ledger'] + resource, timeout=12) as response:

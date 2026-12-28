@@ -66,3 +66,6 @@ foreach (array_merge([$administrator], $configuration['employees']) as $person) 
     }
 }
 echo "Company helpdesk accounts, external authentication and API are ready.\n";
+if (is_file('/helpdesk-config/history/tickets.php')) {
+    require '/helpdesk-config/history/tickets.php';
+}
