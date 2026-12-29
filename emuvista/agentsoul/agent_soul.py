@@ -9,7 +9,7 @@
 
 一、输入示例
 
-    soul = AgentSoul(llm=llm, start_time="08:00")
+    soul = AgentSoul(llm=llm, start_time="08:00", persona={"name": "Alice"})
     result = {"person": "Bob", "source": "chat", "content": "预算 20 元，我来买。"}
     prompt = soul.update("08:01", result)
 
@@ -26,7 +26,7 @@
 
 三、输出示例
 
-    固定回放首轮返回的字符串为
+    V0.2 兼容回放首轮返回的字符串为
     【当前时间】08:01
 
     【当前情景】
@@ -49,6 +49,7 @@ from .cognition import Cognition
 from .llm import LLM
 from .memory import Memory
 from .observation import Observation
+from .persona import Persona
 
 
 class AgentSoul:
@@ -57,8 +58,10 @@ class AgentSoul:
     def __init__(self, llm: LLM, *, start_time=None, aliases=None, snapshot_dir=None,
                  memory_seconds=Cognition.DEFAULT_MEMORY_SECONDS, embed=None, rerank=None, memory_path=None,
                  min_similarity=0.6, min_keyword=0.0, consolidation_chars=24000,
-                 association_mode="standard"):
-        """情节实时写入，默认每 30 分钟模拟时间检查一次语义记忆整理。省略起始时间时从首次更新计时。"""
+                 association_mode="standard", persona: Persona | dict | None = None, legacy_observation=False):
+        """默认使用自然语言观察。legacy_observation=True 供旧版信念、事件流程回放。"""
+        if type(legacy_observation) is not bool:
+            raise TypeError("legacy_observation 应为布尔值")
         if not callable(getattr(llm, "generate_json", None)):
             raise TypeError("需要提供支持 generate_json 的 llm")
         if (type(memory_seconds) not in (int, float)
@@ -72,7 +75,7 @@ class AgentSoul:
         observation = Observation(llm=llm, aliases={**memory.aliases, **(aliases or {})})
         character_state = CharacterState(llm=llm)
         self._cognition = Cognition(
-            llm=llm, observation=observation, memory=memory,
+            llm=llm, observation=observation, memory=memory, persona=persona, legacy_observation=legacy_observation,
             character_state=character_state, start_time=start_time, memory_seconds=memory_seconds,
         )
 

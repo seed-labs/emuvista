@@ -11,7 +11,7 @@
 一、输入示例
 
     接续时 Alice 已有 m1，内容是 Bob 同意在 20 元预算内采购。
-    认知层确认这次收到的 18 元收据属于 m1，交来新的完整描述。
+    认知层交来 ["Bob 发来 18 元收据。"]，记忆应用层确认属于 m1，构造以下写入内容。
 
     events_to_save = {"Bob": [{
         "id": "m1", "event": "点心采购", "importance": 0.6,
@@ -20,6 +20,10 @@
 
 
 二、方法与处理流程
+
+    接收 · Memory.integrate_observations(items, now="08:05")
+        ├── observations.py 组织检索、写回和进展判断
+        └── continuity.py 判断历史接续并按需更新摘要
 
     写入 · Memory.upsert_events(events_to_save, now="08:05", expected_versions={"m1": 2})
         └── episodes.py 检查人物和版本，构造更新后的 m1

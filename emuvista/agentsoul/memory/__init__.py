@@ -11,19 +11,17 @@
 一、输入示例
 
     Alice 的记忆里已有 m1「Bob 答应采购点心，预算 20 元。」。
-    08:05，观察模块把来信概括为一条当前事件。认知层用它查前情。
+    08:05，观察模块给出本轮自然语言列表。认知层把原文交给记忆。
 
-    current_events = {"Bob": [{
-        "event": "点心采购", "description": "Bob 称买了点心，发来 18 元收据。",
-        "importance": 0.6, "source": ["b1"]
-    }]}
+    items = ["Bob 称买了点心，发来 18 元收据。"]
+    situation, appraisal = memory.integrate_observations(items, now="08:05", people=["Bob"])
 
 
 二、方法与处理流程
 
     前台 · 认知层每轮按需调用，记忆模块只处理其中的记忆操作
-        ├── search_events(current_events, now="08:05") 找到接续候选 m1
-        ├── 认知层判断是同一次采购，生成保留预算与收据的新摘要
+        ├── integrate_observations() 为本轮事项检索接续候选 m1
+        ├── 记忆应用层判断是同一次采购，生成保留预算与收据的新摘要
         ├── upsert_events() 按检索时读到的版本更新 m1
         └── associate() 用当前与驻留事件的编号，查还能想起哪些经历和认识
 

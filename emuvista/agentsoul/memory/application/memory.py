@@ -11,7 +11,12 @@
 一、输入示例
 
     08:01 写入 m1 时对方的账号是 usr7，随后确认他是 Bob。此时 m1 版本为 2。
-    08:05 认知层先用新事件检索，再提交接续后的摘要。模型和编码器由外部提供。
+    08:05 记忆接收本轮文字，内部完成检索与写回。模型和编码器由外部提供。
+
+    situation, appraisal = memory.integrate_observations(
+        ["Bob 称买了点心，发来 18 元收据。"], now="08:05", people=["Bob"])
+
+    以下结构用于解释内部的检索与写入，调用方无需构造。
 
     current_events = {"Bob": [{
         "event": "点心采购", "description": "Bob 称买了点心，发来 18 元收据。",
@@ -29,10 +34,10 @@
     初始化 · Memory(llm=llm, embed=embed)
         └── __init__() 建空库、检索器、联想器和锁。_embed() 使用注入函数或 _local_model()
 
-    前台 · cognition/situation.py 先查再写
-        ├── search_events(current_events, now="08:05") 查接续候选并补上重要性和版本
+    前台 · integrate_observations() 先查再写
+        ├── _search_event_inputs() 查接续候选并补上重要性和版本
         │   └── 第一条线索的首个候选为 rows[0][0]，其中 id 为 m1，version 为 2
-        ├── 认知层决定沿用 m1，交回 events_to_save 和 expected_versions
+        ├── observations.py 组织历史匹配、接续与版本检查
         └── upsert_events(events_to_save, now="08:05", expected_versions=expected_versions)
             ├── episodes.validate_events() 检查格式与编号
             ├── episodes.prepare_event_updates() 拒绝过期写入，跳过重复记录
@@ -68,7 +73,7 @@
         )
     }
 
-    库中仍只有一个 m1，版本升到 3。认知层用返回值确定本轮实际写入了哪些事件。
+    库中仍只有一个 m1，版本升到 3。应用层用返回值确定本轮实际写入了哪些事件。
     08:06 用最新版本重复提交，返回 {}。继续带版本 2 提交，会抛出 ValueError。
 
 
@@ -91,11 +96,12 @@ from pathlib import Path
 from threading import Lock, RLock
 from typing import Optional
 
-from . import consolidation, episodes, snapshots
+from . import consolidation, episodes, observations, snapshots
 from .evidence import remove_evidence
 from .associations import Associations
 from .selection import ModelSelector
-from ...common.contracts import ObservedEvent, RecallRequest
+from ...common.contracts import AppraisalInput, ObservedEvent, RecallRequest, SituationResult
+from ...common.events import require_text
 from ...llm import LLM
 from ..infrastructure import MemorySearch, MemoryStore, MemoryUnit
 from ..infrastructure.models import timestamp
@@ -276,9 +282,29 @@ class Memory:
                             dict(id=unit.id, event=unit.title, description=unit.content))
         return result
 
-    def search_events(self, current_events: dict[str, list[ObservedEvent]], *, now=None):
-        """按当前事项查找接续候选。认知层传入本轮模拟时间作为可见上限。"""
-        queries = [(person, item) for person, items in current_events.items() for item in items]
+    def integrate_observations(self, items: list[str], *, now: str, people=None, trace=None
+                               ) -> tuple[SituationResult, AppraisalInput]:
+        """直接接收本轮自然语言。返回当前情景和本次实质进展，空轮不写库。
+
+        people 可省略，只提供已知人物的候选标识。没有配置模型时保留独立事项，
+        不自动覆盖相似历史。检索、编号、摘要与版本保护由记忆负责。
+        """
+        now = require_text(now)
+        timestamp(now)
+        inputs = observations.observation_inputs(items, people, self.aliases)
+        return observations.integrate(self, self.llm, now, inputs, trace=trace)
+
+    def search_events(self, current_events: dict[str, list[ObservedEvent]] | list[str], *, now=None, people=None):
+        """按输入次序查找接续候选。兼容按人物组织的旧事件。"""
+        if isinstance(current_events, list):
+            queries = observations.observation_inputs(current_events, people, self.aliases)
+        else:
+            queries = [(person, item) for person, items in current_events.items() for item in items]
+        return self._search_event_inputs(queries, now=now)
+
+    def _search_event_inputs(self, queries, *, now):
+        if not queries:
+            return []
         with self._lock:
             rows = self._search.event_candidates(self._store, queries, self.top_k, now=now)
             for row in rows:

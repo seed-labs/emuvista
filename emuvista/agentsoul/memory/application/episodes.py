@@ -4,7 +4,7 @@
     同一笔采购先有承诺，后有收据，又重发一次收据，哪些内容要保存？
 
 模块作用
-    认知层已决定新消息属于哪件事，Memory.upsert_events() 将带编号的事件交给这里。
+    记忆应用层已决定新消息属于哪件事，Memory.upsert_events() 将带编号的事件交给这里。
     本文件准备待写列表，Memory.retain() 负责提交。
 
 
@@ -53,7 +53,7 @@
 
     为什么有时多了一位参与人也写回？
         要让以后按这个人查找时能找到该经历。是否构成让人物状态重新评价的新进展，
-        由 cognition/residency.py 的 collect_progress() 另行判断。
+        由 observations.py 的 collect_progress() 另行判断。
 """
 
 import json

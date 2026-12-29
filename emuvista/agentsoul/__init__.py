@@ -4,7 +4,7 @@
     宿主怎样使用认知组件？
 
 模块作用
-    只导出 AgentSoul。
+    导出 AgentSoul 和宿主使用的 create 工厂。
 
 
 一、输入示例
@@ -32,9 +32,9 @@ from .agent_soul import AgentSoul
 from .llm import resident_llm
 
 
-def create():
+def create(persona=None):
     """使用当前模型配置创建 AgentSoul。"""
-    return AgentSoul(resident_llm())
+    return AgentSoul(resident_llm(), persona=persona)
 
 
 __all__ = ["AgentSoul", "create"]

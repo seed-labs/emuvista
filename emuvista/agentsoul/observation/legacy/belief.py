@@ -90,9 +90,9 @@
         这类检查可以比对明确的数字和编号，无法证明整句判断在语义上完全正确。
 """
 
-from ..common.contracts import Belief
-from ..common.events import TEXT, ask, check_details, object_schema, require_text
-from ..llm import LLM
+from ...common.contracts import Belief
+from ...common.events import TEXT, ask, check_details, object_schema, require_text
+from ...llm import LLM
 
 BELIEF_INSTRUCTIONS = (
     "从我的视角，每个编号用一句中文提炼谁做了什么，保留关键条件、数量和原文期限。"
@@ -109,7 +109,17 @@ REPAIR_INSTRUCTIONS = (
 )
 
 
-def create_beliefs(llm: LLM, observations: list[dict]) -> list[Belief]:
+def _ask_beliefs(llm, instructions, numbered, reference, problems=None):
+    data = {"observations": numbered}
+    if problems:
+        data["problems"] = problems
+    if reference:
+        data["reference"] = reference
+        instructions += "reference 仅供理解身份和背景，不得写作本轮事实。读到本人旧发言不代表刚刚发言。"
+    return ask(llm, instructions, data, object_schema({key: TEXT for key in numbered}))
+
+
+def create_beliefs(llm: LLM, observations: list[dict], *, reference=None) -> list[Belief]:
     """按时间顺序编号。来信“我来买点心”形成 b1“Bob 表示愿意购买点心”。
 
     时间仅用于上一步排序。信念的交互对象和编号由程序保留，模型只填写判断。
@@ -120,16 +130,15 @@ def create_beliefs(llm: LLM, observations: list[dict]) -> list[Belief]:
         f"b{i}": {key: record[key] for key in ("origin", "source", "person", "content")}
         for i, record in enumerate(observations, 1)
     }
-    judgments = ask(llm, BELIEF_INSTRUCTIONS, {"observations": numbered},
-                    object_schema({key: TEXT for key in numbered}))
-    judgments = validate_and_repair_beliefs(llm, numbered, judgments)
+    judgments = _ask_beliefs(llm, BELIEF_INSTRUCTIONS, numbered, reference)
+    judgments = validate_and_repair_beliefs(llm, numbered, judgments, reference=reference)
     return [
         {"id": key, "counterpart": record["person"], "belief": judgments[key]}
         for key, record in numbered.items()
     ]
 
 
-def validate_and_repair_beliefs(llm: LLM, observations: dict, judgments: dict) -> dict[str, str]:
+def validate_and_repair_beliefs(llm: LLM, observations: dict, judgments: dict, *, reference=None) -> dict[str, str]:
     """只重试遗漏预算、凭证金额或编号等细节的记录，最多修复一次。"""
     if judgments.keys() != observations.keys():
         raise ValueError("信念编号与本轮观察不一致")
@@ -144,8 +153,7 @@ def validate_and_repair_beliefs(llm: LLM, observations: dict, judgments: dict) -
         return checked
 
     affected = {key: observations[key] for key in problems}
-    fixed = ask(llm, REPAIR_INSTRUCTIONS, {"observations": affected, "problems": problems},
-                object_schema({key: TEXT for key in problems}))
+    fixed = _ask_beliefs(llm, REPAIR_INSTRUCTIONS, affected, reference, problems)
     if fixed.keys() != problems.keys():
         raise ValueError("修复的信念编号与本轮观察不一致")
     for key, value in fixed.items():

@@ -1,5 +1,8 @@
 """跨模块数据结构（Contracts）给同一条经历在不同阶段的字典约定字段。
 
+V0.3 观察与记忆之间直接传 list[str]。ObservationResult 仅用于兼容入口。
+两条路径均由记忆应用层生成 SituationResult 和 AppraisalInput。
+
 核心问题
     Alice 在 08:05 收到收据，08:06 没收到新消息。为什么还会想起这件事，却不会再为它评分？
 
@@ -27,9 +30,9 @@
 
 二、方法与处理流程
 
-    观察模块 · 由 Belief 生成 ObservedEvent，按交互对象放入 ObservationResult
+    观察模块 · 默认交付自然语言列表，兼容路径按交互对象放入 ObservationResult
         ↓
-    认知层 · Situation.integrate() 查前情，确认本轮线索接续 m1
+    记忆应用层 · 查前情，确认本轮线索接续 m1
         ├── SituationResult 给联想和展示，CurrentEvent 保留本轮与历史来源
         ├── 写回记忆时去掉临时来源，返回有变化的 StoredEvent
         └── AppraisalInput 给人物状态模块，同时携带变化项和历史摘要
@@ -110,7 +113,7 @@ class StoredEvent(Summary):
 
 
 class CurrentEvent(StoredEvent):
-    source: list[str]  # 接续时再带上旧事件编号，如 ["b1", "m1"]
+    source: list[str]  # 本轮文字 o1 或兼容路径信念 b1，接续时另带旧情节编号 m1
 
 
 class RecentEvent(Summary):
@@ -126,7 +129,7 @@ class _Feedback(TypedDict, total=False):
 
 
 class ObservationResult(_Feedback):
-    """观察模块交出的本轮事件，还没有接续历史情节。"""
+    """兼容旧版观察事件，还没有接续历史情节。"""
     current_time: str
     by_counterpart: dict[str, list[ObservedEvent]]
 
