@@ -10,7 +10,7 @@ compile:
 build:
   images: [bank]
   commands:
-    - [docker, build, -t, 'emuvista/stock-api:0.1.0', services/StockService]
+    - [docker, build, -t, 'emuvista/stock-api:0.1.0', emuvista/services/StockService]
   timeout: 3600
 runtime:
   compose: output/docker-compose.yml

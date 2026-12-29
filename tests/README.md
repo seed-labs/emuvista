@@ -44,7 +44,6 @@ The GitHub workflow compiles, builds, and starts each example:
 | --- | --- |
 | H00 | Mini Internet and DNS |
 | H12 | Domain purchase and DNS hosting |
-| H13 | Browser agent |
 | H14 | PKI HTTP-01 |
 | H15 | PKI DNS-01 wildcard |
 | H20 | Payment |
@@ -52,6 +51,7 @@ The GitHub workflow compiles, builds, and starts each example:
 | H22 | Bank |
 | H23 | Shop |
 | H24 | Stock market |
+| H25 | Social network (Mastodon) |
 | H30 | Cloud Drive agents |
 | H98 | Virtual company |
 | H99 | Virtual world |
@@ -69,6 +69,10 @@ choose another directory. The command exits nonzero if any example fails and
 continues testing the remaining examples. `result.json` records the workspace
 and Compose project; generated files remain there for inspection. Remove those
 workspaces when finished.
+
+For PaymentBundle, the runner saves Friendbot and Horizon output from Supervisor
+in `logs/runtime-<stellar-service>-<program>.log` before removing the containers.
+Check these logs if the payment accounting service fails to start.
 
 Builds run one service at a time, with SEED's generated base images first.
 `build.images` prepares the example's custom image groups from `docker_images/`.
@@ -100,7 +104,11 @@ API credentials are copied. Agent decisions and tool execution are not verified.
 up → container readiness → down on pushes and PRs to `main` and `development`.
 H24 runs `python tests/run_examples.py all H24` using the selected SeedEmu ref.
 Its smoke deployment checks container readiness and successful initialization
-without preparing demo accounts or requiring Alpaca or model credentials. Each
+without preparing demo accounts or requiring Alpaca or model credentials.
+H25, H99 and E99 build Mastodon's development image from the upstream commit
+pinned in their manifests, so they need no local Mastodon checkout; their startup
+includes the social network's account initializer and Mastodon's health checks.
+Update the commit in all three manifests together. Each
 example runs in a separate Ubuntu job, and logs are uploaded on failure.
 
 Use **Actions → Example smoke tests → Run workflow** to choose:

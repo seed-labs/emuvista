@@ -47,7 +47,7 @@ public class CardIssuanceController {
             String currency = (String) ((Map<?, ?>) account.get("currency")).get("code");
             String number;
             do { number = nextNumber(); } while (cards.findByCardNumber(number).isPresent());
-            cards.saveAndFlush(BankCard.create(id, number, currency+" debit card", reference,
+            cards.saveAndFlush(BankCard.create(id, number, "debit", reference,
                     user.getEmail(), currency, "active", java.time.YearMonth.now(ZoneOffset.UTC).plusYears(5).atEndOfMonth()));
         }
         return service.ownCards(jwt).stream().filter(card -> card.cardId().equals(id)).findFirst().orElseThrow();

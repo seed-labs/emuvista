@@ -4,9 +4,9 @@ from collections.abc import Sequence
 
 import anyio
 
-from services.AgentService.tools.pki.execution import RuntimeCommandResult, RuntimeStatus
-from services.AgentService.tools.pki import register_pki_tools
-from services.AgentService.tools.pki.catalog import Catalog
+from emuvista.services.AgentService.tools.pki.skill.scripts.execution import RuntimeCommandResult, RuntimeStatus
+from emuvista.services.AgentService.tools.pki import register_pki_tools
+from emuvista.services.AgentService.tools.pki.skill.scripts.catalog import Catalog
 
 
 class FakeRuntimeBackend:
@@ -844,7 +844,7 @@ t8LQ+xLAm/QCs28MUmj/fxO3j3k0Hwug
         )
     )
     monkeypatch.setattr(
-        "services.AgentService.tools.pki.expiration.tools.time.time",
+        "emuvista.services.AgentService.tools.pki.skill.scripts.expiration.tools.time.time",
         lambda: 1_758_499_200,
     )
     registry = Catalog()

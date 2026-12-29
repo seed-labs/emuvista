@@ -324,26 +324,26 @@ h2 {
   background:currentColor;
   border-radius:50%
 }
-.status.running,.status.calling_tool {
+.status.running,.status.act {
   background:#e7f4ec;
   color:#25805b
 }
-.status.waiting,.status.starting,.status.paused,.status.resting,.status.recovering {
+.status.starting,.status.container_paused,.status.resting,.status.recovering,.status.wait {
   background:#faf2e3;
   color:#a57b2a
 }
-.status.completed,.status.success {
+.status.completed,.status.success,.status.deciding,.status.ready {
   background:#eaf2f8;
   color:#527e9f
 }
-.status.failed,.status.error,.status.denied,.status.interrupted {
+.status.failed,.status.error,.status.denied,.status.decision_failed {
   background:#faeae7;
   color:#b85c50
 }
 .agent>.status {
   margin-top:15px
 }
-.current-tool {
+.latest-tool {
   font:10px var(--mono);
   line-height:1.8;
   overflow-wrap:anywhere;
@@ -745,7 +745,7 @@ footer {
   .filters,.panel-heading {
     padding:15px
   }
-  .current-tool {
+  .latest-tool {
     font-size:9px
   }
   .status {
@@ -765,10 +765,21 @@ footer {
 .mail-meta { color:var(--muted); font-size:10px; overflow-wrap:anywhere; line-height:1.7 }
 .call-inspector .mail-body { white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; font-size:12px; line-height:1.7; max-height:340px; background:#fff; margin:10px 0 0 }
 .shop-activity { margin-bottom:24px }
-.sales-list { padding:0 22px 14px }
-.sales-empty { color:var(--muted); font-size:12px; line-height:1.7 }
-.sale-row { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:14px 0; border-top:1px solid var(--border); font-size:11px; overflow-wrap:anywhere }
-.sale-row strong { color:var(--green) }
+.payment-link { margin-top:6px; background:transparent; color:#456259; text-decoration:none }
+.payment-link:hover,.payment-link .nav-count { background:#eaf4ef }
+#shop-panel { scroll-margin-top:20px }
+#shop-panel .panel-heading { flex-wrap:wrap }
+.purchase-summary,#sale-products { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.purchase-summary { padding:16px 22px; color:#52695e; font-size:12px }
+#sale-total { color:var(--green); font:600 18px var(--mono) }
+#sale-products { margin-left:auto }
+#sale-products span { padding:6px 10px; border-radius:6px; background:#eff6f2; overflow-wrap:anywhere }
+#sale-list { max-height:350px }
+#sale-list tr { cursor:default }
+#sale-list td { font-size:12px }
+#sale-list .time { font-size:11px; color:#61796e }
+#sale-list .purchase-title { font-weight:600 }
+#sale-list .observation-link { padding:0; font-size:12px }
 
 .systems {
   display:grid;
@@ -820,6 +831,11 @@ footer {
 .business-error { color:#a95c4a; font-size:11px; overflow-wrap:anywhere }
 .business-empty { color:var(--muted); font-size:12px; line-height:1.7 }
 .stock-activity { margin-bottom:24px }
+.soul-activity { margin-bottom:24px }
+.soul-activity .table-scroll { max-height:290px }
+.soul-activity tbody tr { cursor:default }
+.soul-inputs,.soul-goal { white-space:normal; min-width:120px; overflow-wrap:anywhere; line-height:1.6 }
+.soul-goal { min-width:190px; font-size:11px }
 .resource-activity { margin-bottom:24px }
 .resource-activity .table-scroll { max-height:260px }
 .resource-totals { display:flex; flex-wrap:wrap; gap:12px 32px; padding:12px 18px }
@@ -830,6 +846,14 @@ footer {
 .snapshot-cell { white-space:normal; min-width:180px; overflow-wrap:anywhere }
 .observation-link { display:block; background:transparent; border:0; padding:7px 0 0; color:var(--green); font:10px var(--mono); text-align:left }
 .system-card:focus-visible,.business-event:focus-visible,.observation-link:focus-visible { outline:2px solid var(--green); outline-offset:3px }
+.social-activity { margin-bottom:24px }
+.social-feeds { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 24px; padding:0 18px 12px }
+.social-feeds > div { min-width:0 }
+.social-feeds .business-feed { padding:0 4px; max-height:350px }
 @media(max-width:930px) {
-  .business-grid { grid-template-columns:1fr }
+  .business-grid, .social-feeds { grid-template-columns:1fr }
 }
+#model-panel summary { cursor:pointer; padding:16px 20px; font-weight:600 }
+#model-count { margin-left:10px }
+.status.unknown,.status.pending { background:#fdf0d4; color:#80540d }
+.tool-name { white-space:normal; overflow-wrap:anywhere; min-width:120px }

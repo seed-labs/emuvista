@@ -95,14 +95,12 @@
         "cards": [
           {
             "id": "alice-salary",
-            "name": "Salary card",
             "account": "alice-checking",
             "number": "9900010000000019",
             "expires": "2035-12"
           },
           {
             "id": "alice-savings",
-            "name": "Savings card",
             "account": "alice-savings",
             "number": "9900010000000027",
             "expires": "2035-12"
@@ -127,7 +125,6 @@
         "cards": [
           {
             "id": "bob-card",
-            "name": "Bob card",
             "account": "bob-checking",
             "number": "9900010000000050",
             "expires": "2035-12"
@@ -152,7 +149,6 @@
         "cards": [
           {
             "id": "carol-card",
-            "name": "Carol card",
             "account": "carol-checking",
             "number": "9900010000000068",
             "expires": "2035-12"

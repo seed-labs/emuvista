@@ -6,7 +6,7 @@ from pathlib import Path
 import secrets
 import shutil
 
-from bundles.BankBundle.BankBundle import DEFAULT_IMAGES
+from emuvista.bundles.BankBundle.BankBundle import DEFAULT_IMAGES
 
 
 def install_bank(output, project):
@@ -28,7 +28,7 @@ def install_bank(output, project):
     folder = output / 'company-bank'
     folder.mkdir(exist_ok=True)
     shutil.copyfile(
-        Path(__file__).resolve().parents[3] / 'bundles/BankBundle/initialize.py', folder / 'initialize.py'
+        Path(__file__).resolve().parents[3] / 'emuvista/bundles/BankBundle/initialize.py', folder / 'initialize.py'
     )
     (folder / 'init.sql').write_text('CREATE DATABASE fineract_default;\n')
     customers = []
@@ -118,6 +118,7 @@ def install_bank(output, project):
         healthcheck=health('wget -q --spider http://127.0.0.1:8080/fineract-provider/actuator/health'),
     )
     services['company-bank-initialize'] = dict(
+        labels={'org.emuvista.component': 'initialize'},
         image=DEFAULT_IMAGES['runtime'],
         networks=['partner_core'],
         depends_on={'company-bank-core': {'condition': 'service_healthy'}},

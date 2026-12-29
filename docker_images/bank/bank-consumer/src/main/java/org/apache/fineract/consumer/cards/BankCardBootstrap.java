@@ -24,7 +24,7 @@ public class BankCardBootstrap implements ApplicationRunner {
     private final ObjectMapper mapper;
     @Value("${consumer.cards.config}") private String config;
 
-    public record Spec(String id, String number, String name, String account, String email,
+    public record Spec(String id, String number, String type, String account, String email,
             String currency, String status, String expires) { }
 
     @Override
@@ -32,7 +32,8 @@ public class BankCardBootstrap implements ApplicationRunner {
     public void run(ApplicationArguments args) throws Exception {
         Spec[] specs = mapper.readValue(Files.readString(Path.of(config)), Spec[].class);
         for (Spec spec : specs) {
-            if (!BankCard.validNumber(spec.number()) || !Set.of("active", "blocked").contains(spec.status())) {
+            if (!"debit".equals(spec.type()) || !BankCard.validNumber(spec.number())
+                    || !Set.of("active", "blocked").contains(spec.status())) {
                 throw new IllegalStateException("Invalid simulated debit card configuration");
             }
             UUID id = UUID.nameUUIDFromBytes(spec.id().getBytes(StandardCharsets.UTF_8));
@@ -46,7 +47,7 @@ public class BankCardBootstrap implements ApplicationRunner {
                 }
                 continue;
             }
-            cards.save(BankCard.create(id, spec.number(), spec.name(), spec.account(), spec.email(),
+            cards.save(BankCard.create(id, spec.number(), spec.type(), spec.account(), spec.email(),
                     spec.currency(), spec.status(), YearMonth.parse(spec.expires()).atEndOfMonth()));
         }
     }

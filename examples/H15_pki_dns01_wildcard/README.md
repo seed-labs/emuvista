@@ -53,7 +53,7 @@ python3 "$SEEDEMU_ROOT/seedemu/testing/cli.py" up \
 ## PKI tool walkthrough
 
 The PKI tools now live in
-[`services/AgentService/tools/pki`](../../services/AgentService/tools/pki/).
+[`emuvista/services/AgentService/tools/pki`](../../emuvista/services/AgentService/tools/pki/).
 There is no standalone tool server. The multi-node calls below describe the
 library workflow and require a caller-supplied execution backend. AgentService's
 local backend cannot administer the CA and web containers from another node.

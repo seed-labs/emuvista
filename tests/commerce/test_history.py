@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 from examples.H98_virtual_company.history.install import install_history
 
 ROOT = Path(__file__).resolve().parents[2]
-with patch.object(sys, 'path', [str(ROOT / 'bundles/CommerceBundle'), *sys.path]):
+with patch.object(sys, 'path', [str(ROOT / 'emuvista/bundles/CommerceBundle'), *sys.path]):
     import history_orders
     import server
     from operations import Problem

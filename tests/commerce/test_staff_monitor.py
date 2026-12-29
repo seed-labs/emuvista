@@ -10,7 +10,7 @@ from unittest.mock import patch
 from experiments.E98_virtual_company_with_agents import monitor
 
 
-SCHEMA = Path(__file__).resolve().parents[2] / 'bundles/CommerceBundle'
+SCHEMA = Path(__file__).resolve().parents[2] / 'emuvista/bundles/CommerceBundle'
 NOW = 1_800_000_000
 DAY = 86400
 
@@ -128,7 +128,10 @@ class StaffMonitorTest(unittest.TestCase):
             services = {
                 'company-commerce-api': {'volumes': ['./records:/records']},
                 'agent_2': {'labels': {monitor.AGENT_ID: 'cz0002'},
-                            'volumes': [f'{output}/agent:/var/lib/emuvista-agent']},
+                            'volumes': [{'source': 'relay.env', 'target': '/home/node/.env', 'read_only': True},
+                                        './agent/agent.log:/home/node/emuvista/agent.log']},
+                'agent_1': {'labels': {monitor.AGENT_ID: 'cz0001'},
+                            'volumes': [f'{output}/legacy:/var/lib/emuvista-agent']},
             }
             (output / 'docker-compose.yml').write_text(json.dumps(dict(services=services)))
             (output / 'records').mkdir()
@@ -147,10 +150,14 @@ class StaffMonitorTest(unittest.TestCase):
                       dict(current, event='moment_completed', message='hidden'),
                       dict(current, event='resting'), dict(current, event='run_failed', agent='cz0001')]
             log.write_text('diagnostic\n' + '\n'.join(json.dumps(e) for e in events) + '\n{')
-            states = {'company-commerce-api': 'running', 'agent_2': 'running'}
+            (output / 'legacy').mkdir()
+            (output / 'legacy/agent.log').write_text(json.dumps(dict(
+                current, agent='cz0001', event='resting')))
+            states = {'company-commerce-api': 'running', 'agent_1': 'running', 'agent_2': 'running'}
             with patch.object(monitor, 'service_states', return_value=states):
                 result = monitor.Observer(output).state()
             self.assertEqual([], result['events'])
+            self.assertEqual('waiting', result['agents']['cz0001']['state'])
             agent = result['agents']['cz0002']
             self.assertEqual('waiting', agent['state'])
             self.assertEqual(5, len(agent['events']))

@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - changeSet:
+      id: 012-bank-card-type
+      author: emuvista
+      changes:
+        - sql:
+            sql: >
+              ALTER TABLE bank_cards ADD COLUMN card_type VARCHAR(16) NOT NULL DEFAULT 'debit';
+              ALTER TABLE bank_cards DROP COLUMN name;

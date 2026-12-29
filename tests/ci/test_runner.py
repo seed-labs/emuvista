@@ -141,6 +141,22 @@ class RunnerTests(unittest.TestCase):
                          ('down', 'down', '--volumes', '--remove-orphans', '--timeout', '5'))
         self.assertEqual(self.runner.compose.call_args.kwargs, {'timeout': 900, 'parallel': 16})
 
+    def test_down_collects_stellar_logs_before_removing_containers(self):
+        labels = 'org.emuvista.bundle=PaymentBundle,org.emuvista.component=stellar'
+        rows = [
+            {'Service': 'company-payment-stellar', 'State': 'running', 'Labels': labels},
+            {'Service': 'other-stellar', 'State': 'running', 'Labels': ''},
+            {'Service': 'stopped', 'State': 'exited', 'Labels': labels},
+        ]
+        self.runner.compose = Mock(return_value=subprocess.CompletedProcess([], 0, json.dumps(rows)))
+        self.runner.down()
+        calls = [call.args for call in self.runner.compose.call_args_list]
+        self.assertEqual([args[0] for args in calls], [
+            'runtime-ps', 'runtime-company-payment-stellar-friendbot',
+            'runtime-company-payment-stellar-horizon', 'runtime-logs', 'down',
+        ])
+        self.assertEqual(calls[1][1:4], ('exec', '-T', 'company-payment-stellar'))
+
     def test_cleanup_parallelism_does_not_change_build_environment(self):
         self.runner.run_command = Mock(return_value=subprocess.CompletedProcess([], 0))
         self.runner.compose('down', 'down', parallel=16)

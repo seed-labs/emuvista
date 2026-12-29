@@ -25,11 +25,11 @@ export function notice(now, last, pulse) {
     if (elapsed >= 60 * minute) return {type: 'shift_check', text: '请结合岗位安排判断是否有工作需要跟进。'};
 }
 
-export async function listen({account, providers, notify, reportError, signal}) {
+export async function listen({account, providers, directory, notify, reportError, signal}) {
     if (!account || !/^[a-z0-9_-]+$/.test(account.id) || !account.token || !providers.company?.url) {
         throw new Error('Missing office device configuration');
     }
-    const file = join('/var/lib/emuvista-agent/state', 'office-' + account.id + '.json');
+    const file = join(directory, 'office-' + account.id + '.json');
     let last;
     try {
         last = JSON.parse(await readFile(file, 'utf8'));

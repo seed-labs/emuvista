@@ -74,8 +74,9 @@ public class CustomerOpeningService {
 
     public List<Map<String, Object>> products(Jwt jwt) {
         customer(jwt);
-        return core.products().stream().map(p -> Map.<String,Object>of("id", p.get("id"), "name", p.get("name"),
-                "currency", p.get("currency"))).toList();
+        return core.products().stream().map(p -> Map.<String, Object>of(
+                "id", p.get("id"), "name", p.get("name"), "currency", p.get("currency"),
+                "nominalAnnualInterestRate", p.get("nominalAnnualInterestRate"))).toList();
     }
 
     /** Open an empty account for the signed-in person. No opening deposit is made. */

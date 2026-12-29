@@ -158,7 +158,7 @@ Odoo 要单独核实所选 Community 版本的财务、审批、工资和接口�
 
 Nextcloud 可以承担公司文件柜、团队共享目录、通讯录和日历。德国电信的案例证明它不只是个人网盘项目，但具体办公功能仍由所装应用决定。
 
-仓库中的 [CloudDriveService](../services/CloudDriveService/README.md) 已经使用 Nextcloud，因此不另做一个 Nextcloud Service 或 Bundle。它支持应用、PostgreSQL、对象存储三个逻辑角色，既可以放在一个节点，也可以分别绑定。本次在 H98 中选择分开放置，让应用区到数据区产生实际网络通信。日历和通讯录应用的启用不在本次配置中，后续单独验证。
+仓库中的 [CloudDriveService](../emuvista/services/CloudDriveService/README.md) 已经使用 Nextcloud，因此不另做一个 Nextcloud Service 或 Bundle。它支持应用、PostgreSQL、对象存储三个逻辑角色，既可以放在一个节点，也可以分别绑定。本次在 H98 中选择分开放置，让应用区到数据区产生实际网络通信。日历和通讯录应用的启用不在本次配置中，后续单独验证。
 
 它提供文件 WebDAV、共享 OCS API 等；日历使用 CalDAV。Ant Design 可以重做文件和日历页面，但协议适配不能只按普通 JSON 表格处理。[客户端接口目录](https://docs.nextcloud.com/server/latest/developer_manual/client_apis/index.html)、[日历说明](https://docs.nextcloud.com/server/stable/admin_manual/groupware/calendar.html)、[容器项目](https://github.com/nextcloud/docker)
 

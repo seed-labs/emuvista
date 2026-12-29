@@ -16,7 +16,7 @@ from seedemu.compiler import Docker, Platform
 from seedemu.core import Action, Binding, Emulator, Filter
 from seedemu.layers import Base, Routing
 from seedemu.services import CAService, DomainNameService, RootCAStore
-from services.CloudDriveService import CloudDriveService
+from emuvista.services.CloudDriveService import CloudDriveService
 
 ASN = 158
 PREFIX = "10.158.0."

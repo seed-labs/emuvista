@@ -8,5 +8,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface BankCardRepository extends JpaRepository<BankCard, UUID> {
     Optional<BankCard> findByCardNumber(String number);
-    List<BankCard> findByOwnerEmailIgnoreCaseOrderByNameAsc(String email);
+    List<BankCard> findByOwnerEmailIgnoreCaseOrderByCardNumberAsc(String email);
 }

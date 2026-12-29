@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
-/** Direct savings debit with a durable external reference and payee note. */
+/** Card transfers with durable external references on the underlying savings account. */
 @FeignClient(name = "cardPaymentLedger", url = "${fineract.client.base-url}")
 public interface CardPaymentLedgerClient {
     @GetMapping("/v1/paymenttypes")
@@ -16,6 +16,9 @@ public interface CardPaymentLedgerClient {
 
     @PostMapping("/v1/savingsaccounts/{account}/transactions?command=withdrawal")
     Map<String, Object> debit(@PathVariable("account") Long account, @RequestBody Map<String, Object> request);
+
+    @PostMapping("/v1/savingsaccounts/{account}/transactions?command=deposit")
+    Map<String, Object> credit(@PathVariable("account") Long account, @RequestBody Map<String, Object> request);
 
     @GetMapping("/v1/savingsaccounts/{account}/transactions/external-id/{externalId}")
     Map<String, Object> find(@PathVariable("account") Long account, @PathVariable("externalId") String externalId);

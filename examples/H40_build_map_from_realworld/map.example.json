@@ -1,0 +1,24 @@
+{
+  "name": "示例街区",
+  "roads": [
+    {"id": "street", "name": "示例路", "start": [-20, 0, 0], "end": [20, 0, 0], "width": 6}
+  ],
+  "player": {"name": "玩家", "location_id": "street", "position": [0, 0, 0]},
+  "buildings": [{
+    "id": "osm_way_529027115",
+    "name": "求是生活超市",
+    "owner": "求是生活超市店主",
+    "transform": {"base_center": [0, 8, 0]},
+    "footprint": [[-3, -3], [3, -3], [3, 3], [-3, 3]],
+    "entrance": [0, 4, 0],
+    "rooms": [{
+      "id": "sales_floor",
+      "name": "营业厅",
+      "items": [{
+        "id": "checkout",
+        "name": "收银台",
+        "catalog": {"water": {"name": "瓶装水", "price_minor": 100, "stock": 50}}
+      }]
+    }]
+  }]
+}

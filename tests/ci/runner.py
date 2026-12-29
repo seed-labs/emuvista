@@ -170,13 +170,27 @@ class ExampleRunner(InternetTestRunner):
             time.sleep(2)
         raise RuntimeError('Startup timed out; see runtime-status.json and runtime-logs.log')
 
+    def collect_stellar_logs(self, rows):
+        # Quickstart sends process exits to Compose, but the causes stay in Supervisor.
+        for row in rows:
+            labels = row.get('Labels', '').split(',')
+            if (row.get('State') != 'running' or 'org.emuvista.bundle=PaymentBundle' not in labels
+                    or 'org.emuvista.component=stellar' not in labels):
+                continue
+            service = row['Service']
+            for program in ('friendbot', 'horizon'):
+                self.compose(f'runtime-{service}-{program}', 'exec', '-T', service,
+                             'supervisorctl', 'tail', '-8192', program, 'stdout', timeout=10)
+
     def down(self):
         for name, arguments in (
             ('runtime-ps', ['ps', '--all', '--format', 'json']),
             ('runtime-logs', ['logs', '--no-color', '--timestamps', '--tail', '200']),
         ):
             try:
-                self.compose(name, *arguments, timeout=60)
+                result = self.compose(name, *arguments, timeout=60)
+                if name == 'runtime-ps' and result.returncode == 0:
+                    self.collect_stellar_logs(self.parse_compose_ps_output(result.stdout or ''))
             except Exception as error:
                 self.log('Could not collect {}: {}'.format(name, error))
         return self.compose('down', 'down', '--volumes', '--remove-orphans',

@@ -11,8 +11,9 @@ H98 and E98 share network addresses, container names and host ports. Before
 switching or recompiling, run `docker compose down` in the previous deployment's
 `output/` directory. Keep separate state directories for the two deployments.
 
-Use an OpenAI-compatible endpoint reachable from Docker that supports streaming
-and tool calls. For a new configuration, copy [`.env.example`](.env.example)
+Use an OpenAI-compatible endpoint reachable from Docker. DSH uses streaming
+and tool calls, and AgentSoul requests non-streaming JSON responses with
+`response_format`. For a new configuration, copy [`.env.example`](.env.example)
 to `.env`. Set `LLM_BASE_URL` (usually ending in `/v1`), `LLM_MODEL` and,
 if required, `LLM_API_KEY` together. The compiler selects one configuration
 source in this order.
@@ -22,6 +23,9 @@ source in this order.
 3. The existing `../E99_virtual_world_with_agents/.env`.
 
 Keep the selected file or shell settings available when running Compose.
+The model relay uses these settings. Each workstation mounts the bundled
+[`staff-model.env`](staff-model.env) to reach the relay. Keep that file
+unchanged when setting up a provider.
 Starting the employees can incur model charges. The public assistants and
 model trial page continue to use H98's local Qwen service.
 
@@ -41,7 +45,7 @@ the clock, model relay and commerce API.
 
 Use `docker compose stop` in `output/` to pause and `docker compose up -d` there
 to resume. A new compile starts from the initial data by default. To keep
-business records and DSH sessions across builds, pass the same
+business records, DSH sessions and AgentSoul checkpoints across builds, pass the same
 `--state ~/.local/share/emuvista/e98` each time. Keep state outside the output
 directory. Use `--output PATH` to change that directory and `--platform amd`
 or `--platform arm` to select the compiler platform.

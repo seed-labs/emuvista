@@ -13,8 +13,8 @@ from seedemu.compiler import Docker, Platform
 from seedemu.containerBundle import InternetMap
 from examples.H21_email_service.email_service import add_mail_records
 from examples.H00_mini_internet import DNS_RESOLVER, build_emulator, host_zone
-from bundles.BankBundle import BankBundle
-from bundles.EmailBundle import EmailBundle
+from emuvista.bundles.BankBundle import BankBundle
+from emuvista.bundles.EmailBundle import EmailBundle
 
 
 def main():
@@ -50,6 +50,7 @@ def main():
         '150', 'net0', [f'10.150.0.{i}' for i in range(10, 18)], '10.150.0.254')
     bank = BankBundle(emu, resolver=DNS_RESOLVER).setHostname(
         'southbank.com').setInitialConfiguration(initial).enableHostAccess(8444)
+    bank.setDisplayName('South Bank')
     bank.addInternalNetwork('151', 'net0',
                             [f'10.151.0.{i}' for i in range(10, 10 + len(bank.getContainers()))], '10.151.0.254')
     bank.connectEmail(email, sender['address'])

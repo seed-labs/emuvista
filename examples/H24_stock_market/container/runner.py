@@ -402,10 +402,11 @@ def link_bank_card(name: str, stock_account: dict) -> dict:
             cookies.clear()
             bank_session = build_opener(ProxyHandler({}), HTTPCookieProcessor(cookies))
     cards = bank_request("/cards", opener=bank_session, headers=fingerprint_headers)
-    card = next((item for item in cards if item.get("name") == name + " Debit"), None)
-    if card is None or card.get("status") != "active":
-        raise RuntimeError(f"{name}'s active bank debit card was not found")
-    card_id = str(card.get("cardId", card.get("id")))
+    active = [card for card in cards if card["type"] == "debit" and card["status"] == "active"]
+    if len(active) != 1:
+        raise RuntimeError(f"Expected one active debit card for {name}, found {len(active)}")
+    card = active[0]
+    card_id = card["cardId"]
     begin = request("/api/v1/bank-links", method="POST", token=stock_account["api_key"], body={
         "bank": "h24-bank", "card_id": card_id, "card_number": str(card["number"]),
     })
@@ -556,7 +557,6 @@ def refresh_participant_balance(name: str) -> None:
     state = agent_control(name, "/state")
     with STATE_LOCK:
         participant = next(item for item in PARTICIPANTS if item["name"] == name)
-        participant["bank_balance"] = state["bank_balance"]
         participant["shares"] = sum(item["quantity"] for item in state["positions"]
                                      if item["symbol"] == SYMBOL)
         participant["stock_cash"] = float(state["cash"]["balance"])
@@ -629,11 +629,8 @@ def prepare() -> None:
     for name, account in AGENTS.items():
         positions = account_request(account, "/api/v1/positions")
         quantity = sum(item["quantity"] for item in positions if item["symbol"] == SYMBOL)
-        linked = next((item for item in account_request(account, "/api/v1/bank-links")
-                       if item.get("bank") == "h24-bank"), {})
         cash = account_request(account, "/api/v1/cash")
         PARTICIPANTS.append({"account_id": account["account_id"], "name": name, "shares": quantity,
-                             "bank_balance": (linked.get("balance_minor") or 0) / 100,
                              "stock_cash": float(cash["balance"]),
                              "stock_cash_available": float(cash["available"])})
     provision_agent_vms(AGENTS)

@@ -42,6 +42,20 @@ public class OpenBankingPaymentCommandServiceImpl implements OpenBankingPaymentC
 
     @Override
     public OpenBankingPaymentCommandData debit(Jwt jwt, UUID requestId, OpenBankingPaymentCommandRequest request) {
+        return transfer(jwt, requestId, request, null);
+    }
+
+    @Override
+    public OpenBankingPaymentCommandData payout(Jwt jwt, Jwt client, UUID requestId, OpenBankingPaymentCommandRequest request) {
+        if (client == null || !AccessPolicyEvaluator.hasScope(client, "openbanking:payments")) {
+            throw new AccessDeniedException("A payment partner token is required for payouts");
+        }
+        return transfer(jwt, requestId, request, client);
+    }
+
+    private OpenBankingPaymentCommandData transfer(Jwt jwt, UUID requestId,
+            OpenBankingPaymentCommandRequest request, Jwt payoutClient) {
+        boolean payout = payoutClient != null;
         OpenBankingConsent consent = requireConsent(jwt);
         var card = cards.authorizedCard(jwt, consent);
         var source = cards.account(card);
@@ -55,33 +69,38 @@ public class OpenBankingPaymentCommandServiceImpl implements OpenBankingPaymentC
         if (partner == null) {
             throw new OpenBankingPaymentInvalidException();
         }
+        if (payout && (!partner.allowPayouts() || !partner.clientId().equals(payoutClient.getSubject()))) {
+            throw new AccessDeniedException("Payouts require the approved partner for this card consent");
+        }
         if (source.getCurrency() == null || !request.getCurrency().equals(source.getCurrency().getCode())) {
             throw new OpenBankingPaymentInvalidException();
         }
         var existing = paymentRepository.findById(requestId);
         if (existing.isPresent()) {
-            return replay(existing.get(), consent, request);
+            return replay(existing.get(), consent, request, payout);
         }
         var payment = OpenBankingPaymentCommandEntity.requested(requestId, consent.getId(),
                 consent.getTppClientId(), source.getId(), card.getId(), request.getAmount(), request.getCurrency(),
-                partner.platform(), request.getPayeeId(), request.getPayeeName(), request.getDescription());
+                partner.platform(), request.getPayeeId(), request.getPayeeName(), request.getDescription(), payout);
         // The repository commits before the remote call. A competing or uncertain
-        // request reads this record and cannot execute another debit.
+        // request reads this record and cannot execute another transfer.
         try {
             paymentRepository.saveAndFlush(payment);
         } catch (DataIntegrityViolationException exception) {
-            return replay(paymentRepository.findById(requestId).orElseThrow(), consent, request);
+            return replay(paymentRepository.findById(requestId).orElseThrow(), consent, request, payout);
         }
         idempotencyKeyHolder.set(IdempotencyKeyDeriver.derive(UUID.fromString(jwt.getSubject()), requestId.toString()));
         try {
-            String note = "Card payment via " + partner.platform() + " to " + request.getPayeeName()
+            String note = (payout ? "Card payout via " : "Card payment via ") + partner.platform()
+                    + (payout ? " from " : " to ") + request.getPayeeName()
                     + " [" + request.getPayeeId() + "]; " + request.getDescription() + "; payment " + requestId;
             var paymentType = ledger.paymentTypes().stream().filter(type -> "Simulation".equals(type.get("name")))
                     .findFirst().orElseThrow(OpenBankingPaymentInvalidException::new).get("id");
-            var result = ledger.debit(source.getId(), Map.of(
+            var entry = Map.<String, Object>of(
                     "transactionDate", LocalDate.now(java.time.ZoneOffset.UTC).toString(),
                     "transactionAmount", request.getAmount(), "locale", "en", "dateFormat", "yyyy-MM-dd",
-                    "externalId", requestId.toString(), "note", note, "paymentTypeId", paymentType));
+                    "externalId", requestId.toString(), "note", note, "paymentTypeId", paymentType);
+            var result = payout ? ledger.credit(source.getId(), entry) : ledger.debit(source.getId(), entry);
             Object transactionId = result.get("resourceId");
             if (transactionId instanceof Number number) payment.complete(number.longValue());
             else payment.requireReview();
@@ -119,8 +138,8 @@ public class OpenBankingPaymentCommandServiceImpl implements OpenBankingPaymentC
     }
 
     private OpenBankingPaymentCommandData replay(OpenBankingPaymentCommandEntity payment,
-            OpenBankingConsent consent, OpenBankingPaymentCommandRequest request) {
-        if (!payment.getConsentId().equals(consent.getId())
+            OpenBankingConsent consent, OpenBankingPaymentCommandRequest request, boolean payout) {
+        if (payment.isPayout() != payout || !payment.getConsentId().equals(consent.getId())
                 || !payment.getTppClientId().equals(consent.getTppClientId())
                 || !java.util.Objects.equals(payment.getBankCardId(), request.getCardId())
                 || request.getFromAccountId() != null && !payment.getFromAccountId().equals(request.getFromAccountId())
@@ -154,13 +173,14 @@ public class OpenBankingPaymentCommandServiceImpl implements OpenBankingPaymentC
                     payment.complete(id.longValue());
                     paymentRepository.saveAndFlush(payment);
                 }
-            } catch (FeignException ignored) { /* Uncertain debits are never repeated. */ }
+            } catch (FeignException ignored) { /* Uncertain transfers are never repeated. */ }
         }
         return acknowledgement(payment);
     }
 
     public static OpenBankingPaymentCommandData acknowledgement(OpenBankingPaymentCommandEntity payment) {
         return OpenBankingPaymentCommandData.builder().id(payment.getId()).status(payment.getStatus())
+                .cardId(payment.getBankCardId()).payout(payment.isPayout())
                 .transactionId(payment.getTransactionId()).clientId(payment.getTppClientId())
                 .platform(payment.getPlatform()).payeeId(payment.getPayeeId()).payeeName(payment.getPayeeName())
                 .description(payment.getDescription()).amount(payment.getAmount()).currency(payment.getCurrency())

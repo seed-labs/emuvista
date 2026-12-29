@@ -10,26 +10,23 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from types import ModuleType
 import unittest
 from unittest.mock import patch
+
+from emuvista.services.AgentService.skill_calls import SkillReceipts
 
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / 'experiments/E98_virtual_company_with_agents/tools/office'
-# AgentService installs these shared clients as emuvista_agent in the resident venv.
-clients = ModuleType('emuvista_agent')
-clients.__path__ = [str(ROOT / 'services/AgentService/tools/clients')]
-with patch.dict(sys.modules, emuvista_agent=clients):
-    spec = spec_from_file_location('office', TOOLS / 'skills/office/scripts/office.py')
-    office = module_from_spec(spec)
-    spec.loader.exec_module(office)
+spec = spec_from_file_location('office', TOOLS / 'skills/office/scripts/office.py')
+office = module_from_spec(spec)
+spec.loader.exec_module(office)
 
 
 class OfficeSkillTest(unittest.TestCase):
     def setUp(self):
         self.account = dict(id='cz0002', token='employee-test-credential')
-        self.settings = dict(identity=self.account['id'], persona={'accounts': {'office': self.account}},
+        self.settings = dict(persona={'id': self.account['id'], 'accounts': {'office': self.account}},
                              tool_config={'office': {'company': {'url': 'http://office.invalid/staff-agent'}}})
 
     def test_skill_uses_bound_identity_and_records_redacted_business_observations(self):
@@ -37,9 +34,11 @@ class OfficeSkillTest(unittest.TestCase):
             log = Path(folder) / 'agent.log'
             self.settings['framework'] = {'log_path': str(log)}
             result = dict(tasks=[{'title': '招聘材料归档 · candidate-123@recruit.test', 'id': 1,
-                                  'note': self.account['token']}], directory=[{'name': '其他同事'}])
-            with patch.dict(os.environ, DSH_EMUVISTA_RUN_ID='office-test'), \
-                    patch.object(office, 'device_settings', return_value=self.settings), \
+                                  'note': self.account['token'], 'password': 'test-only-password'}],
+                          directory=[{'name': '其他同事'}])
+            (Path(folder) / 'emuvista').mkdir()
+            (Path(folder) / 'emuvista/config.json').write_text(json.dumps(self.settings))
+            with patch.dict(os.environ, EMUVISTA_RUN_ID='office-test', HOME=folder), \
                     patch.object(office, 'request', return_value=result) as request, \
                     patch.object(sys, 'argv', ['office.py', 'desk', '--args', '-']), \
                     patch.object(sys, 'stdin', StringIO('{"fields":["tasks"]}')), redirect_stdout(StringIO()) as out:
@@ -50,8 +49,15 @@ class OfficeSkillTest(unittest.TestCase):
             records = [json.loads(r) for r in text.splitlines()]
             self.assertEqual([r['event'] for r in records], ['tool_started', 'tool_finished'])
             self.assertEqual(records[-1]['tool'], 'office.desk')
-            self.assertEqual(records[-1]['result'], json.loads(out.getvalue()))
-            for private in (self.account['token'], 'candidate-123', 'directory'):
+            self.assertEqual(records[-1]['agent'], self.account['id'])
+            self.assertEqual(records[-1]['run_id'], 'office-test')
+            self.assertNotIn('result', records[-1])
+            call = dict(call_id='test', tool='bash', status='success', result=out.getvalue(),
+                        arguments=json.dumps({'command': 'scripts/office.py desk'}))
+            observed, = SkillReceipts().observations([call])
+            self.assertEqual(observed['records'][-1]['tool'], 'office.desk')
+            self.assertEqual(observed['records'][-1]['result']['output'], json.loads(out.getvalue()))
+            for private in (self.account['token'], 'test-only-password', 'candidate-123', 'directory'):
                 self.assertNotIn(private, text + out.getvalue())
 
     def test_no_identity_override_or_automatic_retry_after_lost_write(self):

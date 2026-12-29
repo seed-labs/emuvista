@@ -5,18 +5,22 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** A committed request fences uncertain remote writes against another debit. */
+/** A committed request fences uncertain remote writes against duplicate transfers. */
 @Entity
 @Table(name = "open_banking_payments")
 @Getter
 @NoArgsConstructor
 public class OpenBankingPaymentCommandEntity {
     @Id private UUID id;
+    // A null version makes JPA insert a new request even with a caller-assigned UUID.
+    @Version private Long version;
+    @Column(nullable = false) private boolean payout;
     @Column(nullable = false) private UUID consentId;
     @Column(nullable = false, length = 100) private String tppClientId;
     @Column(nullable = false) private Long fromAccountId;
@@ -33,9 +37,10 @@ public class OpenBankingPaymentCommandEntity {
 
     public static OpenBankingPaymentCommandEntity requested(UUID id, UUID consentId, String tppClientId,
             Long fromAccountId, UUID bankCardId, BigDecimal amount, String currency,
-            String platform, String payeeId, String payeeName, String description) {
+            String platform, String payeeId, String payeeName, String description, boolean payout) {
         OpenBankingPaymentCommandEntity payment = new OpenBankingPaymentCommandEntity();
         payment.id = id;
+        payment.payout = payout;
         payment.consentId = consentId;
         payment.tppClientId = tppClientId;
         payment.fromAccountId = fromAccountId;

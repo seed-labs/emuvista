@@ -29,7 +29,8 @@ DSH_PHASES = {
     'tool_failed': 'active', 'run_finished': 'stopped', 'run_failed': 'failed',
     'moment_failed': 'failed', 'moment_completed': 'waiting',
 }
-DSH_EVENTS = set(DSH_PHASES) | {'device_notification', 'reminder_received', 'notification_failed'}
+DSH_EVENTS = set(DSH_PHASES) | {'device_notification', 'reminder_received', 'notification_failed',
+                                'soul_error', 'soul_stimulus'}
 
 
 def timestamp(value):
@@ -161,10 +162,21 @@ class Observer:
         self.agents = {}
         for name, service in services.items():
             identity = service.get('labels', {}).get(AGENT_ID)
-            if identity:
-                source = next(v.rsplit(':', 1)[0] for v in service['volumes']
-                              if v.endswith(':/var/lib/emuvista-agent'))
-                self.agents[identity] = (name, self.output / source / 'agent.log')
+            if not identity:
+                continue
+            # New DSH devices bind the log separately. Older builds mounted its parent.
+            for volume in service['volumes']:
+                if not isinstance(volume, str):
+                    continue
+                source, _, target = volume.rpartition(':')
+                if target == '/home/node/emuvista/agent.log':
+                    self.agents[identity] = (name, self.output / source)
+                    break
+                if target == '/var/lib/emuvista-agent':
+                    self.agents[identity] = (name, self.output / source / 'agent.log')
+                    break
+            else:
+                raise ValueError(f'Missing agent log mount for {identity}')
         self.lock = Lock()
         self.checked = None
 

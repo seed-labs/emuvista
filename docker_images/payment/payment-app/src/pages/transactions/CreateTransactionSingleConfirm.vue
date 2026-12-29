@@ -36,7 +36,7 @@ import TransactionCard from '../../components/TransactionCard.vue'
 import { notifyTransactionState } from '../../plugins/NotifyTransactionState'
 import type { Transfer, ExtendedTransfer } from '@/store/model'
 import { config } from '@/utils/config'
-import { useFunding, type BankSource, type BankReceipt } from '@/composables/funding'
+import { fundingOptions, useFunding, type BankSource, type BankReceipt } from '@/composables/funding'
 
 const props = defineProps<{ code: string; transfer: DeepPartial<Transfer>; autoConfirm?: boolean }>()
 const emit = defineEmits<{ (e: 'back'): void }>()
@@ -52,9 +52,7 @@ const displayTransfer = computed(() => receipt.value ? {
     state: receipt.value.status === 'completed' ? 'committed' : receipt.value.status === 'failed' ? 'failed' : 'pending' },
 } : props.transfer)
 const bankEnabled = computed(() => config.BANK_FUNDING_ENABLED && props.transfer.relationships?.payer?.data?.id === store.getters.myAccount?.id)
-const options = computed(() => [{ label: 'Payment balance', value: 'balance' }, ...sources.value.filter(s => s.available).map(s => ({
-  label: `Bank: ${s.label} ····${s.maskedCard} — ${(s.balanceMinor / 100).toFixed(2)} ${s.currency}`, value: s.id,
-}))])
+const options = computed(() => fundingOptions(sources.value))
 async function onSubmit() {
   if (busy.value || receipt.value) return
   busy.value = true; error.value = ''

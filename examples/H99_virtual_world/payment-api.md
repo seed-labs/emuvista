@@ -9,7 +9,8 @@ base URL is `http://localhost:8443/accounting/SEED`; inside the emulator it is
 | GET | `/bank/providers` | Available providers |
 | POST | `/bank/links` | Begin user authorization: `{"bank":"south-bank","cardNumber":"9900010000000019","redirectURI":"http://localhost:8443/bank-accounts"}` |
 | POST | `/bank/links/complete` | Complete authorization with callback `state` and `code` |
-| GET | `/bank/sources` | List the user's linked cards and balances |
+| GET | `/bank/sources` | List linked cards and availability |
+| POST | `/bank/sources/resolve` | Match a full `cardNumber` and `bank` provider ID to the current user's linked card |
 | POST | `/bank/links/remove` | Revoke and unlink one card by `id` |
 | POST | `/bank/payments` | Make a bank-funded payment |
 | GET | `/bank/payments` | Read outgoing and incoming card payment receipts |
@@ -37,7 +38,10 @@ in and consent initially. Provider credentials stay on the servers.
 Request the `email accounting:read accounting:write` scopes when obtaining a
 payment token. Binding reads the verified email claim, never a caller-supplied
 owner identity. `/bank/sources` exposes only explicitly bound cards and masked
-numbers. A `source` is one card binding, not a bank or account identifier.
+numbers. Each `source` identifies one card binding. The `available` flag indicates
+whether the card is accessible. The bank does not grant Payment access to
+the card balance. For matching a full number, Payment stores a keyed digest
+scoped to the user, bank and community.
 
 The bank endpoints are `POST /api/v1/openbanking/account-access-consents/cards`,
 `GET /api/v1/openbanking/cards/current` and
@@ -48,9 +52,11 @@ card or account. Unlinking revokes that consent at the bank.
 
 Card consent cannot request `openbanking:accounts.read` or other broader scopes.
 
-For agents, the world tool `world.link_card` composes the existing payment and bank
-clients, selects an owned card by bank and full card number, completes customer
-login/OTP/consent, and returns the linked source ID. Agents use `payment.cards`,
-`payment.card_payment` and `payment.card_payments` for funding and receipt checks.
+DSH residents sign in to Payment and the bank before using the Payment Skill's
+`link-card` command with the bank name and full card number. Use `cards` to see linked
+cards. For `transfer`, omit both bank and card to pay from the wallet or supply
+both to pay by card. Use a full number for ambiguous card endings. Run the
+matching `confirm` command to send money or `cancel` to discard the preview.
+Use `transactions --method card` and `receipt NUMBER` to check a payment.
 Each bank's advertised browser origin is translated to its configured internal
 address; authorization callbacks are validated and never followed across origins.

@@ -39,4 +39,4 @@ Without `--state`, recompilation creates fresh mail storage outside `output`. St
 
 H00 provides root and TLD DNS, a recursive resolver at `10.150.0.54` and shared zone hosting at `10.154.0.53`. The mail domains have their own hosted zones with A/MX records. DNSSEC is disabled; EmailBundle skips Mailu's DNSSEC startup check. Public Internet mail delivery is not configured.
 
-See [the bundle API](../../bundles/EmailBundle/README.md).
+See [the bundle API](../../emuvista/bundles/EmailBundle/README.md).

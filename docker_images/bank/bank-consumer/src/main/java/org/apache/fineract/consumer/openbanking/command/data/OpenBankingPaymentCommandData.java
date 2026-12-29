@@ -16,6 +16,8 @@ import lombok.ToString;
 @ToString
 public final class OpenBankingPaymentCommandData {
     private final UUID id;
+    private final UUID cardId;
+    private final boolean payout;
     private final String status;
     private final Long transactionId;
     private final String clientId;

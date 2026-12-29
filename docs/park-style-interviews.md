@@ -1,11 +1,11 @@
 # Reproduce the original E99 resident interviews
 
-E99 is an example of the [shared resident soul workflow](../workflows/park-style-interviews/).
+E99 is an example of the [resident interview generator](../emuvista/persona/).
 These commands reuse the original Alterity seed stories for Alice, Bob, Carol,
 Dave, and Erin with the resident profiles in this checkout. The model may
 produce different wording on a new run.
 
-From the repository root, follow the workflow README to configure the model,
+From the repository root, follow the [persona README](../emuvista/persona/README.md#run-the-published-park-guide-for-a-batch) to configure the model,
 activate the Python environment, and extract the Park guide to
 `.runtime/park-guide/guide.json`. Then run the steps here from the repository root.
 
@@ -48,8 +48,8 @@ stories = {
     117: ('Dave', '85576d3196cabfa9961d36d8b1ac5cf8e6d769bbd272c0ce95428e1eed6f2570'),
     119: ('Erin', 'a1c2e9889d6a8409a85bd853a0b137482dffb7f8d763fa7d80201b06315e8618'),
 }
-people_file = Path('experiments/E99_virtual_world_with_agents/people.json')
-resident_ids = {person['name']: person['id'] for person in json.loads(people_file.read_text(encoding='utf-8'))['people']}
+personas_file = Path('experiments/E99_virtual_world_with_agents/personas.json')
+resident_ids = {persona['name']: persona['id'] for persona in json.loads(personas_file.read_text(encoding='utf-8'))['personas']}
 manifest = {}
 for index, (name, expected_hash) in stories.items():
     row = rows.get(index)
@@ -70,12 +70,12 @@ PY
 
 The seed download writes `.runtime/e99-park-interviews/seeds.json`, which maps
 the five E99 resident UUIDs to the downloaded stories. Pass that manifest and
-E99's [people.json](../experiments/E99_virtual_world_with_agents/people.json)
+E99's [personas.json](../experiments/E99_virtual_world_with_agents/personas.json)
 to the shared generator.
 
 ```sh
-python workflows/park-style-interviews/generate_interview.py \
-  --people-file experiments/E99_virtual_world_with_agents/people.json \
+python -m emuvista.persona \
+  --personas-file experiments/E99_virtual_world_with_agents/personas.json \
   --seed-manifest .runtime/e99-park-interviews/seeds.json \
   --guide .runtime/park-guide/guide.json --max-followups 0 --same-model \
   --output-dir .runtime/e99-park-interviews/interviews --resume
@@ -85,4 +85,6 @@ This uses all 109 prompts per resident and the configured model for both
 answering and consistency review. The original run used `gpt-oss-120b`.
 Expect at least 1,095 model requests for a clean run. Rerun the same command
 after an interruption. The output folder contains one transcript JSON and
-one Markdown Wiki per resident.
+one Wiki per resident, including a structured persona.json that E99 reads during compilation.
+Follow the [E99 instructions](../experiments/E99_virtual_world_with_agents/README.md#generated-personas)
+to compile with `--personas` alone and reuse these results.

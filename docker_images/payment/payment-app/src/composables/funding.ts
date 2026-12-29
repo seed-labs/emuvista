@@ -3,14 +3,25 @@ import { config } from '@/utils/config'
 
 export interface BankSource {
   id: string
-  connection: string
   label: string
+  type: string
   currency: string
-  balanceMinor: number
   maskedCard: string
   bank: string
   available: boolean
 }
+
+export function cardLabel(card: BankSource) {
+  return `${card.label} · ${card.type} card ····${card.maskedCard} (${card.currency})`
+}
+
+export function fundingOptions(sources: BankSource[]) {
+  const cards = sources.filter(card => card.available).map(card => ({
+    label: cardLabel(card), value: card.id,
+  }))
+  return [{ label: 'Payment balance', value: 'balance' }, ...cards]
+}
+
 export interface BankReceipt {
   id: string
   status: string

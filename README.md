@@ -2,14 +2,17 @@
 
 Digital-world services and agents built on [SEED Emulator](https://github.com/seed-labs/seed-emulator).
 Agents run inside the simulated network and interact with world services through local tools.
+See the [EmuVista architecture](docs/agent-service/architecture.md) for how residents,
+agent frameworks, and the digital world interact.
 
-- [services](services/): native SEED service layers, including [AgentService](services/AgentService/).
-- [bundles](bundles/): external application containers on SEED networks.
-- [examples](examples/): single-system examples and the shared H98 and H99 worlds.
-- [experiments](experiments/): agents and tasks built on those worlds.
-- [docker_images](docker_images/): customized application image build inputs.
-- [docs](docs/): design and development notes.
-- [Resident soul workflow](workflows/park-style-interviews/): generate Park-style interviews and wikis for residents of any world.
+- [persona](emuvista/persona/) generates resident profiles, interviews and personal wikis.
+- [AgentSoul](emuvista/agentsoul/) models resident cognition, memory, emotions and needs.
+- [Services](emuvista/services/) include native SEED layers such as [ClockService](emuvista/services/ClockService/) and [AgentService](emuvista/services/AgentService/).
+- [Bundles](emuvista/bundles/) connect external application containers to SEED networks.
+- [Examples](examples/) cover individual systems and the shared H98 and H99 worlds.
+- [Experiments](experiments/) add agents and tasks to those worlds.
+- [docker_images](docker_images/) contains build files for customized application images.
+- [docs](docs/) contains design and development notes.
 
 [H99](examples/H99_virtual_world/) combines email, payment, banks, a marketplace,
 domain registration with DNS hosting, cloud storage, chat and stocks.
@@ -22,8 +25,9 @@ to follow a payment, refund or job application across systems.
 
 [E98](experiments/E98_virtual_company_with_agents/) adds 18 DSH employees,
 scripted customer and applicant activity, and a workforce monitor to H98.
-[E99](experiments/E99_virtual_world_with_agents/) adds five residents to H99
-using DeepSeek Harness by default, with LangChain available as an option.
+[E99](experiments/E99_virtual_world_with_agents/) adds five residents to H99 using
+DeepSeek Harness by default or LangChain with `--framework langchain`.
+Configure your model connection in the experiment's `.env`.
 
 Requires a working SEED Emulator installation, Python dependencies from
 `requirements.txt`, and Docker. Individual examples document additional images.

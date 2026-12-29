@@ -28,4 +28,8 @@ scripted visits and the workforce monitor.
 
 [H24_stock_market](H24_stock_market/) demonstrates three agents trading through Stock Service and QuantReplay, with a dashboard for orders, fills, and holdings.
 
+[H25_social_network_service](H25_social_network_service/) runs Mastodon's development version with five initial users.
+
 [H30_cloud_drive_service](H30_cloud_drive_service/) demonstrates Cloud Drive and file sharing over HTTPS.
+
+[H40_build_map_from_realworld](H40_build_map_from_realworld/) builds an EmuVistaSim map from OpenStreetMap data. Preview it locally in Play or deploy it on AS171 of the compact H00 topology. [E99](../experiments/E99_virtual_world_with_agents/README.md#prepare-the-yuquan-map) adds residents, Shop and Payment to the Yuquan map.

@@ -1,0 +1,400 @@
+[
+  {
+    "name": "social.timeline",
+    "handler": "handlers:timeline",
+    "description": "Read a feed: for_you (default) recommends posts; following shows posts by people you follow, newest first. Pass next_page as page to read further.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "feed": {
+          "type": "string",
+          "enum": [
+            "for_you",
+            "following"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Default 10."
+        },
+        "page": {
+          "type": "object",
+          "description": "The next_page object of an earlier result.",
+          "properties": {
+            "offset": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "seed": {
+              "type": "string"
+            },
+            "max_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.hashtag",
+    "handler": "handlers:hashtag",
+    "description": "Read recent posts with a hashtag.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 101
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Default 10."
+        },
+        "page": {
+          "type": "object",
+          "description": "The next_page object of an earlier result.",
+          "properties": {
+            "offset": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "seed": {
+              "type": "string"
+            },
+            "max_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.open",
+    "handler": "handlers:open_post",
+    "description": "Open a post with the conversation before it and its replies.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}$",
+          "description": "A post id from another social result."
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.post",
+    "handler": "handlers:post",
+    "description": "Publish a post of at most 500 characters, or reply with reply_to. Write a handle such as @bob to mention someone; a reply mentions the author it answers. Posting the same text again within an hour returns the earlier post.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "reply_to": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}$",
+          "description": "A post id from another social result."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "public",
+            "unlisted",
+            "private",
+            "direct"
+          ],
+          "description": "public (default), unlisted, private for followers only, or direct for mentioned people only."
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.delete",
+    "handler": "handlers:delete",
+    "description": "Delete one of your own posts.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}$",
+          "description": "A post id from another social result."
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.like",
+    "handler": "handlers:like",
+    "description": "Like a post.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}$",
+          "description": "A post id from another social result."
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.unlike",
+    "handler": "handlers:unlike",
+    "description": "Remove your like from a post.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}$",
+          "description": "A post id from another social result."
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.boost",
+    "handler": "handlers:boost",
+    "description": "Boost a post to share it with your followers.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}$",
+          "description": "A post id from another social result."
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.unboost",
+    "handler": "handlers:unboost",
+    "description": "Undo your boost of a post.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}$",
+          "description": "A post id from another social result."
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.profile",
+    "handler": "handlers:profile",
+    "description": "See a person's profile and recent posts, or your own without an account.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "A handle such as @bob."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Default 5."
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.edit_profile",
+    "handler": "handlers:edit_profile",
+    "description": "Change your display name, your bio, or both.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.follow",
+    "handler": "handlers:follow",
+    "description": "Follow a person.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "A handle such as @bob."
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "account"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.unfollow",
+    "handler": "handlers:unfollow",
+    "description": "Stop following a person.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "A handle such as @bob."
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "account"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.notifications",
+    "handler": "handlers:notifications",
+    "description": "Read your notifications: mentions and replies, likes, boosts and new followers.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "description": "Default 10."
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "social.search",
+    "handler": "handlers:search",
+    "description": "Find people and hashtags.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

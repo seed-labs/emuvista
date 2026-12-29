@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - changeSet:
+      id: 013-card-payouts
+      author: emuvista
+      changes:
+        - sql:
+            sql: >
+              ALTER TABLE open_banking_payments ADD COLUMN payout BOOLEAN NOT NULL DEFAULT FALSE;
+              ALTER TABLE open_banking_payments ADD COLUMN version BIGINT NOT NULL DEFAULT 0;

@@ -8,7 +8,8 @@ const phases = {active:'处理中', calling:'调用工具', waiting:'等待唤�
 const eventLabels = {run_started:'启动 DSH',resident_started:'会话就绪',waking:'唤醒',
   resting:'等待唤醒',tool_started:'开始调用',tool_finished:'调用成功',tool_failed:'调用失败',
   run_failed:'运行失败',run_finished:'结束运行',moment_completed:'完成本轮',moment_failed:'本轮失败',
-  device_notification:'设备通知',notification_failed:'通知失败',reminder_received:'收到提醒'};
+  device_notification:'设备通知',notification_failed:'通知失败',reminder_received:'收到提醒',
+  soul_error:'AgentSoul 更新失败',soul_stimulus:'AgentSoul 唤醒'};
 const kinds = {request:'内部申请', release:'研发发布', asset:'设备领用'};
 const sectionNames = {overview:'员工动态', people:'员工动态', sessions:'DSH 事件', queue:'事项队列', activity:'业务流水'};
 const hour = 3600;
@@ -25,7 +26,7 @@ const num = (items, test) => items.filter(test).length;
 const split = list => ['dsh','legacy'].map(source=>num(list,e=>e.decision===source));
 const agent = id => data.agents[id] || {state:'none',events:[]};
 const phase = id => badge(phases[agent(id).state],agent(id).state);
-const failed = item => item.event.endsWith('_failed');
+const failed = item => item.event.endsWith('_failed') || item.event === 'soul_error';
 const runtimeEvent = item => badge(eventLabels[item.event],failed(item)?'failed':'waiting');
 const isStaff = e => people.has(e.actor);
 const taskOf = e => ['task','step'].includes(e.kind) ? data.tasks.find(t=>t.id===e.reference) : null;

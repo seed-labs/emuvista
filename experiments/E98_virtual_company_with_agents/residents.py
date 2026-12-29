@@ -13,7 +13,9 @@ from seedemu.core import Binding, Filter
 from examples.H01_mini_internet_with_company import COMPANY_ASN
 from examples.H01_mini_internet_with_company.mini_internet_with_company import address
 from examples.H98_virtual_company import virtual_company as company
-from services.AgentService import AgentService, ToolPackage
+from emuvista.services.AgentService import AgentApp, AgentService
+from emuvista.services.AgentService.AgentTemplates import DATA, ENV_FILE, LOG, ROOT
+from emuvista.services.ClockService import ClockService
 
 HERE = Path(__file__).resolve().parent
 AGENT = 'org.seedsecuritylabs.seedemu.meta.org.emuvista.agent.id'
@@ -103,29 +105,33 @@ class Residents:
         return [f'-s {person["address"]} -d {company.COMMERCE_IP} -p tcp --dport 8091'
                 for person in self.people]
 
+    def getAgentTools(self):
+        return AgentApp('office', HERE / 'tools/office', skill='skills/office',
+                        configuration={'company': {'url': f'http://{company.COMMERCE_IP}:8091/staff-agent'}},
+                        notifications={'entrypoint': 'notify.mjs'})
+
     def bind(self, emu):
-        office = ToolPackage('office', HERE / 'tools/office',
-                             configuration={'company': {'url': f'http://{company.COMMERCE_IP}:8091/staff-agent'}},
-                             notifications={'entrypoint': 'notify.mjs'})
-        agents = AgentService(tools=[office], model_settings={
-            'LLM_PROVIDER': 'emuvista', 'LLM_BASE_URL': f'http://{MODEL_HOST}:8098/v1',
-            'LLM_MODEL': self.model,
-        })
+        # AgentService mounts this file inside each workstation. Keep the upstream
+        # provider configuration exclusively on the model relay.
+        agents = AgentService(HERE / 'staff-model.env')
+        clock = ClockService()
+        clock.install('agent_clock')
+        emu.addLayer(clock)
+        agents.setClock(clock).addToolsFrom(self)
         campus = emu.getLayer('Base').getAutonomousSystem(COMPANY_ASN)
 
-        def bind(server, ip):
-            device = campus.createHost(server.vnode).joinNetwork('office', address=ip)
-            emu.addBinding(Binding(server.vnode, filter=Filter(asn=COMPANY_ASN, nodeName='^' + server.vnode + '$')))
+        def bind(vnode, ip):
+            device = campus.createHost(vnode).joinNetwork('office', address=ip)
+            emu.addBinding(Binding(vnode, filter=Filter(asn=COMPANY_ASN, nodeName='^' + vnode + '$')))
             return device
 
-        bind(agents.clock, address('office', 79))
+        bind('agent_clock', address('office', 79))
         for person in self.people:
             identity = persona(person, self.people, self.keys[person['id']])
             worker = agents.createagent(identity, framework='dsh').setTools(['office'])
             worker.setDisplayName(f"{person['id'].upper()} {person['name']}")
-            device = bind(worker, person['address'])
-            # The host mount hides the log directory ownership from the image.
-            device.appendStartCommand('chown node:node /var/lib/emuvista-agent')
+            device = bind(worker.vnode, person['address'])
+            device.appendStartCommand(f'chown node:node {LOG}')
         emu.addLayer(agents)
 
     def install(self, output, project):
@@ -147,19 +153,24 @@ class Residents:
             raise ValueError('DSH workstations do not match the employee directory')
         for identity, service in devices.items():
             directory = agents / identity
-            directory.mkdir(exist_ok=True)
-            service.setdefault('volumes', []).append(f'{directory}:/var/lib/emuvista-agent')
+            directory.mkdir(mode=0o700, exist_ok=True)
+            state, log = directory / 'state', directory / 'agent.log'
+            state.mkdir(mode=0o700, exist_ok=True)
+            if not log.exists():
+                log.touch(mode=0o644)
+            service.setdefault('volumes', []).extend([f'{state}:{DATA}', f'{log}:{LOG}'])
             service['depends_on'] = {
                 'hnode_164_agent_clock': {'condition': 'service_healthy'},
                 'company-commerce-api': {'condition': 'service_healthy'},
                 'company-commerce-initialize': {'condition': 'service_completed_successfully'},
                 'company-staff-model': {'condition': 'service_healthy'},
             }
-            # The upstream credential belongs only to the fixed model route.
-            env = service.get('environment', [])
-            service['environment'] = [v for v in env if v.split('=')[0] != 'LLM_API_KEY'] + ['LLM_API_KEY=internal-model-relay']
+            service.setdefault('environment', []).extend([
+                f'LLM_BASE_URL=http://{MODEL_HOST}:8098/v1', 'LLM_MODEL=' + self.model,
+            ])
             service['restart'] = 'unless-stopped'
-            service['healthcheck'] = {'test': ['CMD', 'pgrep', '-f', '^/usr/local/bin/node /opt/emuvista-agent/framework/main.mjs'],
+            service['healthcheck'] = {'test': ['CMD', 'pgrep', '-f',
+                                              f'^/usr/local/bin/node --env-file={ENV_FILE} {ROOT}/framework/main.mjs'],
                                       'interval': '30s', 'timeout': '5s', 'retries': 3, 'start_period': '60s'}
 
     def install_model_route(self, output, project):

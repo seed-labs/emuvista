@@ -1,0 +1,282 @@
+[
+  {
+    "name": "payment.balance",
+    "handler": "handlers:balance",
+    "description": "Read all active wallets and balances, optionally filtered by currency or wallet.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "payment.banks",
+    "handler": "handlers:banks",
+    "description": "List supported bank names for the current wallet and currency.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "payment.cards",
+    "handler": "handlers:cards",
+    "description": "List linked cards by bank name, card type, last four digits, currency and status. Check bank balances in the bank app.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "payment.link_card",
+    "handler": "handlers:link_card",
+    "description": "Link a card after signing in to your bank. Use the bank name and full card number.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "bank": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Bank name as shown by payment.banks."
+        },
+        "card": {
+          "type": "string",
+          "description": "Full card number from the bank app, including any leading zeros."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
+        }
+      },
+      "required": [
+        "bank",
+        "card"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "payment.unlink_card",
+    "handler": "handlers:unlink_card",
+    "description": "Remove this linked card and revoke payment access at the bank.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "bank": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Bank name as shown by payment.banks."
+        },
+        "card": {
+          "type": "string",
+          "description": "Last four digits as text, or the full card number if several cards match."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
+        }
+      },
+      "required": [
+        "bank",
+        "card"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "payment.transfer",
+    "handler": "handlers:transfer",
+    "description": "Preview only. Omit both bank and card for wallet balance or supply both for a linked card. Check the name, wallet and any estimated exchange before payment.confirm.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "recipient": {
+          "type": "string",
+          "description": "Public contact email of the recipient."
+        },
+        "amount": {
+          "type": "string",
+          "description": "Decimal amount in the sending currency, e.g. 12.50."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "bank": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Bank name as shown by payment.banks."
+        },
+        "card": {
+          "type": "string",
+          "description": "Last four digits as text, or the full card number if several cards match."
+        },
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "recipient",
+        "amount"
+      ]
+    }
+  },
+  {
+    "name": "payment.confirm",
+    "handler": "handlers:confirm",
+    "description": "Submit one choice from the latest transfer preview. Only completed means paid. Check payment.receipt for uncertain results.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "choice": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "choice"
+      ]
+    }
+  },
+  {
+    "name": "payment.cancel",
+    "handler": "handlers:cancel",
+    "description": "Discard the unsubmitted transfer preview. Submitted payments cannot be cancelled here.",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "payment.transactions",
+    "handler": "handlers:transactions",
+    "description": "Search incoming and outgoing wallet and card payments. Returns the latest 10 across all wallets by default.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "direction": {
+          "type": "string",
+          "enum": [
+            "in",
+            "out"
+          ],
+          "description": "Only completed payments."
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "balance",
+            "card"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "processing",
+            "debited",
+            "failed",
+            "unknown"
+          ]
+        },
+        "from": {
+          "type": "string",
+          "description": "First date, YYYY-MM-DD UTC."
+        },
+        "to": {
+          "type": "string",
+          "description": "Last date, YYYY-MM-DD UTC."
+        },
+        "party": {
+          "type": "string",
+          "description": "Part of the other party name."
+        },
+        "keyword": {
+          "type": "string",
+          "description": "Text in the note."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "currency": {
+          "type": "string",
+          "description": "Wallet currency, e.g. USD."
+        },
+        "wallet": {
+          "type": "string",
+          "description": "Wallet name or number if needed."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "payment.receipt",
+    "handler": "handlers:receipt",
+    "description": "Check a specific payment using the local receipt number from payment.confirm or payment.transactions.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "number"
+      ]
+    }
+  }
+]

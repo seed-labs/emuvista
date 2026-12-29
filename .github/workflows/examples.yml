@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       example:
-        description: Any example code (H00, H12, H13, H14, H15, H20, H24, etc.) or all
+        description: Any example code (H00, H12, H14, H15, H20, H24, etc.) or all
         default: all
         type: string
       seedemu-ref:

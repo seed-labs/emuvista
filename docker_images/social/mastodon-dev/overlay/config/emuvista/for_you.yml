@@ -1,0 +1,145 @@
+# EmuVista: settings of the for_you recommendation strategy.
+#
+# `default` holds every setting. Each entry under `variants` is a strategy name
+# of its own (GET /api/v1/timelines/recommended?strategy=<name>), whose
+# settings are `default` with the entry merged over it. The impression log
+# records the name, so variants can be compared per account.
+#
+# Set FOR_YOU_CONFIG to the path of another file to use it instead. The file is
+# read again whenever it changes, without a restart.
+
+default:
+  # Only posts from this many recent days are candidates.
+  window_days: 7
+  # Likes, boosts, replies and opens from this many recent days are signals.
+  signal_days: 14
+
+  # Step 2: candidate sources. Each one can be turned off and capped.
+  sources:
+    in_network: # newest posts by accounts the viewer follows
+      enabled: true
+      limit: 300
+    co_engagement: # posts liked by accounts that like what the viewer likes (Bluesky)
+      enabled: true
+      limit: 300
+      my_likes: 200 # the viewer's most recent likes that seed the search
+      co_likers: 100 # how many of the most similar likers are kept
+      alpha: 0.5 # liker weight = shared likes / their likes ** alpha; larger values weigh down accounts that like everything
+    social_proof: # posts that accounts the viewer follows liked or boosted
+      enabled: true
+      limit: 200
+    tags: # posts with tags the viewer follows or interacts with
+      enabled: true
+      limit: 200
+      max_tags: 50
+      followed_tag_weight: 3.0 # one interaction with a tagged post counts 1.0
+    popular: # the highest popularity scores, for cold start and exploration
+      enabled: true
+      limit: 100
+      max_candidates: 5000 # only the newest posts are scored, to keep it fast
+
+  # Step 3: filters, besides those of every strategy (blocks, mutes, domain
+  # blocks, suspended and silenced authors, chosen languages, own posts).
+  filters:
+    served_hours: 24 # drop posts served to the viewer in this many hours...
+    backfill_served: true # ...but rank them after the new ones when too few are left
+    exclude_engaged: true # drop posts the viewer liked, boosted, replied to or bookmarked
+    exclude_reported_authors: true
+    keyword_filter_contexts: [home, public] # drop posts that match the viewer's filters in these contexts
+    require_social_proof_out_of_network: false # drop out-of-network posts that no followed account liked or boosted
+
+  # Step 4: features. Affinity is the viewer's closeness to an author, like
+  # X's Real Graph: weighted interactions, each halved every half_life_days.
+  affinity:
+    half_life_days: 7
+    like: 1.0
+    reblog: 2.0
+    reply: 3.0
+    bookmark: 1.0
+    status_context: 0.5 # opened one of the author's threads
+    profile_open: 1.0
+  negative_smoothing: 10 # author_negative_rate = accounts that pushed back / (followers + this)
+  new_author_days: 7 # window for counting how often an author was served
+
+  # Steps 5 and 6: the probability of each action, and its weight in the
+  # score. Weights are X's published 2023 heavy-ranker weights.
+  # P = 1 / (1 + exp(-(intercept + sum of coefficient * feature))).
+  # model: heuristic takes the intercept from base_rate, logit(base_rate), so
+  # that for small probabilities P is about base_rate * exp(sum of coefficient
+  # * feature): the base rate times feature multipliers, never above 1.
+  # model: logistic takes a trained bias for each action instead (phase 2).
+  # Features: affinity, in_network, author_follows_viewer, social_proof,
+  # co_engagement, tag_match, favourites, reblogs, replies, velocity (each
+  # log(1 + x) of a count or score), age_hours and author_negative_rate.
+  model: heuristic
+  actions:
+    like: # favourite
+      weight: 0.5
+      base_rate: 0.05
+      coefficients: { affinity: 0.5, in_network: 0.2, social_proof: 0.4, co_engagement: 0.6, tag_match: 0.4, favourites: 0.1, velocity: 0.3, age_hours: -0.01, author_negative_rate: -3.0 }
+    reblog:
+      weight: 1.0
+      base_rate: 0.01
+      coefficients: { affinity: 0.4, in_network: 0.1, social_proof: 0.5, co_engagement: 0.4, tag_match: 0.3, reblogs: 0.2, velocity: 0.4, age_hours: -0.015, author_negative_rate: -3.0 }
+    reply:
+      weight: 13.5
+      base_rate: 0.005
+      coefficients: { affinity: 0.8, in_network: 0.4, author_follows_viewer: 0.5, tag_match: 0.3, replies: 0.3, age_hours: -0.02, author_negative_rate: -2.0 }
+    author_reply: # the author replies to the viewer's reply (X: reply engaged by author)
+      weight: 75.0
+      base_rate: 0.001
+      coefficients: { affinity: 0.9, author_follows_viewer: 1.0, in_network: 0.3, replies: -0.2, age_hours: -0.03 }
+    profile_open: # opens the author's profile (X: good profile click)
+      weight: 12.0
+      base_rate: 0.01
+      coefficients: { in_network: -0.7, affinity: -0.2, social_proof: 0.3, co_engagement: 0.3, tag_match: 0.3 }
+    status_context: # opens the post's thread (X: good click)
+      weight: 11.0
+      base_rate: 0.03
+      coefficients: { replies: 0.4, tag_match: 0.3, co_engagement: 0.3, affinity: 0.3, velocity: 0.2 }
+    negative: # mutes, blocks or unfollows the author (X: negative feedback)
+      weight: -74.0
+      base_rate: 0.002
+      coefficients: { author_negative_rate: 6.0, affinity: -0.8, in_network: -0.5, tag_match: -0.3, co_engagement: -0.3 }
+    report:
+      weight: -369.0
+      base_rate: 0.0002
+      coefficients: { author_negative_rate: 8.0, affinity: -1.0, in_network: -0.5 }
+
+  # Step 7: reranking. A multiplier below 1 lowers a positive score and, by
+  # dividing, lowers a negative one as well.
+  rerank:
+    author_decay: 0.5 # an author's k-th post (k from 0): score * ((1 - floor) * decay ** k + floor)
+    author_floor: 0.25
+    out_of_network_factor: 0.75
+    in_network_ratio: null # e.g. 0.5 to fill half of the list with in-network posts
+    new_author_impressions: 50 # authors served fewer times than this in new_author_days...
+    new_author_boost: 1.2 # ...are multiplied by this
+    exploration_rate: 0.0 # share of places given to a random candidate
+
+  # Step 8: each ranked list is cached for paging.
+  session:
+    size: 200
+    ttl_minutes: 30
+
+variants:
+  for_you: {}
+
+  for_you_in_network: # only posts by followed accounts
+    sources:
+      co_engagement: { enabled: false }
+      social_proof: { enabled: false }
+      tags: { enabled: false }
+      popular: { enabled: false }
+
+  for_you_engagement: # ranked only by predicted likes, boosts and replies
+    actions:
+      author_reply: { weight: 0.0 }
+      profile_open: { weight: 0.0 }
+      status_context: { weight: 0.0 }
+      negative: { weight: 0.0 }
+      report: { weight: 0.0 }
+
+  for_you_social_proof: # out-of-network posts need a like or boost from a followed account
+    filters:
+      require_social_proof_out_of_network: true

@@ -11,12 +11,14 @@ import unittest
 from unittest.mock import Mock, patch
 
 from experiments.E98_virtual_company_with_agents.residents import AGENT, Residents, workforce as select_employees
-from services.AgentService import AgentService
-from services.AgentService.AgentServer import DshAgentServer
+from emuvista.services.AgentService import AgentService
+from emuvista.services.AgentService.AgentServer import DshAgentServer
+from emuvista.services.AgentService.AgentTemplates import DATA, LOG
+from emuvista.services.ClockService import ClockService
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPANY = ROOT / 'examples/H98_virtual_company'
-with patch.object(sys, 'path', [str(ROOT / 'bundles/CommerceBundle'), *sys.path]):
+with patch.object(sys, 'path', [str(ROOT / 'emuvista/bundles/CommerceBundle'), *sys.path]):
     import server
     from experiments.E98_virtual_company_with_agents import workforce
     from intranet import Intranet
@@ -43,7 +45,13 @@ class ResidentDeploymentTest(unittest.TestCase):
             self.assertIn('company-staff-model', services)
             self.assertNotIn('test-provider-key', json.dumps(project))
             for key in residents.keys:
-                self.assertTrue((output / 'agents' / key).is_dir())
+                path = output / 'agents' / key
+                self.assertTrue((path / 'state').is_dir())
+                self.assertTrue((path / 'agent.log').is_file())
+                self.assertIn(f'{path}/state:{DATA}', services[key]['volumes'])
+                self.assertIn(f'{path}/agent.log:{LOG}', services[key]['volumes'])
+                self.assertIn('LLM_BASE_URL=http://10.164.50.78:8098/v1', services[key]['environment'])
+                self.assertIn('LLM_MODEL=test', services[key]['environment'])
                 self.assertIn('company-commerce-initialize', services[key]['depends_on'])
 
     @patch.dict(os.environ, {'LLM_MODEL': 'test', 'LLM_BASE_URL': 'http://model.invalid/v1'})
@@ -51,11 +59,12 @@ class ResidentDeploymentTest(unittest.TestCase):
         emu = Mock()
         residents = Residents()
         residents.bind(emu)
-        agents, = emu.addLayer.call_args.args
+        clock, agents = (call.args[0] for call in emu.addLayer.call_args_list)
+        self.assertIsInstance(clock, ClockService)
+        self.assertEqual(['agent_clock'], list(clock.getPendingTargets()))
         self.assertIsInstance(agents, AgentService)
-        devices = agents.getPendingTargets()
-        self.assertIs(devices['agent_clock'], agents.clock)
-        workers = [s for s in devices.values() if s is not agents.clock]
+        self.assertEqual('internal-model-relay', agents.model_settings['LLM_API_KEY'])
+        workers = list(agents.getPendingTargets().values())
         self.assertEqual(len(workers), 18)
         self.assertTrue(all(isinstance(s, DshAgentServer) for s in workers))
         self.assertEqual({s.getDisplayName().split()[0].lower() for s in workers}, set(residents.keys))

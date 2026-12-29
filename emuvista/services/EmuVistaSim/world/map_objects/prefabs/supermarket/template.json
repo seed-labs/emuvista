@@ -1,0 +1,31 @@
+{
+  "name": "Pepperlane 社区超市",
+  "width": 12,
+  "depth": 10,
+  "front_yaw": 90,
+  "asset_path": "/Game/EmuVistaSim/Buildings/Retail/BP_Supermarket.BP_Supermarket_C",
+  "description": "入口朝向街道，门楣上写着 PEPPERLANE MARKET。",
+  "id_prefix": "pepperlane_market",
+  "rooms": [
+    {
+      "id": "sales_floor",
+      "name": "营业厅",
+      "kind": "spatial",
+      "bounds_min": [-6, -5, 0],
+      "bounds_max": [6, 5, 4.01],
+      "entry_point": [0, 4, 0.01],
+      "description": "玻璃门面朝街，货架之间留有通道。",
+      "items": [
+        {"id": "checkout", "name": "收银台", "base_center": [4.3, 3.275, 0.01], "description": "入口旁的结账柜台。"},
+        {"id": "produce", "name": "果蔬架", "base_center": [-4.95, 2.35, 0.04]},
+        {"id": "bread", "name": "面包架", "base_center": [1.2, -3.665, 0.01]},
+        {"id": "fridge_1", "name": "冷藏柜", "base_center": [-4.75, -3.47, 0.01]},
+        {"id": "fridge_2", "name": "冷藏柜", "base_center": [-2.7, -3.47, 0.01]},
+        {"id": "shelf_1", "name": "商品货架", "base_center": [-3.31, 0.2, 0.01]},
+        {"id": "stock_1", "name": "货架商品", "base_center": [-3.31, 0.54, 1.0]},
+        {"id": "shelf_2", "name": "商品货架", "base_center": [2.59, -1, 0.01]},
+        {"id": "stock_2", "name": "货架商品", "base_center": [2.59, -0.66, 1.0]}
+      ]
+    }
+  ]
+}
