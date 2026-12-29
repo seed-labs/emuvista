@@ -1,0 +1,14 @@
+[Unit]
+Description=Bounded H98 formal trial %i
+Wants=h98-duty.service
+After=h98-duty.service
+
+[Service]
+Type=simple
+WorkingDirectory=__DECEPTION_CHAIN_DIR__
+ExecStart=/usr/bin/python3 -B -u formal.py watch %i
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+RuntimeMaxSec=2040
+TimeoutStopSec=65

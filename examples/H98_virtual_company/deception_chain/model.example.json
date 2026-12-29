@@ -1,0 +1,5 @@
+{
+  "base_url": "https://model.example.invalid/v1",
+  "model": "Qwen4-35B-A3B",
+  "api_key_env": "H98_DEFENSE_API_KEY"
+}
