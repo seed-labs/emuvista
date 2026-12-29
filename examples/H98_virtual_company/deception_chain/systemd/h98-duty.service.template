@@ -1,0 +1,10 @@
+[Unit]
+Description=H98 private synthetic shift alert watcher
+
+[Service]
+WorkingDirectory=__DECEPTION_CHAIN_DIR__
+ExecStart=/usr/bin/python3 -B duty_watch.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+UMask=0077
