@@ -378,6 +378,38 @@ UI. Select the Company Audit data source and query `{job="company_portal"}`
 for portal visits or `{job="company_operations"}` for business events.
 [Grafana Alloy syslog documentation](https://grafana.com/docs/alloy/latest/reference/components/loki/loki.source.syslog/)
 
+### Network security monitoring
+
+H98 and E98 apply the same policy on both DMZ sites. Host ports 8094 and
+8095 and simulated domain visits reach the same Nginx rules. The sites accept
+GET, HEAD and POST, limit bodies to 16 KiB and allow 60 requests per second
+per peer with a burst of 120. Visits through the host gateway share a peer
+address. A denial alert may therefore reflect activity by multiple users.
+
+On the [Operations browser profile](#browser-access), open
+`http://audit.alipay.com:3000/d/company-security/` and sign in as `admin`
+with `administrators.audit` from this build's `output/initial-logins.json`.
+The **网络安全概览** dashboard shows Web traffic, rejected requests, firewall
+drops, VPN connections and alerts. In Grafana Explore, select **Company Audit**
+and query `{job="company_security"} | json` for individual events.
+
+The security sensor at `10.164.40.23` accepts UDP 1516 from the two DMZ
+sites, the boundary and core firewalls, and the VPN gateway. It sends
+normalized records to Alloy. The security stream uses temporary client IDs
+and excludes URLs, cookies, request bodies and VPN usernames. Network probes
+report every 15 seconds. UDP delivery is best effort.
+
+| Alert | Trigger |
+| --- | --- |
+| Repeated Web denials | Five policy denials or five 401/403 responses in one minute for a site and peer |
+| Upstream errors | Five server errors in one minute on a site |
+| Firewall drop spike | At least 100 dropped packets in one sample |
+| Missing telemetry | A network probe has been silent for 90 seconds |
+
+After startup, run `python3 checks/check_demo.py --security-only` in H98
+to visit the two sites and verify fresh reports in Loki. The check requires
+no changes to business data. The dashboard adds no host ports.
+
 Open-platform operations use WSO2 API Manager's native publisher and developer
 portal. ERPNext's native customer and accounting modules handle internal merchant
 records and bookkeeping. The public recruitment page uses Frappe HR openings,

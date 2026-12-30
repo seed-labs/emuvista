@@ -5,7 +5,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 
-def install_vpn(gateway, employee, *, endpoint, network, office_services):
+def install_vpn(gateway, employee, *, endpoint, network, office_services, report_status=False):
     """Enroll one simulated remote employee and route only the specified service LANs."""
     with TemporaryDirectory(prefix='emuvista-vpn-') as directory:
         root = Path(directory)
@@ -34,6 +34,8 @@ def install_vpn(gateway, employee, *, endpoint, network, office_services):
                   f'server {network.network_address} {network.netmask}\n'
                   f'{routes}'
                   'remote-cert-tls client\ndh none\n')
+        if report_status:
+            server += 'status /run/company-vpn.status 10\nstatus-version 2\n'
         client = common + f'client\nremote {endpoint} 1194\nremote-cert-tls server\nnobind\n'
         for node, name, config in ((gateway, 'gateway', server), (employee, 'remote-employee', client)):
             for tag, source in (('ca', 'ca.crt'), ('cert', name + '.crt'), ('key', name + '.key')):

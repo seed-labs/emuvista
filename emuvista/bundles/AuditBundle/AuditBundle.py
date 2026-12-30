@@ -1,24 +1,38 @@
 """Private log collection and search for the company demo."""
 
-from pathlib import Path
-
 import yaml
 from seedemu.containerBundle import ContainerBundle
 from seedemu.containerBundle.ContainerBundle import PreparedContainer
 
 from emuvista.bundles import company
+from .security import provision_dashboard
+
+
+def _syslog(name, port, job):
+    return f"""
+loki.source.syslog "{name}" {{
+  listener {{
+    address = "0.0.0.0:{port}"
+    protocol = "udp"
+    syslog_format = "rfc3164"
+    labels = {{ job = "{job}" }}
+  }}
+  forward_to = [loki.write.company.receiver]
+}}
+"""
 
 
 class AuditBundle(ContainerBundle):
     """Deploy Grafana, Loki and Alloy on the operations LAN."""
 
     def __init__(self, emulator, name='company-audit', state=None, hostname='audit.company.com',
-                 admin_password='CompanyAuditDemo123!'):
+                 admin_password='CompanyAuditDemo123!', security=False):
         super().__init__(emulator=emulator)
         self._name = name
         self._hostname = hostname
         self._state = state
         self._admin_password = admin_password
+        self._security = security
         self._containers = {
             role: PreparedContainer(name=f'{name}-{role}', emulator=emulator)
             for role in ('grafana', 'loki', 'alloy')
@@ -34,25 +48,10 @@ class AuditBundle(ContainerBundle):
         loki = self.getContainer('loki')
         grafana = self.getContainer('grafana')
         loki_url = f'http://{self._addresses["loki"]}:3100'
-        collector.setFile('/etc/alloy/company.alloy', f"""
-loki.source.syslog "company" {{
-  listener {{
-    address = "0.0.0.0:1514"
-    protocol = "udp"
-    syslog_format = "rfc3164"
-    labels = {{ job = "company_portal" }}
-  }}
-  forward_to = [loki.write.company.receiver]
-}}
-loki.source.syslog "operations" {{
-  listener {{
-    address = "0.0.0.0:1515"
-    protocol = "udp"
-    syslog_format = "rfc3164"
-    labels = {{ job = "company_operations" }}
-  }}
-  forward_to = [loki.write.company.receiver]
-}}
+        listeners = _syslog('company', 1514, 'company_portal') + _syslog('operations', 1515, 'company_operations')
+        if self._security:
+            listeners += _syslog('security', 1516, 'company_security')
+        collector.setFile('/etc/alloy/company.alloy', listeners + f"""
 loki.write "company" {{
   endpoint {{
     url = "{loki_url}/loki/api/v1/push"
@@ -93,6 +92,11 @@ loki.write "company" {{
             'datasources': [{'name': 'Company Audit', 'type': 'loki', 'uid': 'company-audit',
                              'access': 'proxy', 'url': loki_url, 'isDefault': True}],
         }))
+        startup = '#!/bin/sh\n'
+        if self._security:
+            files = provision_dashboard(grafana)
+            # Allow the Grafana process to read files built with a restrictive umask.
+            startup += 'chmod 644 ' + ' '.join(files) + '\n'
         company.prepare_container(grafana, {
             'image': 'grafana/grafana:12.3.1',
             'environment': {
@@ -104,5 +108,5 @@ loki.write "company" {{
             },
             'volumes': [f'{state / "grafana"}:/var/lib/grafana'],
             'restart': 'unless-stopped',
-        }, script='#!/bin/sh\nexec /run.sh "$@"\n')
+        }, script=startup + 'exec /run.sh "$@"\n')
         return super().install()

@@ -37,6 +37,7 @@ from emuvista.bundles.WorkChatBundle import WorkChatBundle
 from emuvista.services.CloudDriveService import CloudDriveService
 from examples.H98_virtual_company.deployment.compose import prepare_compose, write_compose
 from examples.H98_virtual_company.deployment.portal import AUDIT_COLLECTOR_IP, PORTAL_IP, install_portal
+from examples.H98_virtual_company.security import SENSOR_IP, install_security
 
 
 COMMERCE_IP = address('applications', 120)
@@ -140,7 +141,7 @@ def createworld(state=None, logins=None, *, application_rules=()):
     """Build the company before render, leaving room for experiment-specific layers."""
     state = Path(state).resolve() if state else None
     logins = initial_logins(state) if logins is None else logins
-    emu = build_emulator(wallet=COMMERCE_IP, multisite=True, application_rules=[
+    emu = build_emulator(wallet=COMMERCE_IP, multisite=True, security_sensor=SENSOR_IP, application_rules=[
         *application_rules,
         f'-s {COMMERCE_IP} -d {AUDIT_COLLECTOR_IP} -p udp --dport 1515',
         f'-s {PORTAL_IP} -d {AUDIT_COLLECTOR_IP} -p udp --dport 1514',
@@ -154,6 +155,7 @@ def createworld(state=None, logins=None, *, application_rules=()):
         f'-s {subnet("collaboration")} -d {address("applications", 70)} -p tcp --dport 80',
         f'-s {subnet("collaboration")} -d {address("data", 71)} -p tcp --dport 389',
     ])
+    install_security(emu, AUDIT_COLLECTOR_IP)
     configuration = json.loads(Path(__file__).with_name('company.json').read_text())
     for person in configuration['employees']:
         person['password'] = logins['employees'].get(person['id'], person['password'])
@@ -284,7 +286,7 @@ def createworld(state=None, logins=None, *, application_rules=()):
         },
     }, gateway=address('applications', 121))
     audit = AuditBundle(emu, hostname='audit.' + COMPANY_DOMAIN, state=state / 'audit' if state else None,
-                        admin_password=logins['administrators']['audit'])
+                        admin_password=logins['administrators']['audit'], security=True)
     # All application clients must be registered before the directory is installed.
     bundles.update(payment=payment, commerce=commerce, identity=identity, audit=audit, platform=platform)
     return emu, bundles

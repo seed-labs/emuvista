@@ -85,7 +85,8 @@ def _dns_traffic(source):
             for protocol in ('udp', 'tcp')]
 
 
-def build_emulator(*, public_port=None, application_rules=(), wallet=None, multisite=False):
+def build_emulator(*, public_port=None, application_rules=(), wallet=None, multisite=False,
+                   security_sensor=None):
     """Return H00 with a company AS and optional service-specific core rules."""
     emu = build_internet(internet_egress=False)
     base = emu.getLayer('Base')
@@ -141,7 +142,8 @@ def build_emulator(*, public_port=None, application_rules=(), wallet=None, multi
     external.createHost('visitor').joinNetwork('net0', address=f'10.{EXTERNAL_ASN}.0.30')
     remote = external.createHost('remote_employee').joinNetwork('net0', address=f'10.{EXTERNAL_ASN}.0.31')
     install_vpn(vpn, remote, endpoint=address('remote_access', 10),
-                network=VPN_NETWORK, office_services=[zones[lan] for lan in apps])
+                network=VPN_NETWORK, office_services=[zones[lan] for lan in apps],
+                report_status=bool(security_sensor))
 
     # Use the advertised DMZ address for replies from the emulated DNS resolver.
     dns_nat = [
@@ -153,8 +155,17 @@ def build_emulator(*, public_port=None, application_rules=(), wallet=None, multi
     if wallet:
         wallet = str(IPv4Network(wallet).network_address)
         commerce_routes = [f'-s {public_hosts} -d {wallet} -p tcp --dport 8090']
+    # Log delivery is one-way and independent of access to the management UI.
+    telemetry = []
+    if security_sensor:
+        telemetry = [
+            (lan, f'-s {source} -d {security_sensor} -p udp --dport 1516')
+            for lan, source in [('dmz', public_hosts), ('remote_access', address('remote_access', 10)),
+                                ('edge_link', address('edge_link', 2))]
+        ]
     _firewall(edge, [
         *(f'-i dmz -o edge_link {rule}' for rule in commerce_routes),
+        *(f'-i {lan} -o edge_link {rule}' for lan, rule in telemetry if lan != 'edge_link'),
         f'-i ix104 -o dmz -d {public_hosts} -p tcp --dport 80',
         f'-i ix104 -o remote_access -d {address("remote_access", 10)} -p udp --dport 1194',
         *(f'-i remote_access -o edge_link -s {VPN_NETWORK} -d {zones[lan]}' for lan in apps),
@@ -166,6 +177,7 @@ def build_emulator(*, public_port=None, application_rules=(), wallet=None, multi
     # interface OSPF selects. Only service LANs are reachable through the VPN.
     rules = [
         *commerce_routes,
+        *(f'-i edge_link -o management {rule}' for _, rule in telemetry),
         *(f'-s {source} -d {zones[lan]} -p tcp -m multiport --dports 80,443'
           for source in [VPN_NETWORK, *(zones[name] for name in offices)] for lan in apps),
         *(f'-s {zones[name]} -d {public_hosts} -p tcp --dport 80' for name in offices),
@@ -185,7 +197,7 @@ def build_emulator(*, public_port=None, application_rules=(), wallet=None, multi
     _firewall(vpn, [
         *(f'-i company-tun -o remote_access -s {VPN_NETWORK} -d {zones[lan]}' for lan in apps),
     ], local_rules=[f'-i remote_access -d {address("remote_access", 10)} -p udp --dport 1194'])
-    sites = install_sites(website, payments, public_port, wallet)
+    sites = install_sites(website, payments, public_port, wallet, security_sensor=security_sensor)
     zone = host_zone(emu, COMPANY_DOMAIN)
     zone.addRecord('@ A ' + address('dmz', 10))
     zone.addRecord('vpn A ' + address('remote_access', 10))

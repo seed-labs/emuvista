@@ -65,6 +65,11 @@ and failures. **业务流水** shows recorded business operations. **员工动�
 and **事项队列** show reporting lines, assignments and unfinished work.
 
 Use `--port` to change the listening port or `--output PATH` to select a build.
+For firewall, VPN and Web events, open the [network security dashboard](../../examples/H98_virtual_company/README.md#network-security-monitoring)
+from the Operations profile. To verify the live security stream for E98, run
+`python3 ../../examples/H98_virtual_company/checks/check_demo.py --security-only --output output`
+from this directory.
+
 To observe an existing employee experiment compiled under H98 before the split,
 leave that deployment in place and run
 

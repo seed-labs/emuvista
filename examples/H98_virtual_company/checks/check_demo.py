@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 from uuid import uuid4
-from time import monotonic, sleep
+from time import monotonic, sleep, time_ns
 
 HERE = Path(__file__).resolve().parent
 SCENARIO = HERE.parent
@@ -280,11 +280,36 @@ def check_audit(demo):
     print('PASS: portal access record reached the audit store')
 
 
+def check_security(demo):
+    """Check fresh observations from both DMZ sites and all three network probes."""
+    loki = 'http://10.164.40.21:3100'
+    demo.ready(ADMIN, loki + '/ready')
+    started = time_ns()
+    missing = {'website', 'wallet', 'edge', 'core', 'vpn', 'sensor'}
+    deadline = monotonic() + 75
+    while missing:
+        for source, url in [('website', 'http://www.alipay.com/'), ('wallet', WALLET)]:
+            if source in missing:
+                demo.require(demo.curl(VISITOR, url), f'{source} is unavailable')
+        result = demo.curl(ADMIN, loki + '/loki/api/v1/query_range', '-G',
+                           '--data-urlencode', 'query={job="company_security"} | json | event!="alert"',
+                           '--data-urlencode', f'start={started}', '--data-urlencode', 'limit=1000')
+        if not result.returncode:
+            for stream in json.loads(result.stdout)['data']['result']:
+                missing.discard(stream['stream'].get('source'))
+        if missing and monotonic() >= deadline:
+            raise RuntimeError('Missing security reports from ' + ', '.join(sorted(missing)))
+        if missing:
+            sleep(3)
+    print('PASS: live DMZ, firewall, VPN and sensor records reached Loki')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=SCENARIO / 'output',
                         help='Compiled project directory. Defaults to %(default)s')
     parser.add_argument('--project', help='Compose project name, if explicitly set at startup')
+    parser.add_argument('--security-only', action='store_true', help='Check the security pipeline only')
     parser.add_argument('--failover', action='store_true',
                         help='Temporarily disable the simulated inter-DC link and verify OSPF recovery')
     parser.add_argument('--all', action='store_true',
@@ -299,8 +324,13 @@ def main():
     if args.all:
         args.commerce = args.onboard = args.enterprise = args.models = True
     demo = Demo(args.output / 'docker-compose.yml', args.project)
+    if args.security_only:
+        check_security(demo)
+        return
     check_network(demo)
     check_applications(demo)
+    if args.all:
+        check_security(demo)
     if args.failover:
         check_failover(demo)
     if args.commerce:
