@@ -15,6 +15,11 @@ The standard build includes the [historical business records](initial_data/READM
 The compiler verifies and indexes the orders. On startup, the application
 initializers load the related records into the employee systems.
 
+The optional [legacy H98 deception chain](deception_chain/README.md) uses the
+same snapshot to validate a rate-limited OA archive, one-time Zulip codes
+and replay protection offline. Its live adapters require a separate legacy
+deployment. The standard H98 build and startup are unchanged.
+
 H98 is the standalone company. You operate its applications manually.
 The public assistants run locally and require no external model settings.
 For autonomous employees, scripted visitors and the workforce monitor,
