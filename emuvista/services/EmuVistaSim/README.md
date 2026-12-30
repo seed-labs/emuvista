@@ -40,6 +40,33 @@ Use commands to change state so the world can enforce capacity and activity memb
 `player.state.snapshot()` supplies the existing `walk`, `seated_on`, `sleeping_on` and
 `activity` fields to Play and multiplayer clients. Runtime state stays out of saved maps.
 
+### Resident state API
+
+`GET /api/me/state` returns the caller's current physical state. Sim uses the same
+roster IP or bearer key as `/command`. Through online Play, send the same
+`Authorization: Bearer <uuid>` header used for `/join`. Unknown identities receive
+HTTP 403. A rostered resident who has not entered the world receives HTTP 409
+and can call `POST /join` with `{}` first. Reading state never creates a player.
+
+```json
+{
+  "session": "d6e8cb09-46b1-4253-b73a-621917d63fc6",
+  "location": {"name": "Library / Hall", "building": "Library", "room": "Hall", "position": [0, 0, 0]},
+  "movement": {"status": "idle", "destination": null, "target": null, "remaining_distance": 0, "remaining_seconds": 0},
+  "posture": {"status": "sitting", "object": "Chair"},
+  "activity": {"status": "idle"},
+  "inventory": [{"name": "Book", "count": 1}],
+  "surroundings": {"people": [], "objects": ["Chair"]}
+}
+```
+
+Positions and walking targets use Sim coordinates. A walk can have a target without
+a named destination. Activities can include `kind`, `role`, `leader` and `participants`.
+The surroundings list visible items and residents in the same room or, outdoors,
+within hearing range. Sampling advances timed walks and activities as in the viewer.
+An action scheduled for arrival can complete during a read. Its result remains
+available through `status`. Reading state leaves unread speech untouched.
+
 ### Paid office work
 
 Set an existing building's interior to `{"prefab": "office", "desks": 6}` or use

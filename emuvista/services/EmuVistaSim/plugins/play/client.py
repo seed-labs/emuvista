@@ -176,6 +176,8 @@ def game_handler(path=None, actions=None, *, online=None, osm=False, monitor=Non
                                for a in data["agents"]]}
 
         def do_GET(self):
+            if online and self.path == "/api/me/state":
+                return self.forward_resident_request()
             if self.path in ("/api/map", "/api/agents", "/api/state", "/api/world"):
                 try:
                     host = urlsplit("//" + self.headers.get("Host", "")).hostname
@@ -243,21 +245,25 @@ def game_handler(path=None, actions=None, *, online=None, osm=False, monitor=Non
                                    monitor_link='<a href="#monitor">居民监控 ↓</a>' if monitor_html else "").encode("utf-8")
             self.respond(body, "text/html")
 
-        def forward_command(self):
+        def forward_resident_request(self):
             # External clients supply their own UUID, never the browser player's key or wallet.
             authorization = self.headers.get("Authorization")
             if not authorization:
                 return self.send_error(403)
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-                if not 0 <= length <= 4096:
-                    raise ValueError
-            except ValueError:
-                return self.send_error(400)
+            headers = {"Authorization": authorization}
+            body = None
+            if self.command == "POST":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if not 0 <= length <= 4096:
+                        raise ValueError
+                except ValueError:
+                    return self.send_error(400)
+                headers["Content-Type"] = "application/json"
+                body = self.rfile.read(length)
             connection = SimConnection(online.output)
             try:
-                connection.request("POST", self.path, self.rfile.read(length),
-                                   {"Authorization": authorization, "Content-Type": "application/json"})
+                connection.request(self.command, self.path, body, headers)
                 response = connection.getresponse()
                 if self.path == "/command" and response.status == 200:
                     from emuvista.services.EmuVistaSim.tools.game.skills.game.scripts.client import (
@@ -277,7 +283,7 @@ def game_handler(path=None, actions=None, *, online=None, osm=False, monitor=Non
                 return self.send_error(403)
             if online and (self.path == "/join" or
                            (self.path == "/command" and self.headers.get_content_type() == "application/json")):
-                return self.forward_command()
+                return self.forward_resident_request()
             if self.path != "/command":
                 return self.send_error(404)
             if online and self.headers.get("X-EmuVista-Play") != "1":

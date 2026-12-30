@@ -2,6 +2,7 @@
 
 import json
 import runpy
+from collections import Counter
 from http.client import HTTPException
 from ipaddress import IPv4Address
 from math import dist, isfinite
@@ -219,6 +220,51 @@ class AgentGame:
             state.update(building_id=player.location_id, room_id=player.room_id,
                          building_name=name, room_name=destination, room_kind=room.kind)
         return state
+
+    def resident_state(self, identity):
+        """Sample one joined resident without consuming speech or arrival receipts."""
+        with self.lock:
+            player = self.players.get(identity)
+            if player is None:
+                return None
+            self.advance_walks()
+            state = player.state
+            current = self.player_state(player)
+            walk = current.get("walk", {})
+            support = state.bed or state.seat
+            activity = current.get("activity", {})
+            inventory = Counter(item.name for item in player.inventory)
+
+            # Match the same-room and outdoor hearing scopes of the scene description.
+            if player.room_id is not None:
+                people = [p.name for p in self.players.values() if p is not player
+                          and (p.location_id, p.room_id) == (player.location_id, player.room_id)]
+            else:
+                people = [p.name for p in self.players.values() if p.can_hear(player)]
+            visible = player.visible_items(self.world, player.look_radius)
+            names = player.item_names(visible)
+            return {
+                "session": self.session,
+                "location": {
+                    "name": play_location(self.world, player)["location_name"],
+                    "building": current.get("building_name"),
+                    "room": current.get("room_name"),
+                    "position": current["position"],
+                },
+                "movement": {
+                    "status": state.movement,
+                    "destination": state.walk.destination_name if state.walking else None,
+                    "target": walk.get("target"),
+                    "remaining_distance": walk.get("remaining_distance", 0),
+                    "remaining_seconds": walk.get("remaining_seconds", 0),
+                },
+                "posture": {"status": state.posture, "object": support.name if support else None},
+                "activity": {"status": state.activity, **{
+                    k: activity[k] for k in ("kind", "role", "leader", "participants") if k in activity
+                }},
+                "inventory": [{"name": name, "count": count} for name, count in inventory.items()],
+                "surroundings": {"people": people, "objects": [names[item.id] for item in visible]},
+            }
 
     def avatars(self, *, include_speech=False):
         with self.lock:

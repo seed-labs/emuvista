@@ -42,6 +42,14 @@ def sim_handler(game, *, speech_key=None):
         def do_GET(self):
             if self.path == "/health":
                 self.respond_json({"service": "EmuVistaSim", "session": game.session})
+            elif self.path == "/api/me/state":
+                identity = game.identify(self.client_address[0], self.headers.get("Authorization"))
+                if identity not in game.profiles:
+                    return self.respond_json({"error": "Forbidden"}, 403)
+                state = game.resident_state(identity)
+                if state is None:
+                    return self.respond_json({"error": "Join the world first with POST /join"}, 409)
+                self.respond_json(state)
             elif self.path == "/api/agents":
                 authorized = bool(speech_key) and secrets.compare_digest(
                     self.headers.get("Authorization", "").encode(), b"Bearer " + speech_key.encode())
