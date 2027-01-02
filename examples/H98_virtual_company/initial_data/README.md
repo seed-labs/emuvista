@@ -5,7 +5,7 @@ This directory contains a fixed history for the fictional company 杭州澄栈�
 build and startup](../README.md#start) load this snapshot automatically.
 
 启动后，可从员工门户的“历史订单查询”用工单号查订单，再到工单、聊天、项目和知识库核对记录。
-原始文件可在员工网盘的“澄栈业务对账”目录查看，也可离线查阅[工单与订单索引](collaboration/files/01%20工单与订单索引.csv)。
+对账文件可在员工网盘的“支付宝业务对账”目录查看，也可离线查阅[工单与订单索引](collaboration/files/01%20工单与订单索引.csv)。旧部署沿用原共享目录。
 历史员工编号用于标记业务归属，登录仍使用现有员工账号。
 
 ## Check the snapshot

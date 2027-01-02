@@ -89,8 +89,17 @@ wake a session outside these hours.
 
 Scripted visitors browse the public website every 3–5 minutes and apply for
 open jobs roughly every six hours. The `lin` and `yu` wallets alternate support
-questions about every two hours. Support staff can assign and answer these
-questions. Payment staff can review historical orders without moving funds.
+questions about every two hours. Direct wallet inquiries enter the same
+support queue and take priority over scripted visits. The support lead
+assigns each open inquiry to a specialist. The reply updates the original
+GLPI ticket and the wallet. Existing manual assignments are respected.
+
+The 18 employees use the same IDs and reporting lines as the historical
+roster. The [staff handover view](../../examples/H98_virtual_company/README.md#staff-handovers)
+links each payment review to the original order and the email sent to the
+manager. Reviewing an order does not move funds. For open work, employees
+receive the local model's `reviewTip` on their own desks when available.
+The local assistant runs separately from the DSH model relay.
 
 ## Browse the company
 

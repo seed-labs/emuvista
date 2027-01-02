@@ -15,10 +15,9 @@ The standard build includes the [historical business records](initial_data/READM
 The compiler verifies and indexes the orders. On startup, the application
 initializers load the related records into the employee systems.
 
-The optional [legacy H98 deception chain](deception_chain/README.md) uses the
-same snapshot to validate a rate-limited OA archive, one-time Zulip codes
-and replay protection offline. Its live adapters require a separate legacy
-deployment. The standard H98 build and startup are unchanged.
+H98 and E98 use the same historical snapshot and [review topics](deception_chain/review_topics.json)
+to prepare [staff handovers](#staff-handovers). The [legacy trial controller](deception_chain/README.md),
+its separate OA archive and the experimental scoring tools remain independent.
 
 H98 is the standalone company. You operate its applications manually.
 The public assistants run locally and require no external model settings.
@@ -61,16 +60,37 @@ Knowledge page `KB-001` records the outcome.
 
 | Application | Records available after initialization |
 | --- | --- |
-| Staff workspace | 34,629 historical orders, searchable by order, ticket, merchant or customer alias |
+| Staff workspace | 34,629 historical orders, searchable by order, ticket, knowledge page, chat reference, merchant or customer alias |
 | ERP / HR | 8 departments, 40 employee profiles, 100 merchants and 150 expense claims |
 | Helpdesk and Work Chat | 300 tickets and 5,000 channel messages |
 | Projects and Knowledge | 3 projects, 150 tasks and 80 case notes |
-| Cloud drive | 10 original reconciliation files in the shared folder **澄栈业务对账** |
+| Cloud drive | 10 reconciliation files in **支付宝业务对账**. Existing deployments retain their shared folder. |
 
 Historical orders are available for lookup. Wallet balances use the payment
 backend's opening balances. Historical expense claims retain the recorded approval
 status and generate no new accounting entries. Restarting with the same application
 data preserves these records and subsequent edits.
+
+### Staff handovers
+
+In **员工工作台 → 历史订单查询**, look up `KB-025`, `GD-2610-085` or `DD2610070127`.
+All three identify the same order. Choose **查看交接** to see the original
+ticket, knowledge page, project, chat and monthly ledger references when
+available. Repeated lookups reuse the record. Browsing a list of orders
+does not request a draft for every row.
+
+**员工工作台 → 业务交接** (`http://ops.alipay.com/office#handover`) also shows
+wallet inquiries, assignments, replies and changes to office requests,
+assets, releases and incident reports. Each step keeps its original ID.
+The staff role and task ownership determine which records are visible.
+Follow the link from a wallet support notification in Work Chat to open
+the associated GLPI ticket's history in the workspace.
+
+The existing local Qwen model drafts review suggestions in the background.
+It receives the type, stage and approved review fields, without the original
+question, mail body or account details. A failed draft is retried without
+blocking the workflow. Advice stays internal and never changes an order,
+answers a customer or approves a task. The timeline refreshes every 15 seconds.
 
 ### Browser access
 

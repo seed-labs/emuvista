@@ -17,7 +17,7 @@ def search(database, query, page, roles):
         if query:
             pattern = '%' + query.replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
             tables += """ WHERE o.id=? OR o.shop=? OR o.customer=? OR m.name LIKE ? ESCAPE '!'
-                OR o.id IN (SELECT order_id FROM tickets WHERE key=?)"""
+                OR o.id IN (SELECT order_id FROM order_references WHERE alias=?)"""
             params = [query, query, query, pattern, query]
         count = db.execute('SELECT count(*)' + tables, params).fetchone()[0]
         rows = db.execute("""SELECT o.id,o.at,m.name,o.shop,o.customer,o.cents,m.city,m.category,

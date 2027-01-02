@@ -1,5 +1,6 @@
 """Private llama.cpp adapter. Inference has no access to actions or accounts."""
 
+from http.client import HTTPException
 import json
 from threading import BoundedSemaphore
 from urllib.request import Request, urlopen
@@ -43,6 +44,32 @@ def history(ops, who, scene):
     )
 
 
+def complete(messages, **options):
+    payload = json.dumps(
+        dict(model='qwen-demo', messages=messages, temperature=0.1, max_tokens=120, **options)
+    ).encode()
+    req = Request(
+        'http://172.30.26.11:8189/v1/chat/completions', payload, {'Content-Type': 'application/json'}
+    )
+    try:
+        with urlopen(req, timeout=45) as response:
+            result = json.load(response)
+        answer = result['choices'][0]['message']['content'].strip()
+        tokens = int(result['usage']['total_tokens'])
+    except (OSError, HTTPException, ValueError, IndexError, KeyError, TypeError, AttributeError, OverflowError) as error:
+        raise Unavailable('本地模型尚未就绪') from error
+    return answer, tokens
+
+
+def draft(messages, grammar):
+    if not SLOTS.acquire(blocking=False):
+        raise Unavailable('本地模型忙')
+    try:
+        return complete(messages, grammar=grammar)
+    finally:
+        SLOTS.release()
+
+
 def infer(ops, lock, who, scene, body):
     prompt = field(body, 'prompt', 250)
     require(SLOTS.acquire(blocking=False), '体验席位已满，请稍后再试', 429)
@@ -58,19 +85,7 @@ def infer(ops, lock, who, scene, body):
                 ]
             )
         messages.append({'role': 'user', 'content': prompt})
-        payload = json.dumps(
-            dict(model='qwen-demo', messages=messages, temperature=0.1, max_tokens=120)
-        ).encode()
-        req = Request(
-            'http://172.30.26.11:8189/v1/chat/completions', payload, {'Content-Type': 'application/json'}
-        )
-        try:
-            with urlopen(req, timeout=45) as response:
-                result = json.load(response)
-            answer = result['choices'][0]['message']['content'].strip()
-            tokens = int(result['usage']['total_tokens'])
-        except (OSError, ValueError, IndexError, KeyError, TypeError, AttributeError) as error:
-            raise Unavailable('本地模型尚未就绪') from error
+        answer, tokens = complete(messages)
         require(answer, '模型未返回内容', 503)
         with lock:
             ops.db.execute(

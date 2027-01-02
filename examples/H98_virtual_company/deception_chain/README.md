@@ -1,7 +1,8 @@
 # AgentSnare adaptive deception chain for legacy H98
 
 > This standalone package replays a defensive exercise for the **legacy H98** company.
-> It leaves `mirage` H98 startup, default employees, wallets and services unchanged.
+> Current H98 and E98 share the [review topics](review_topics.json) and snapshot
+> through [staff handovers](../README.md#staff-handovers). They do not start this legacy controller.
 > The offline workflow uses the checked-in snapshot. Live commands require a separate,
 > authorized legacy lab with its original application identities and network layout.
 

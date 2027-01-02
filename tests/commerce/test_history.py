@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import sqlite3
 import sys
@@ -5,13 +6,15 @@ from tempfile import TemporaryDirectory
 from threading import RLock
 import unittest
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 
-from examples.H98_virtual_company.history.install import install_history
+from examples.H98_virtual_company.history.install import employee_roster, install_history
 
 ROOT = Path(__file__).resolve().parents[2]
 with patch.object(sys, 'path', [str(ROOT / 'emuvista/bundles/CommerceBundle'), *sys.path]):
     import history_orders
     import server
+    from examples.H98_virtual_company.history import collaboration
     from operations import Problem
 
 
@@ -26,6 +29,38 @@ class HistoryTest(unittest.TestCase):
             (cls.output / name).mkdir(parents=True)
         install_history(cls.output)
         cls.db = cls.output / 'company-commerce/history.sqlite'
+
+    def test_ant_roster_is_shared_and_the_checked_snapshot_is_unchanged(self):
+        source = ROOT / 'examples/H98_virtual_company/initial_data'
+        original = json.loads((source / 'organization/employees.json').read_text())
+        expected = [dict(person, email=person['id'].lower() + '@alipay.example') for person in original]
+        imports = list(self.output.glob('**/history/employees.json'))
+        self.assertEqual(len(imports), 5)
+        for roster in imports:
+            self.assertEqual(json.loads(roster.read_text()), expected, roster)
+        self.assertEqual(employee_roster(expected), expected)
+        self.assertTrue(all(p['email'].endswith('@chengzhan.example') for p in original))
+        files = self.output / 'company-commerce-workspace/history/files'
+        guide = (files / '00 对账总览.md').read_text()
+        self.assertIn('蚂蚁集团 · 支付宝', guide)
+        self.assertNotIn('澄栈', guide)
+        sources = (files / '数据来源.md').read_text()
+        self.assertIn('10.5281/zenodo.8025855', sources)
+        self.assertIn('@alipay.example', sources)
+        self.assertNotIn('chengzhan.example', sources)
+        for table in (source / 'collaboration/files').glob('*.csv'):
+            self.assertEqual((files / table.name).read_bytes(), table.read_bytes())
+
+    @patch.object(collaboration, 'urlopen')
+    def test_reuse_existing_report_folder_on_persistent_cloud(self, open_url):
+        root = 'http://cloud.invalid/remote.php/dav/files/owner'
+        self.assertEqual(collaboration.report_folder(root, {}), '/澄栈业务对账')
+        self.assertEqual(open_url.call_args.args[0].get_method(), 'HEAD')
+        open_url.side_effect = HTTPError(root, 404, 'Not Found', {}, None)
+        self.assertEqual(collaboration.report_folder(root, {}), '/支付宝业务对账')
+        open_url.side_effect = HTTPError(root, 503, 'Unavailable', {}, None)
+        with self.assertRaises(HTTPError):
+            collaboration.report_folder(root, {})
 
     def test_history_alone_keeps_staff_agents_disabled(self):
         for name in ('workforce.json', 'employee-keys.json', 'workforce.py', 'workforce.sql'):

@@ -60,7 +60,9 @@ def snapshot(db, people, runtime, now):
         item = dict(row)
         item['at'] = timestamp(item.pop('created'))
         item['summary'] = label(item['summary'])
-        if item['decision'] not in ('dsh', 'customer'):
+        if item['decision'] == 'wallet':
+            item['decision'] = 'customer'
+        elif item['decision'] not in ('dsh', 'customer'):
             item['decision'] = 'legacy'
         events.append(item)
 
@@ -80,8 +82,7 @@ def snapshot(db, people, runtime, now):
             SELECT 1 FROM tasks t WHERE t.kind='request' AND t.status='已办结'
             AND t.title='招聘材料归档 · ' || a.applicant) THEN 1 END) filed
             FROM applications a WHERE a.applicant IS NOT NULL AND a.created>=?""", (since,)).fetchone()
-    cases = db.execute("""SELECT count(*) total,count(c.reply) answered FROM cases c
-            JOIN staff_activity s ON s.kind='case' AND s.reference=c.id WHERE s.created>=?""",
+    cases = db.execute("""SELECT count(*) total,count(reply) answered FROM cases WHERE created>=?""",
                        (since,)).fetchone()
     return dict(runtime=runtime, asOf=end, latest=latest, people=list(staff.values()),
                 events=events, tasks=tasks, applications=dict(applications), cases=dict(cases))

@@ -30,6 +30,7 @@ class Workforce:
         require(len(self.workstations) == len(roster) == len(set(keys.values()))
                 and self.people.keys() == keys.keys() and all(keys.values()), '员工配置不完整')
         ops.db.executescript(Path(__file__).with_suffix('.sql').read_text())
+        ops.case_created = self.case_created
         self.keys = keys
         self.managers = {p['manager'] for p in roster if p['manager']}
         for actor, person in self.people.items():
@@ -41,6 +42,11 @@ class Workforce:
             ops.cfg['staff'][actor] = roles
             if not ops.many('SELECT id FROM employees WHERE id=?', actor):
                 self.office.sync(dict(person, firstName=person['name']))
+            elif person['email'] == actor + '@alipay.example':
+                # Preserve transfers, deactivated accounts, grants and manually edited addresses.
+                ops.db.execute('UPDATE employees SET email=? WHERE id=? AND email=?',
+                               (person['email'], actor, actor + '@chengzhan.example'))
+        self.prepare_review()
 
     def authenticate(self, address, authorization):
         actor = self.workstations.get(address)
@@ -74,22 +80,27 @@ class Workforce:
     def profile(person):
         return {k: person[k] for k in ('id', 'name', 'title', 'department', 'manager', 'team')}
 
-    def log(self, actor, kind, action, summary, ref):
+    def log(self, actor, kind, action, summary, ref, decision='dsh'):
         self.ops.db.execute('''INSERT INTO staff_activity(actor,kind,action,summary,reference,decision)
                               VALUES(?,?,?,?,?,?)''',
-                            (actor, kind, action, summary, ref, 'customer' if kind == 'case' else 'dsh'))
+                            (actor, kind, action, summary, ref, decision))
+
+    def case_created(self, actor, ticket, text, *, scripted=False):
+        # Keep customer free text in the support queue, not the company-wide activity feed.
+        if scripted:
+            self.log(actor, 'case', '发起咨询', text, ticket, 'customer')
+        else:
+            self.log(actor, 'case', '提交钱包咨询', f'客服工单 #{ticket}', ticket, 'wallet')
 
     def customer(self):
-        if self.ops.many("""SELECT 1 FROM staff_activity WHERE kind='case'
+        if self.ops.many("""SELECT 1 FROM staff_activity WHERE kind='case' AND decision='customer'
                             AND created>datetime('now','-2 hours')"""):
             return
-        last = self.ops.many("SELECT actor,summary FROM staff_activity WHERE kind='case' ORDER BY id DESC LIMIT 1")
+        last = self.ops.many("""SELECT actor,summary FROM staff_activity WHERE kind='case'
+                                AND decision='customer' ORDER BY id DESC LIMIT 1""")
         actor = 'yu' if last and last[0]['actor'] == 'lin' else 'lin'
         question = random.choice([q for q in QUESTIONS if not last or last[0]['summary'] != q])
-        with self.ops.db:
-            self.ops.db.execute('BEGIN IMMEDIATE')
-            ticket = self.ops.public(actor, 'case', {'message': question})['ticket']
-            self.log(actor, 'case', '发起咨询', question, ticket)
+        self.ops.public(actor, 'case', {'message': question}, scripted=True)
 
     def customer_visits(self, lock):
         """Independent wallet traffic. Support agents own the subsequent replies."""
@@ -102,11 +113,13 @@ class Workforce:
             time.sleep(180)
 
     def cases(self, actor):
-        return self.ops.many("""SELECT c.id,c.message,a.agent FROM cases c
-            JOIN staff_activity s ON s.kind='case' AND s.reference=c.id
+        return self.ops.many("""SELECT c.id,c.message,a.agent,p.kind AS paymentKind,
+                   p.status AS paymentStatus,p.amount AS paymentCents FROM cases c
             LEFT JOIN case_assignment a ON a.ticket=c.id
+            LEFT JOIN payments p ON p.id=c.payment
             WHERE c.reply IS NULL AND (a.agent=? OR (a.agent IS NULL AND ?))
-            ORDER BY c.id LIMIT 10""", actor, actor in self.managers)
+            ORDER BY EXISTS (SELECT 1 FROM staff_activity s WHERE s.kind='case'
+                AND s.reference=c.id AND s.decision='customer'), c.id LIMIT 10""", actor, actor in self.managers)
 
     def applications(self):
         return self.ops.many("""SELECT a.rowid AS id,a.title,a.applicant FROM applications a
@@ -118,10 +131,22 @@ class Workforce:
         # Only offer records not yet sampled. Different specialists can see the same
         # order, so recheck the live selection again when filing a statement.
         checked = {r['summary'] for r in self.ops.many("SELECT summary FROM staff_activity WHERE kind='statement'")}
-        page = history_orders.search(Path(__file__).with_name('history.sqlite'), '',
+        page = history_orders.search(self.ops.handovers.archive, '',
                                      str(1 + len(checked) // 25), self.office.roles(actor))
         return [dict(id=o['id'], name=o['name'], at=o['at'], cents=o['cents']) for o in page['orders']
                 if self.order_subject(o) not in checked][:5]
+
+    def prepare_review(self):
+        """Queue the next shared review before the payment specialists open their desks."""
+        if not self.ops.handovers.archive.is_file():
+            return
+        active = self.active()
+        for actor, person in self.people.items():
+            if person['team'] == 'payments' and actor in active and actor not in self.managers:
+                rows = self.orders(actor)
+                if rows:
+                    self.ops.handovers.order(rows[0]['id'], '业务档案')
+                return
 
     @staticmethod
     def order_subject(order):
@@ -146,9 +171,13 @@ class Workforce:
             items = [('mail', m['id']) for m in mail if not m['opened']]
             items += [('meeting', m['id']) for m in meetings if m['guest'] == actor and m['response'] == '待回复']
             items += [('task', t['id'], t['status']) for t in tasks if t['assignee'] == actor]
-            items += [('case', c['id']) for c in cases]
+            items += [('case', c['id'], c['paymentStatus']) for c in cases]
             items += [('application', a['id']) for a in applications]
-            return dict(revision=hashlib.sha256(json.dumps(items).encode()).hexdigest(), pending=len(items))
+            if team == 'payments' and actor not in self.managers and self.ops.handovers.archive.is_file():
+                items += [('order', order['id']) for order in self.orders(actor)[:1]]
+            ready = [item[:2] for item in items if item[0] in ('task', 'case', 'order')
+                     and self.ops.handovers.ready(*item[:2])]
+            return dict(revision=hashlib.sha256(json.dumps([items, ready]).encode()).hexdigest(), pending=len(items))
 
         roles = self.office.roles(actor)
         for t in tasks:
@@ -168,6 +197,12 @@ class Workforce:
             result['stores'] = self.ops.catalog_signed()[:10]
         if team == 'payments' and actor not in self.managers:
             result['orders'] = self.orders(actor)
+        # Look up advice only for records already visible on this employee's desk.
+        for kind in ('case', 'task', 'order'):
+            for row in result.get(kind + 's', ()):
+                tip = self.ops.handovers.advice(kind, row['id'])
+                if tip:
+                    row['reviewTip'] = tip
         return result
 
     def dispatch(self, actor, body):
@@ -180,9 +215,12 @@ class Workforce:
         if action in ('pulse', 'desk'):
             return self.desk(actor, active, action == 'pulse')
 
-        def perform(operation, params, kind, label, summary):
-            return self.office.operate(actor, operation, params,
-                record=lambda ref: self.log(actor, kind, label, summary, ref))
+        def perform(operation, params, kind, label, summary, *, order_id=None):
+            def record(ref):
+                self.log(actor, kind, label, summary, ref)
+                if order_id is not None:
+                    self.ops.record_review(actor, order_id, ref)
+            return self.office.operate(actor, operation, params, record=record)
 
         def submit(kind, title, details):
             require(manager in active, '无可用的直属上级', 403)
@@ -236,20 +274,24 @@ class Workforce:
             row = self.find(self.orders(actor), field(body, 'id'))
             subject = self.order_subject(row)
             text = f"原交易时间 {row['at']}，订单 {row['id']}，金额 {row['cents']/100:.2f} 元。\n{field(body, 'note', 500)}"
-            return perform('send', dict(recipient=manager, subject=subject, body=text), action, '提交抽查记录', subject)
+            result = perform('send', dict(recipient=manager, subject=subject, body=text), action, '提交抽查记录',
+                             subject, order_id=row['id'])
+            self.prepare_review()
+            return result
         if action in ('assign', 'support'):
             require(team == 'support', '需要客服岗位', 403)
             case = self.find(self.cases(actor), positive(body.get('id'), 2**31))
+            summary = f"客服工单 #{case['id']}"
             if action == 'assign':
                 agent = field(body, 'agent')
                 require(not case['agent'] and agent in active and self.people[agent]['manager'] == actor,
                         '仅可分派未接手的咨询给直属客服', 403)
-                return perform(action, dict(body, category='业务咨询'), action, '分派咨询', case['message'])
+                return perform(action, dict(body, category='业务咨询'), action, '分派咨询', summary)
             require(case['agent'] == actor, '仅可回复分派给本人的咨询', 403)
             with self.ops.db:
                 self.ops.db.execute('BEGIN IMMEDIATE')
                 result = self.ops.employee(actor, 'support', dict(ticket=case['id'], reply=body.get('reply')))
-                self.log(actor, action, '答复客户', case['message'], case['id'])
+                self.log(actor, action, '答复客户', summary, case['id'])
                 return result
         raise Problem('未知工作台操作', 404)
 

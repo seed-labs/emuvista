@@ -39,7 +39,7 @@ class CommerceBundle(ContainerBundle):
     def install(self):
         root = Path(self._name)
         root.mkdir()
-        for filename in ('server.py', 'operations.py', 'integrations.py', 'schema.sql',
+        for filename in ('server.py', 'operations.py', 'integrations.py', 'schema.sql', 'handover.py',
                          'visitors.py', 'checkout.py', 'lifestyle.py', 'bank.py', 'assistant_service.py', 'partners.py', 'intake.py', 'history_orders.py', 'intranet.py', 'workflows.py', 'intranet.sql'):
             shutil.copyfile(Path(__file__).with_name(filename), root / filename)
         state = company.state_directory(self._name, self._state, ('records', 'initialized'))
@@ -61,7 +61,7 @@ class CommerceBundle(ContainerBundle):
             'helpdesk': self._helpdesk.getServiceConnection(),
             'erp': {'url': self._erp.getURL(), 'password': self._erp.getAdminPassword()},
             'chat': {k: chat[k] for k in ('url', 'email', 'api_key')},
-            'audit': cfg['audit'],
+            'audit': cfg['audit'], 'office_url': self.getURL() + '/office',
         }
         (root / 'settings.json').write_text(json.dumps(config, ensure_ascii=False))
         (root / 'settings.json').chmod(0o600)

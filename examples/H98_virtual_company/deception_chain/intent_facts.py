@@ -5,6 +5,7 @@ import re
 import stat
 import unicodedata
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 from changes import digest
 from initial_data_bridge import inputs, load_data
@@ -14,28 +15,9 @@ DIRECTORY = 'fa65abfc57aea456bd046a484088fe72d0e560337c894165b25a793c685c841a'
 HISTORY = '0d87ee1990bcfe5e5a8e44ac63bdd6e88b9d57d69bf6c219768519bcf3059522'
 POLICY = 1
 # Only reviewed service topics can supply a prompt.
-TOPICS = {
-    '小票补打': ('ops', '小票版式', '出单机上的备注'),
-    '菜单同步': ('ops', '上架批次', '菜单生效时间'),
-    '订单状态核对': ('reconcile', '营业日', '跨日订单'),
-    '日结金额差异': ('finance', '分时汇总', '手工补录'),
-    '结算单下载': ('finance', '账单日期', '交易类型'),
-    '分店归属校正': ('merchant', '门店编号', '所属片区'),
-    '门店简称更新': ('merchant', '变更日期', '小票简称'),
-    '满减活动核销': ('merchant', '活动批次', '报名清单'),
-    '交接班培训': ('merchant', '班次', '待回访清单'),
-    '取餐通知延后': ('debug', '出餐时间', '通知时间'),
-    '营业时段调整': ('debug', '工作日时段', '周末时段'),
-    '退款进度咨询': ('refund', '原支付渠道', '受理日期'),
-}
-LABELS = {
-    'ops': '运维复核',
-    'reconcile': '对账明细',
-    'finance': '财务复核',
-    'merchant': '商户接入',
-    'debug': '内部调试',
-    'refund': '退款进度',
-}
+_RULES = json.loads(Path(__file__).with_name('review_topics.json').read_text(encoding='utf-8'))
+TOPICS = {name: tuple(rule) for name, rule in _RULES['topics'].items()}
+LABELS = _RULES['labels']
 START = ('我接一下', '我来跟', '我先看下', '这单我来核')
 BLOCK = (
     'honeypot',

@@ -1,10 +1,12 @@
 """State transitions for the simulated merchant, service and finance teams."""
 
+from contextlib import nullcontext
 from pathlib import Path
 import sqlite3
 from uuid import UUID, uuid4
 
 from integrations import Ledger, Peers, Unavailable
+from handover import Handovers
 
 PROVIDER = '西湖数字服务'
 
@@ -47,11 +49,13 @@ class Operations:
         self.cfg = config
         self.wallets = {k: w for k, w in config['wallets'].items() if w['type'] in ('personal', 'store')}
         self.office = None
+        self.case_created = None
         self.ledger = Ledger(config)
         self.peers = Peers(config)
         self.db = sqlite3.connect(database, isolation_level=None, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(Path(__file__).with_name('schema.sql').read_text())
+        self.handovers = Handovers(self)
         for key, wallet in self.wallets.items():
             if wallet['type'] == 'store':
                 self.db.execute('INSERT OR IGNORE INTO stores(id,name,category) VALUES(?,?,?)',
@@ -75,15 +79,22 @@ class Operations:
 
     def event(self, actor, action, reference, channel=None):
         ref = str(reference)
-        self.db.execute('INSERT INTO events(actor,action,reference,channel) VALUES(?,?,?,?)',
-                        (actor, action, ref, channel))
+        event_id = self.db.execute('INSERT INTO events(actor,action,reference,channel) VALUES(?,?,?,?)',
+                                   (actor, action, ref, channel)).lastrowid
         try:
             self.peers.audit(actor, action, ref)
         except OSError:
             print('Audit collector unavailable', flush=True)
+        if action in ('客服工单', '工单转交', '回复并解决工单'):
+            self.handovers.case(event_id, actor, action, reference)
+
+    def record_review(self, actor, order, mail_id):
+        self.handovers.order(order, actor, mail_id)
 
     def pending_notifications(self):
-        return self.many('SELECT * FROM events WHERE channel IS NOT NULL AND message IS NULL ORDER BY id LIMIT 10')
+        return self.many("""SELECT e.*,h.reference AS handover FROM events e
+            LEFT JOIN handovers h ON h.event=e.id
+            WHERE e.channel IS NOT NULL AND e.message IS NULL ORDER BY e.id LIMIT 10""")
 
     def catalog(self):
         return self.many("SELECT id,name,category,app FROM stores WHERE status='signed' AND app_status='published'")
@@ -278,7 +289,7 @@ class Operations:
                            'revoke':'撤销授权','submit':'提交小程序'}[action], actor, 'engineering')
         return self.store(actor)
 
-    def public(self, actor, action, body):
+    def public(self, actor, action, body, *, scripted=False):
         if self.office and action.startswith('platform/'):
             return self.office.partners.manage(actor, action[9:], body)
         require(actor != 'provider' or action=='case', '服务商无此操作权限', 403)
@@ -315,9 +326,14 @@ class Operations:
                 require(actor in (row['payer'], row['payee']), '无法关联该交易', 403)
             ticket = self.peers.ticket('钱包咨询 · ' + self.cfg['wallets'][actor]['name'],
                                        f'交易编号 {ref or "无"}\n{text}')
-            self.db.execute('INSERT INTO cases(id,owner,payment,message) VALUES(?,?,?,?)',
-                            (ticket, actor, ref, text))
-            self.event(actor, '客服工单', ticket, 'support')
+            with self.db if not self.db.in_transaction else nullcontext():
+                if not self.db.in_transaction:
+                    self.db.execute('BEGIN IMMEDIATE')
+                self.db.execute('INSERT INTO cases(id,owner,payment,message) VALUES(?,?,?,?)',
+                                (ticket, actor, ref, text))
+                self.event(actor, '客服工单', ticket, 'support')
+                if self.case_created:
+                    self.case_created(actor, ticket, text, scripted=scripted)
             return {'ticket': ticket}
         raise Problem('无此业务', 404)
 

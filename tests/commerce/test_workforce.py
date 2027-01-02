@@ -173,19 +173,99 @@ class WorkforceTest(unittest.TestCase):
         self.call('cz0003', 'asset', title='设备申请', code='T-431', device='平板电脑')
         self.assertEqual(['cz0001', 'cz0001'], [t['assignee'] for t in self.call('cz0001', 'desk')['tasks']])
 
-    def test_assign_and_reply_only_to_generated_visitors(self):
-        self.ops.public('lin', 'case', {'message': workforce.QUESTIONS[0]})
+    def test_wallet_and_scripted_cases_share_the_queue_but_not_the_schedule(self):
         self.team.customer()
+        before = self.call('cz0018', 'pulse')
+        message = '请核对本人账单中的交易'
+        self.ops.public('yu', 'case', {'message': message, 'scripted': True})
         self.team.customer()
-        self.assertEqual([502], [c['id'] for c in self.call('cz0018', 'desk')['cases']])
-        with self.assertRaises(Problem):
-            self.call('cz0018', 'assign', id=501, agent='cz0019', note='转交')
+        self.assertEqual(2, self.ops.peers.ticket.call_count)
+        self.assertNotEqual(before['revision'], self.call('cz0018', 'pulse')['revision'])
+        self.assertEqual([502, 501], [c['id'] for c in self.call('cz0018', 'desk')['cases']])
+        self.assertEqual([], self.call('cz0019', 'desk')['cases'])
         self.call('cz0018', 'assign', id=502, agent='cz0019', note='转交')
+        self.assertEqual(message, self.call('cz0019', 'desk')['cases'][0]['message'])
         with self.assertRaises(Problem):
             self.call('cz0020', 'support', id=502, reply='答复')
         self.call('cz0019', 'support', id=502, reply='请在钱包打开相应账单')
+        with self.assertRaises(Problem):
+            self.call('cz0019', 'support', id=502, reply='重复答复')
         self.ops.peers.resolve.assert_called_once_with(502, '请在钱包打开相应账单')
+        self.assertEqual('请在钱包打开相应账单', self.ops.support_view('yu')['cases'][0]['reply'])
+        self.assertNotIn(message, json.dumps(self.team.activity('emp0001'), ensure_ascii=False))
         self.assertIsNone(self.ops.one('SELECT reply FROM cases WHERE id=501')['reply'])
+        self.call('cz0018', 'assign', id=501, agent='cz0020', note='转交')
+        self.call('cz0020', 'support', id=501, reply='答复顾客')
+        self.assertEqual('答复顾客', self.ops.support_view('lin')['cases'][0]['reply'])
+
+    def test_existing_wallet_cases_respect_manual_assignment_and_resolution(self):
+        self.ops.db.execute("""INSERT INTO cases(id,owner,message)
+                               VALUES(500,'lin','升级前咨询')""")
+        self.assertEqual(500, self.call('cz0018', 'desk')['cases'][0]['id'])
+        self.office.operate('emp0001', 'assign', dict(id=500, agent='emp0002', category='业务咨询', note='跟进'))
+        self.assertFalse(self.call('cz0018', 'desk')['cases'])
+        with self.assertRaises(Problem):
+            self.call('cz0018', 'assign', id=500, agent='cz0019', note='覆盖')
+        with self.assertRaises(Problem):
+            self.call('cz0019', 'support', id=500, reply='不应接手')
+        self.ops.employee('emp0002', 'support', dict(ticket=500, reply='人工答复'))
+        self.assertFalse(self.call('cz0018', 'desk')['cases'])
+
+    def test_support_can_only_see_payment_details_attached_to_the_case(self):
+        ref = '534c3578-099b-424d-8622-dfe14f4847cc'
+        self.ops.db.execute("""INSERT INTO payments(id,kind,payer,payee,amount,description,status)
+                              VALUES(?,'sale','lin','tea',1250,'个人订单内容','pending')""", (ref,))
+        self.ops.public('lin', 'case', {'id': ref, 'message': '这笔扣款成功了吗？'})
+        self.call('cz0018', 'assign', id=501, agent='cz0019', note='核对')
+        before = self.call('cz0019', 'pulse')
+        self.ops.db.execute("UPDATE payments SET status='paid' WHERE id=?", (ref,))
+        self.assertNotEqual(before['revision'], self.call('cz0019', 'pulse')['revision'])
+        case = self.call('cz0019', 'desk')['cases'][0]
+        self.assertEqual(('sale', 'paid', 1250), (case['paymentKind'], case['paymentStatus'], case['paymentCents']))
+        for value in ('个人订单内容', ref, 'lin', 'tea'):
+            self.assertNotIn(value, json.dumps(case, ensure_ascii=False))
+        self.assertFalse(self.call('cz0020', 'desk')['cases'])
+
+    def test_migrating_employee_email_preserves_disabled_and_modified_accounts(self):
+        for key in ('cz0018', 'cz0019', 'cz0020'):
+            self.ops.db.execute('UPDATE employees SET email=? WHERE id=?', (key + '@chengzhan.example', key))
+        self.ops.db.execute("UPDATE employees SET active=0, initial_roles=0 WHERE id='cz0019'")
+        self.ops.db.execute("UPDATE employees SET department='调岗', initial_roles=0 WHERE id='cz0020'")
+        self.ops.db.execute("UPDATE employees SET email='custom@example.org' WHERE id='cz0021'")
+        self.people = [dict(p, email=p['id'] + '@alipay.example') for p in self.people]
+        self.ops.db.close()
+        self.start()
+        self.assertIn('cz0018', self.team.active())
+        self.assertTrue(self.team.active().isdisjoint({'cz0019', 'cz0020', 'cz0021'}))
+        self.assertEqual({'active': 0, 'initial_roles': 0}, self.ops.one(
+            "SELECT active,initial_roles FROM employees WHERE id='cz0019'"))
+        self.assertEqual('custom@example.org', self.ops.one("SELECT email FROM employees WHERE id='cz0021'")['email'])
+
+    def test_review_advice_only_appears_on_visible_desk_records(self):
+        self.ops.public('lin', 'case', {'message': '账单查询'})
+        self.call('cz0018', 'assign', id=501, agent='cz0019', note='跟进')
+        task = self.call('cz0008', 'request', title='会议室预约', description='确认人数')
+        order = dict(id='DD2609120154', name='望江食集', cents=1769, at='2026-09-12')
+        with patch.object(self.ops.handovers, 'advice', return_value='核对交易日期') as advice:
+            self.call('cz0019', 'pulse')
+            self.call('cz0007', 'pulse')
+            self.call('cz0020', 'desk')
+            advice.assert_not_called()
+            case = self.call('cz0019', 'desk')['cases'][0]
+            advice.assert_called_once_with('case', 501)
+            self.assertEqual('核对交易日期', case['reviewTip'])
+            self.assertEqual('账单查询', case['message'])
+            advice.reset_mock()
+            advice.return_value = None
+            item = self.call('cz0007', 'desk')['tasks'][0]
+            advice.assert_called_once_with('task', task['id'])
+            self.assertNotIn('reviewTip', item)
+            advice.reset_mock()
+            advice.return_value = '核对抽查依据'
+            with patch.object(workforce.history_orders, 'search', return_value=dict(total=1, orders=[order])):
+                entry = self.call('cz0014', 'desk')['orders'][0]
+            advice.assert_called_once_with('order', order['id'])
+            self.assertEqual('核对抽查依据', entry['reviewTip'])
 
     def test_candidate_filing_and_payment_sampling_are_single_use(self):
         self.ops.db.execute("""INSERT INTO applications(visitor,opening,title,profile,email,applicant)
@@ -198,7 +278,13 @@ class WorkforceTest(unittest.TestCase):
         order = dict(id='DD2609120154', name='望江食集', cents=1769, at='2026-09-12')
         with patch.object(workforce.history_orders, 'search', return_value=dict(total=1, orders=[order])):
             self.assertEqual([order], self.call('cz0014', 'desk')['orders'])
-            self.call('cz0014', 'statement', id=order['id'], note='对账完成')
+            with patch.object(self.ops, 'record_review', side_effect=Problem('关联失败')), self.assertRaises(Problem):
+                self.call('cz0014', 'statement', id=order['id'], note='对账完成')
+            self.assertFalse(self.ops.many("SELECT id FROM mail WHERE sender='cz0014'"))
+            self.assertFalse(self.ops.many("SELECT id FROM staff_activity WHERE kind='statement'"))
+            with patch.object(self.ops, 'record_review') as review:
+                result = self.call('cz0014', 'statement', id=order['id'], note='对账完成')
+                review.assert_called_once_with('cz0014', order['id'], result['id'])
             with self.assertRaises(Problem):
                 self.call('cz0015', 'statement', id=order['id'], note='对账完成')
         self.assertFalse(self.ops.many('SELECT id FROM payments'))

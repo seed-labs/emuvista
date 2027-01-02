@@ -32,14 +32,29 @@ def history_pages(cfg):
             api('pages', {'book_id': book['id'], 'name': r['title'], 'html': html})
 
 
+def report_folder(root, headers):
+    # An old Nextcloud volume can survive a rebuild of the initializer. Reuse
+    # its folder so the existing shares and any manual edits stay intact.
+    previous = '/澄栈业务对账'
+    overview = root + quote(previous + '/00 对账总览.md')
+    try:
+        with urlopen(Request(overview, method='HEAD', headers=headers), timeout=20):
+            return previous
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        return '/支付宝业务对账'
+
+
 def history_files(cfg):
     cloud = cfg['cloud']
     headers = {'Authorization': basic(cloud['user'], cloud['password']), 'OCS-APIRequest': 'true'}
     users = request(cloud['url'] + '/ocs/v2.php/cloud/users?format=json', headers=headers)
     if not set(cfg['employees']).issubset(users['ocs']['data']['users']):
         raise Unavailable('Employee accounts are still being provisioned')
-    folder = '/澄栈业务对账'
-    base = cloud['url'] + '/remote.php/dav/files/' + quote(cloud['user']) + quote(folder)
+    root = cloud['url'] + '/remote.php/dav/files/' + quote(cloud['user'])
+    folder = report_folder(root, headers)
+    base = root + quote(folder)
     def upload(url, method, data, exists):
         try:
             with urlopen(Request(url, data=data, method=method, headers={

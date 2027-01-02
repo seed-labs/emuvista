@@ -11,5 +11,11 @@
 .office .ant-timeline .ant-timeline-item-last{padding:0}
 .office .ant-table-cell{max-width:300px;white-space:normal;word-break:break-word}
 .office .ant-table-cell .ant-btn-link{max-width:100%;height:auto;white-space:normal;text-align:left}
+.office .handoverSearch .ant-input-search{width:min(100%,360px)}
+.office .handover{padding:4px 24px 20px;background:white;border-radius:12px;overflow-wrap:anywhere}
+.office .handover time{color:#627189;font-size:13px}
+.office .handover p{color:#253955;white-space:pre-wrap;margin:8px 0 2px}
+.office .handover .ant-btn-link{padding-inline:0}
+.office .handover .advice{margin:8px 0 12px;padding:10px 14px;background:#f4f8ff;border-radius:8px}
 .reportTotals{margin:16px 0;padding:20px 24px;background:white;border-radius:12px}
 @media(max-width:780px){.office .workspace .ant-menu-root{display:block}.office .workspace .ant-menu-sub{overflow:auto}.office .content{padding:14px}}

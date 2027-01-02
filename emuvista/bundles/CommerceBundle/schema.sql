@@ -49,3 +49,18 @@ CREATE TABLE IF NOT EXISTS customer_messages (
     reference TEXT NOT NULL, opened INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS message_owner ON customer_messages(customer,id);
+
+-- Immutable event snapshots, with a single retryable local draft per source.
+-- Keep them out of wallet tables and never use them to authorize a transition.
+CREATE TABLE IF NOT EXISTS handovers (
+    id INTEGER PRIMARY KEY, source TEXT UNIQUE NOT NULL, kind TEXT NOT NULL,
+    reference TEXT NOT NULL, title TEXT NOT NULL, actor TEXT NOT NULL,
+    status TEXT NOT NULL, summary TEXT NOT NULL, links TEXT NOT NULL,
+    focus TEXT NOT NULL, event INTEGER REFERENCES events(id),
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    advice TEXT, tokens INTEGER, attempts INTEGER NOT NULL DEFAULT 0,
+    due INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS handover_source ON handovers(kind,reference,id);
+CREATE INDEX IF NOT EXISTS handover_due ON handovers(due,id) WHERE advice IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS handover_event ON handovers(event) WHERE event IS NOT NULL;

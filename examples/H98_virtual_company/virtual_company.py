@@ -248,6 +248,7 @@ def createworld(state=None, logins=None, *, application_rules=()):
     install_portal(emu, {
         '员工服务': {
             '我的待办与权限': commerce.getURL() + '/office',
+            '业务交接': commerce.getURL() + '/office#handover',
             '内部邮箱与会议': commerce.getURL() + '/office#mail',
             '设备与服务申请': commerce.getURL() + '/office#asset',
             '人事与审批': erp + '/hrms',

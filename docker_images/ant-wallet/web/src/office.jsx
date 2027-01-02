@@ -1,12 +1,12 @@
 import React, {useEffect, useState} from 'react';
-import {Alert, Button, Descriptions, Empty, Form, Input, InputNumber, Menu, Modal, Select, Space, Spin, Statistic, Table, Tabs, Tag, Timeline} from 'antd';
+import {Alert, Button, Descriptions, Empty, Form, Input, InputNumber, Menu, Modal, Pagination, Select, Space, Spin, Statistic, Table, Tabs, Tag, Timeline} from 'antd';
 import {ApartmentOutlined, AppstoreFilled, BankOutlined, BellOutlined, CalendarOutlined,
   CodeOutlined, FileTextOutlined, MailOutlined, ReloadOutlined, TeamOutlined} from '@ant-design/icons';
 import {StaffActions, Status, kinds, money, party, request, useService, when} from './shared';
 import './office.css';
 
 const groups = [
-  ['工作台', AppstoreFilled, ['home','team','mail','meetings','directory','access','asset','request']],
+  ['工作台', AppstoreFilled, ['home','handover','team','mail','meetings','directory','access','asset','request']],
   ['业务运营', TeamOutlined, ['account','appeal','credit','partner','cooperation','app_release','version','sandbox','tickets']],
   ['财务中心', BankOutlined, ['cash','split','invoice','fee','shared','reports','history']],
   ['内容与服务', ApartmentOutlined, ['article','campaign','award','catalog','external','claim']],
@@ -116,6 +116,76 @@ function TeamActivity({data, table, search}) {
   </>;
 }
 
+function Handover({data}) {
+  const [input, setInput] = useState(() => (new URLSearchParams(location.search).get('ref') || '').slice(0,100));
+  const [query, setQuery] = useState(input);
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true, timer;
+    setResult(null);
+    setError('');
+    async function refresh() {
+      try {
+        const rows = await request('handover?' + new URLSearchParams({q: query, page}));
+        if (!active) return;
+        setResult(rows);
+        setError('');
+      } catch (e) {
+        if (!active) return;
+        setError(e.message || '交接记录暂时不可用');
+        if (e.code === 403) return;
+      }
+      timer = setTimeout(refresh, 15000);
+    }
+    refresh();
+    return () => { active = false; clearTimeout(timer); };
+  }, [data, query, page]);
+
+  function search(value) {
+    const term = String(value).trim();
+    setInput(term);
+    setQuery(term);
+    setPage(1);
+  }
+  const kinds = {order: '订单', case: '工单', task: '事项'};
+  const reference = (label, value) => <Button type="link" size="small"
+    onClick={() => search(value)}>{label} {value}</Button>;
+  return <>
+    <div className="actions handoverSearch">
+      <Input.Search allowClear value={input} maxLength={100} aria-label="查找交接记录"
+        placeholder="输入业务编号或关联编号" onChange={e => setInput(e.target.value)} onSearch={search}/>
+      <span>点击编号查看处理沿革 · 每 15 秒自动刷新</span>
+    </div>
+    {error ? <Alert type="error" showIcon message={error}/> :
+      !result ? <div className="loading"><Spin/></div> :
+      !result.items.length ? <Empty description={query ? '未找到相关交接记录' : '暂无交接记录'}/> :
+      <div className="handover">
+        <Timeline items={result.items.map(row => ({key: row.id, children: <>
+          <Space wrap>
+            <strong>{row.title}</strong>{tag(row.status)}
+            <span>{row.actor}</span><time>{when(row.created)}</time>
+          </Space>
+          <p>{row.summary}</p>
+          <Space wrap size={[8, 0]}>
+            {reference(kinds[row.kind], row.reference)}
+            {row.links.map(link => <React.Fragment key={link.label + link.value}>
+              {reference(link.label, link.value)}
+            </React.Fragment>)}
+          </Space>
+          <div className="advice">
+            <Tag color="geekblue">模型辅助复核</Tag>
+            {row.phase === 'ready' && row.advice ? row.advice :
+              row.phase === 'pending' ? '正在生成复核建议…' : '复核建议暂时不可用，稍后自动重试'}
+          </div>
+        </>}))}/>
+        <Pagination current={page} pageSize={20} total={result.total} showSizeChanger={false}
+          showTotal={n => '共 ' + n + ' 条记录'} onChange={setPage}/>
+      </div>}
+  </>;
+}
+
 function HistoricalOrders() {
   const [query, search] = useState('');
   const [page, setPage] = useState(1);
@@ -133,13 +203,14 @@ function HistoricalOrders() {
     return () => { active = false; };
   }, [query, page]);
   return <>
-    <Input.Search allowClear placeholder="订单号、工单号、商户编号、商户名称或顾客编号"
+    <Input.Search allowClear placeholder="订单、工单、知识（KB）、聊天（IM）、商户或顾客编号，或商户名称"
       onSearch={value => { search(value.trim()); setPage(1); }}/>
     {error ? <Alert showIcon type="error" message={error}/> :
       <Table rowKey="id" loading={loading} dataSource={result.orders} scroll={{x:'max-content'}}
         columns={[col('订单号','id'),col('下单时间（北京时间）','at',v=>v.slice(0,19).replace('T',' ')),
           col('商户','name'),col('商户编号','shop'),col('城市','city'),col('顾客编号','customer'),
-          col('金额（元）','cents',money),col('关联工单','tickets')]}
+          col('金额（元）','cents',money),col('关联工单','tickets'),
+          col('交接','handover',(_,row) => <a href={'/office?ref='+encodeURIComponent(row.id)+'#handover'}>查看交接</a>)]}
         pagination={{current:page,pageSize:25,total:result.total,showSizeChanger:false,
           showTotal:n=>'共 '+n+' 笔',onChange:setPage}}/>}
   </>;
@@ -147,7 +218,7 @@ function HistoricalOrders() {
 
 export default function Office(){
   const {data,notice,refresh,loading,busy,run}=useService(false,'office-state');
-  const [section,select]=useState(location.hash.slice(1)||'home');
+  const [section,select]=useState(location.hash.slice(1)||(new URLSearchParams(location.search).has('ref')?'handover':'home'));
   const [search,filter]=useState(''), [modal,open]=useState(null), [folder,switchFolder]=useState('in');
   useEffect(()=>{
     document.title='员工工作台';
@@ -158,6 +229,7 @@ export default function Office(){
   if(!data) return loading;
   const {actor,directory,roles,forms,options,tasks,mail,meetings}=data;
   const labels={...standardLabels};
+  if(data.handoverEnabled) labels.handover='业务交接';
   if(data.teamEnabled) labels.team='团队动态';
   if(data.reports) { labels.reports='经营报表'; labels.history='历史订单查询'; }
   if(data.tickets) labels.tickets='客服分派';
@@ -222,6 +294,7 @@ export default function Office(){
         <h2>待我处理</h2>{taskTable(todo)}
         <h2>最近提交</h2>{taskTable(tasks.filter(t=>t.owner===actor).slice(0,5))}</>;
       case 'mine':return taskTable(tasks.filter(t=>t.owner===actor));
+      case 'handover':return <Handover data={data}/>;
       case 'team':return <TeamActivity data={data} table={table} search={search}/>;
       case 'directory':return table(Object.values(directory),[col('工号','id'),col('员工','name'),col('部门','department'),col('邮箱','email'),
         col('联系','send',(_,r)=><Button onClick={()=>write(r.id)}>写邮件</Button>)]);
@@ -265,7 +338,7 @@ export default function Office(){
     <div className="workspace"><Menu selectedKeys={[section]} mode="inline" items={menu} defaultOpenKeys={[group?.key||'工作台']}
       onClick={({key})=>location.hash=key}/>
       <div className="content">{notice}<div className="sectionHeading"><h1>{section==='mine'?'我的申请':labels[section]||'岗位权限'}</h1>
-        {section !== 'history' && <Input.Search allowClear value={search} onChange={e=>filter(e.target.value)}
+        {!['history','handover'].includes(section) && <Input.Search allowClear value={search} onChange={e=>filter(e.target.value)}
           placeholder={section === 'team' ? '按姓名、工号或业务编号查找' : '按标题、工号或状态查找'}/>}</div>
         {available?page():<Alert type="info" message="此岗位尚未开通该功能，可从工作台提交权限申请。"/>}
         <footer>北京时间</footer>

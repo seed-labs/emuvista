@@ -147,8 +147,9 @@ class Intranet:
         return mid
 
     def log(self, tid, actor, action, note):
-        self.db.execute('INSERT INTO history(task,operator,action,note) VALUES(?,?,?,?)',
-                        (tid, actor, action, note))
+        entry = self.db.execute('INSERT INTO history(task,operator,action,note) VALUES(?,?,?,?)',
+                                (tid, actor, action, note)).lastrowid
+        self.ops.handovers.task(tid, entry, actor, action)
 
     def choices(self, roles):
         wallets = self.ops.wallets

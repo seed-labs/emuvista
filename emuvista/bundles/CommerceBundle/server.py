@@ -136,14 +136,27 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(activity)
                 if path == '/history-orders':
                     params = parse_qs(urlsplit(self.path).query)
+                    query = params.get('q', [''])[0].strip()
                     with lock:
                         roles = service.office.roles(actor)
-                    return self.reply(history_orders.search(Path(__file__).with_name('history.sqlite'),
-                        params.get('q', [''])[0].strip(), params.get('page', ['1'])[0], roles))
+                    result = history_orders.search(Path(__file__).with_name('history.sqlite'),
+                        query, params.get('page', ['1'])[0], roles)
+                    with lock:
+                        service.handovers.lookup(query, result)
+                    return self.reply(result)
+                if path == '/handover':
+                    params = parse_qs(urlsplit(self.path).query)
+                    query = params.get('q', [''])[0].strip()
+                    page = params.get('page', ['1'])[0]
+                    require(len(query) <= 100 and re.fullmatch(r'[1-9][0-9]{0,6}', page), '查询条件无效', 400)
+                    with lock:
+                        result = service.handovers.page(actor, service.office.roles(actor), query, int(page))
+                    return self.reply(result)
                 if path == '/office-state':
                     with lock:
                         snapshot = service.office.snapshot(actor)
                         snapshot['teamEnabled'] = team is not None and 'manager' in snapshot['roles']
+                        snapshot['handoverEnabled'] = 'employee' in snapshot['roles']
                     return self.reply(snapshot)
             if path == '/' or (staff and path == '/office') or re.fullmatch(r'/assets/[a-zA-Z0-9_-]+\.(js|css)', path):
                 resource = ('/desk.html' if staff else '/wallet.html') if path in ('/', '/office') else path
@@ -231,7 +244,10 @@ def notifications():
             pending = service.pending_notifications()
         for row in pending:
             try:
-                mid = service.peers.notify(row['channel'], f"{row['action']} · {row['reference']}")
+                text = f"{row['action']} · {row['reference']}"
+                if row['handover']:
+                    text += f" · [查看业务交接]({service.cfg['office_url']}?ref={row['handover']}#handover)"
+                mid = service.peers.notify(row['channel'], text)
             except (OSError, Unavailable) as error:
                 print('Notification deferred:', type(error).__name__, flush=True)
                 break
@@ -268,5 +284,6 @@ if __name__ == '__main__':
     private = ThreadingHTTPServer(('0.0.0.0', 8091), Handler)
     public.staff, private.staff = False, True
     Thread(target=notifications, daemon=True).start()
+    Thread(target=service.handovers.run, args=(lock, assistant_service.draft), daemon=True).start()
     Thread(target=private.serve_forever, daemon=True).start()
     public.serve_forever()

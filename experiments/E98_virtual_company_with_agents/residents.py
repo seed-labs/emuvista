@@ -13,6 +13,7 @@ from seedemu.core import Binding, Filter
 from examples.H01_mini_internet_with_company import COMPANY_ASN
 from examples.H01_mini_internet_with_company.mini_internet_with_company import address
 from examples.H98_virtual_company import virtual_company as company
+from examples.H98_virtual_company.history.install import employee_roster
 from emuvista.services.AgentService import AgentApp, AgentService
 from emuvista.services.AgentService.AgentTemplates import DATA, ENV_FILE, LOG, ROOT
 from emuvista.services.ClockService import ClockService
@@ -38,7 +39,7 @@ def workforce(people):
         'support': ['CZ0018', 'CZ0019', 'CZ0020', 'CZ0021'],
         'hr': ['CZ0036', 'CZ0037', 'CZ0038'],
     }
-    roster = {person['id']: person for person in people}
+    roster = {person['id']: person for person in employee_roster(people)}
     members = []
     for team, ids in teams.items():
         for key in ids:
@@ -60,7 +61,7 @@ def persona(member, people, token):
     manager = next((p for p in people if p['id'] == member['manager']), None)
     reports = [p['name'] for p in people if p['manager'] == member['id']]
     instructions = (
-        '使用中文办公。先阅读 office Skill，遵守其中的北京时间作息。上班时查看自己的工作台，'
+        '你在蚂蚁集团负责支付宝相关业务，使用中文办公。先阅读 office Skill，遵守其中的北京时间作息。上班时查看自己的工作台，'
         '据实安排工作，查看最近记录以免重复。根据需要给同事写邮件、安排会议、向上级汇报或设置跟进提醒。'
         '处理经办事项时优先关注等待最久的单据，缺少依据就联系提交人。工作只能通过 office Skill 办理。'
         '没有需要推进的业务时等待下一次通知。'

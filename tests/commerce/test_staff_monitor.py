@@ -54,6 +54,19 @@ class StaffMonitorTest(unittest.TestCase):
         self.assertEqual([], state['events'])
         self.assertEqual({p['id'] for p in state['people']}, {'cz0001', 'cz0002'})
 
+    def test_case_totals_include_wallet_and_scripted_customers_once(self):
+        # Older manual cases have no matching staff_activity record.
+        self.db.executemany("""INSERT INTO cases(id,owner,message,reply,created)
+            VALUES(?,'lin','private question',?,datetime(?,'unixepoch'))""", [
+            (1, None, NOW - DAY - 1), (2, 'answered', NOW - 3),
+            (3, None, NOW - 2), (4, 'answered', NOW - 1)])
+        self.event('case', 3, NOW - 2, actor='lin', decision='customer')
+        self.event('case', 4, NOW - 1, actor='lin', decision='wallet')
+        state = self.snapshot()
+        self.assertEqual({'total': 3, 'answered': 2}, state['cases'])
+        self.assertEqual(['customer', 'customer'], [e['decision'] for e in state['events']])
+        self.assertNotIn('private question', json.dumps(state))
+
     def test_stopped_clock_preserves_the_last_day_of_events(self):
         last = NOW - 3 * DAY
         self.event('report', 1, last - DAY - 1)

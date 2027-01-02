@@ -32,7 +32,7 @@ def apache_configuration(identity, upstream, public_url, cookie, header_secret='
         AuthType None
         Require all granted
     </LocationMatch>
-    <LocationMatch "^/(office-state|state|actions/|staff/me)">
+    <LocationMatch "^/(office-state|handover$|history-orders$|team-activity$|state|actions/|staff/me)">
         OIDCUnAuthAction 401
     </LocationMatch>
     Header always set Cache-Control "no-store"
